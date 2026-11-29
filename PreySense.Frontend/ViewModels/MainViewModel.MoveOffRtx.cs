@@ -8,7 +8,7 @@ using PreySense.Core.Services;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: "Move apps off the RTX". Restarts the RTX's driver (switch off, switch on) so every app using
+/// Fork: "Move apps off the RTX". Restarts the RTX's driver (switch off, switch on) so every app using
 /// it loses its connection. Apps that handle that (browsers, Discord, most desktop apps) carry on on the
 /// integrated GPU, as long as the preferred GPU sends new work there; others may close. The RTX can then sleep.
 /// </summary>
@@ -22,7 +22,6 @@ public partial class MainViewModel
     {
         try
         {
-            if (_igpuOnlyRtxOff) return true;
             if (_hw.GetDiscreteGpuPowerState() is >= 2 and <= 4) return true;
             return _hw.IsDiscreteGpuDisabled() == true;
         }
@@ -37,8 +36,8 @@ public partial class MainViewModel
     {
         try
         {
-            if (_igpuOnlyRtxOff || await Task.Run(() => _hw.IsDiscreteGpuDisabled()) == true)
-                return ("The RTX is already switched off (iGPU Only).", Array.Empty<string>());
+            if (await Task.Run(() => _hw.IsDiscreteGpuDisabled()) == true)
+                return ("The RTX is switched off in Device Manager.", Array.Empty<string>());
             if (await IsDiscreteGpuDrivingScreenAsync())
                 return ("The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first.", Array.Empty<string>());
             var apps = await Task.Run(() => _hw.GetDiscreteGpuAppNames());
@@ -71,11 +70,10 @@ public partial class MainViewModel
         bool markedBusy = false;
         try
         {
-            locked = await IgpuOnlyLock.WaitAsync(TimeSpan.FromSeconds(30));
-            if (!locked) return "iGPU Only is busy switching the RTX. Try again in a moment.";
-            // iGPU Only may have switched it off while we waited: never switch it back on from here.
-            if (_igpuOnlyRtxOff || WantsIgpuOnly() || await Task.Run(() => _hw.IsDiscreteGpuDisabled()) == true)
-                return "The RTX is already switched off (iGPU Only).";
+            locked = await RtxSwitchLock.WaitAsync(TimeSpan.FromSeconds(30));
+            if (!locked) return "The RTX is still being switched. Try again in a moment.";
+            if (await Task.Run(() => _hw.IsDiscreteGpuDisabled()) == true)
+                return "The RTX is switched off in Device Manager.";
             if (!IsBusy) { IsBusy = true; markedBusy = true; }
             DiagnosticMessage = "Restarting the RTX to move apps to the integrated GPU...";
 
@@ -114,7 +112,7 @@ public partial class MainViewModel
         finally
         {
             if (markedBusy) IsBusy = false;
-            if (locked) IgpuOnlyLock.Release();
+            if (locked) RtxSwitchLock.Release();
             Volatile.Write(ref _gpuSwitchInProgress, 0);
         }
     }

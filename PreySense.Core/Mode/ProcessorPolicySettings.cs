@@ -3,7 +3,7 @@ using System;
 namespace PreySense.Mode
 {
     /// <summary>
-    /// iGPU Only fork: Windows processor power settings PreySense can set per mode, held on the active power plan by
+    /// Fork: Windows processor power settings PreySense can set per mode, held on the active power plan by
     /// <see cref="PowerPlanGuard"/>.
     /// <list type="bullet">
     /// <item>Energy performance preference (PERFEPP / PERFEPP1): 0 = all performance, 100 = all efficiency. Tells the

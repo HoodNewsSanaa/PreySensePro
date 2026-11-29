@@ -50,8 +50,6 @@ namespace PreySense.Frontend.ViewModels
 
         private bool UpdatePowerSourceState(PowerSourceKind source)
         {
-            // A GPU mode picked by hand on battery lasts until the power source changes.
-            if (source != _currentPowerSource) _igpuOnlyBatteryOverride = false;
             _currentPowerSource = source;
             if (source == PowerSourceKind.Unknown)
             {
@@ -125,7 +123,6 @@ namespace PreySense.Frontend.ViewModels
             _lastAcState = onAc;
             AppLogger.Log($"Power source transition: {source}; applying {(onAc ? "AC" : "battery")} profile.");
             ApplyPowerProfileForSource(source);
-            _ = EnforceIgpuOnlyAsync("power");
         }
 
         public MainViewModel(IHardwareService hw)
@@ -161,29 +158,13 @@ namespace PreySense.Frontend.ViewModels
                 var cfg = initialConfig;
                 _isHardwareTuningEnabled = HasCompleteFactoryDefaults(cfg.Tuning);
 
-                // JSON preference paints the UI immediately; reconcile against live
-                // SCM state so a default `false` does not hide an already-debloated machine.
+                // The saved choice is authoritative. Windows Update, Acer installers and driver updates can
+                // re-enable the services, so live SCM state only re-enforces the choice, never overwrites it.
                 IsAcerServicesDebloated = cfg.General.AcerServicesDebloated;
                 DebloaterStatusText = IsAcerServicesDebloated
                     ? "Acer OEM Services: Stopped & Disabled (~400MB Saved)"
                     : "Acer OEM Services: Active";
-                _ = Task.Run(() =>
-                {
-                    bool acerDisabled = AcerServiceDebloater.AreAllServicesDisabled();
-                    _dispatcher.InvokeAsync(() =>
-                    {
-                        if (_disposed)
-                            return;
-                        if (IsAcerServicesDebloated != acerDisabled)
-                        {
-                            IsAcerServicesDebloated = acerDisabled;
-                            DebloaterStatusText = acerDisabled
-                                ? "Acer OEM Services: Stopped & Disabled (~400MB Saved)"
-                                : "Acer OEM Services: Active";
-                            try { AcerServiceDebloater.SaveState(acerDisabled); } catch { }
-                        }
-                    });
-                });
+                _ = EnforceAcerServicePreferenceAsync("startup");
             }
             catch
             {
@@ -195,6 +176,7 @@ namespace PreySense.Frontend.ViewModels
 
             LoadCoverLightingSettings(initialConfig);
             LoadRgbSettings(initialConfig);
+            LoadWindowsLightingPreference(initialConfig);
             LoadTuningProfilesFromJson(initialConfig);
             LoadSessionPreferences(initialConfig);
             CpuBoostMode = CpuBoostModeForMode(ActivePowerMode);
@@ -348,12 +330,13 @@ namespace PreySense.Frontend.ViewModels
             // Save before the disposed guard suppresses persistence; lighting is drained below.
             StopGameMode();
             PersistSessionSettings(includeLighting: false);
-            RestoreDiscreteGpuForExit("quit");
+            EnableDiscreteGpuForExit("quit");
             StopRtxGuardForExit();
             SetMainWindowTelemetryVisible(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.
             // Only explicit shutdown waits: the worker never awaits the dispatcher.
             _lightingDebouncer.Cancel();
+            StopWindowsLightingWatcher();
             _ = QueueLighting(LightingWork.Save);
             _lightingWorker.StopAsync(drainPending: true).GetAwaiter().GetResult();
             StopExtendedLightingAsync().GetAwaiter().GetResult();

@@ -3,7 +3,7 @@ using System;
 namespace PreySense.Mode
 {
     /// <summary>
-    /// iGPU Only fork: Windows' "PCI Express → Link State Power Management" (ASPM): 0 = Off, 1 = Moderate,
+    /// Fork: Windows' "PCI Express → Link State Power Management" (ASPM): 0 = Off, 1 = Moderate,
     /// 2 = Maximum power savings. Lets PCIe links (SSD, Wi-Fi, …) drop into low-power states, which the
     /// processor needs before it can reach its deeper package sleep states.
     /// </summary>

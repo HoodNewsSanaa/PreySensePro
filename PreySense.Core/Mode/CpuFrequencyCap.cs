@@ -3,7 +3,7 @@ using System;
 namespace PreySense.Mode
 {
     /// <summary>
-    /// iGPU Only fork (experimental): Windows' "maximum processor frequency" (PROCFREQMAX for every core class),
+    /// Fork (experimental): Windows' "maximum processor frequency" (PROCFREQMAX for every core class),
     /// held on the active power plan by <see cref="PowerPlanGuard"/> so Windows can't quietly undo it.
     /// Intel's own power service (DTT/IPF) can still lower clocks further; it cannot raise them past this cap.
     /// </summary>

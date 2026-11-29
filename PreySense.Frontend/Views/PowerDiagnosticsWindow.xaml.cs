@@ -10,7 +10,7 @@ using PreySense.Frontend.Services;
 namespace PreySense.Frontend.Views
 {
     /// <summary>
-    /// iGPU Only fork: battery drain, CPU package power, package C-state residency and RTX power state.
+    /// Fork: battery drain, CPU package power, package C-state residency and RTX power state.
     /// Samples once a second while open; nothing is read while it is closed.
     /// </summary>
     public partial class PowerDiagnosticsWindow : Window

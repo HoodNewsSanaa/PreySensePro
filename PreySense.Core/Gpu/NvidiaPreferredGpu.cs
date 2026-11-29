@@ -7,7 +7,7 @@ namespace PreySense.Gpu;
 public enum NvidiaSettingsResult
 {
     Ok,
-    /// <summary>No working NVIDIA GPU (driver missing, or the RTX switched off by iGPU Only): try again later.</summary>
+    /// <summary>No working NVIDIA GPU (driver missing, or the RTX switched off in Device Manager): try again later.</summary>
     NoNvidiaGpu,
     Failed
 }
@@ -16,7 +16,7 @@ public enum NvidiaSettingsResult
 public readonly record struct NvidiaPreferredGpuValues(uint? McCompat, uint? RenderingMode);
 
 /// <summary>
-/// iGPU Only fork: NVIDIA Control Panel's global "Preferred graphics processor", written to the driver's settings
+/// Fork: NVIDIA Control Panel's global "Preferred graphics processor", written to the driver's settings
 /// database (DRS) through NVAPI, the same way NVIDIA Profile Inspector does. Apps with their own NVIDIA profile
 /// or a Windows per-app graphics preference keep their own choice.
 /// </summary>

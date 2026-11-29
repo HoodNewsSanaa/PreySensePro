@@ -8,7 +8,7 @@ using PreySense.Mode;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: per-mode PROCHOT override and per-mode CPU frequency cap (experimental).
+/// Fork: per-mode PROCHOT override and per-mode CPU frequency cap (experimental).
 /// Both are stored on the mode's tuning profile and applied whenever that mode is selected.
 /// </summary>
 public partial class MainViewModel
@@ -327,7 +327,7 @@ public partial class MainViewModel
     /// Writes the mode's preferred GPU to NVIDIA's global settings. Nothing is sent when PreySense already set
     /// that value, so switching between modes with the same choice never touches the driver. The first time,
     /// NVIDIA's own values are saved, and they are written back for modes that leave the setting alone. While
-    /// the RTX is switched off (iGPU Only) NVIDIA's settings can't be reached; it is sent when the RTX comes back.
+    /// the RTX is switched off in Device Manager NVIDIA's settings can't be reached; it is sent when the RTX comes back.
     /// </summary>
     internal void ApplyPreferredGpuForMode(byte mode) => ApplyPreferredGpuForMode(mode, force: false);
 

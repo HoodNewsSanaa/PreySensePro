@@ -81,7 +81,7 @@ public partial class MainViewModel
     private int _modeExtrasGeneration;
 
     /// <summary>
-    /// iGPU Only fork: the Mode Extras (CPU caps, EPP, PCIe, NVIDIA settings, keyboard lighting, RTX guard) run in
+    /// Fork: the Mode Extras (CPU caps, EPP, PCIe, NVIDIA settings, keyboard lighting, RTX guard) run in
     /// the background, one switch at a time, after the mode itself is confirmed. Some of them can take seconds
     /// (stopping NVIDIA's services, waking NVIDIA's driver), and the mode switcher must not wait for them. When
     /// modes are switched quickly, only the latest mode's extras are applied.

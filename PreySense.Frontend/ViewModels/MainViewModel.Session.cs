@@ -118,7 +118,7 @@ namespace PreySense.Frontend.ViewModels
             if (_disposed) return;
             await RestoreSessionSettingsAsync("startup");
             if (!_disposed)
-                _ = EnforceIgpuOnlyAsync("startup");
+                _ = EnsureDiscreteGpuEnabledAsync("startup");
             await _dispatcher.InvokeAsync(InitializeGameMode);
             if (_disposed)
                 return;
@@ -227,7 +227,10 @@ namespace PreySense.Frontend.ViewModels
             if (!_disposed && string.Equals(reason, "resume", StringComparison.OrdinalIgnoreCase) && _gameLaunchWatcher != null)
                 await _gameLaunchWatcher.RecheckForegroundAfterResumeAsync();
             if (!_disposed && string.Equals(reason, "resume", StringComparison.OrdinalIgnoreCase))
-                _ = EnforceIgpuOnlyAsync("resume");
+            {
+                _ = EnsureDiscreteGpuEnabledAsync("resume");
+                _ = EnforceAcerServicePreferenceAsync("resume");
+            }
         }
 
         private string ApplyPersistedHardwareSettings(byte? modeOverride = null)
@@ -298,7 +301,7 @@ namespace PreySense.Frontend.ViewModels
         // Fires only when sign-out/shutdown really happens (SessionEnding can still be cancelled).
         private void OnSessionEnded(object sender, SessionEndedEventArgs e)
         {
-            RestoreDiscreteGpuForExit("shutdown");
+            EnableDiscreteGpuForExit("shutdown");
             StopRtxGuardForExit();
         }
     }

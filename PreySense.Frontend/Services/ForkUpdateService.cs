@@ -12,11 +12,12 @@ using System.Windows;
 
 namespace PreySense.Frontend.Services
 {
-    /// <summary>A published iGPU Only build: tag igpu-&lt;version&gt;-&lt;build&gt; with a PreySense.exe asset.</summary>
+    /// <summary>A published fork build: tag igpu-&lt;version&gt;-&lt;build&gt; with a PreySense.exe asset.
+    /// The "igpu-" tag prefix is historical; keep it so existing installs still find updates.</summary>
     public sealed record ForkRelease(string Tag, Version Version, int Build, string PageUrl, string AssetUrl, string Sha256, long Size);
 
     /// <summary>
-    /// iGPU Only fork: checks this fork's releases once at startup (and on request) and can install an update:
+    /// Fork: checks this fork's releases once at startup (and on request) and can install an update:
     /// it downloads PreySense.exe from the release, refuses it unless its SHA-256 matches the digest GitHub
     /// lists for that asset, keeps the current exe as PreySense.previous.exe, swaps the new one in and restarts.
     /// Builds not made by the fork's release workflow (no build number) never update themselves.
@@ -164,7 +165,7 @@ namespace PreySense.Frontend.Services
             {
                 _prompted = true;
                 bool install = await OnUiAsync(() => Ask(
-                    LocalizationService.Format("PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart.",
+                    LocalizationService.Format("A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart.",
                         release.Build, CurrentBuild),
                     LocalizationService.Translate("Update"),
                     LocalizationService.Translate("Later")));

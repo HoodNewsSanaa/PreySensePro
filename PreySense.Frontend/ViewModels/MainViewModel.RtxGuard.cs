@@ -11,7 +11,7 @@ using PreySense.Mode;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: per-mode "RTX guard". While a guarded mode is active, NVIDIA's polling services are stopped,
+/// Fork: per-mode "RTX guard". While a guarded mode is active, NVIDIA's polling services are stopped,
 /// and whenever the RTX wakes, the apps found on it are set to "Power saving" in Windows' graphics settings so they
 /// don't use it again. Services come back and every check stops when a mode without the guard is selected or
 /// PreySense quits. Moved apps stay moved until undone from Settings.
@@ -289,7 +289,7 @@ public partial class MainViewModel
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive) TryStopGuardServices();
 
-            // Re-read every time: the RTX gets a new adapter ID whenever it is restarted (iGPU Only, Move apps).
+            // Re-read every time: the RTX gets a new adapter ID whenever it is restarted (Move apps).
             _rtxLuids = RtxGuard.NvidiaAdapterLuids();
             if (_rtxLuids.Count == 0) return;
             var pids = RtxGuard.ProcessesOnAdapters(_rtxLuids);

@@ -89,6 +89,43 @@ namespace PreySense.Frontend.ViewModels
             }
         }
 
+        private int _acerEnforcementRunning;
+
+        /// <summary>
+        /// Keeps the Acer services the way the user chose. The saved choice wins: if they chose "disabled" and
+        /// something (Windows Update, an Acer installer, a driver update) turned the services back on, they are
+        /// disabled again. If they are disabled although the saved choice says active, the switch shows that
+        /// instead of turning them back on.
+        /// </summary>
+        internal async Task EnforceAcerServicePreferenceAsync(string reason)
+        {
+            if (_disposed || _hw is PreySense.Core.Services.MockHardwareService) return;
+            if (System.Threading.Interlocked.CompareExchange(ref _acerEnforcementRunning, 1, 0) != 0) return;
+            try
+            {
+                bool wantDebloated = IsAcerServicesDebloated;
+                bool liveDisabled = await Task.Run(PreySense.Core.Services.AcerServiceDebloater.AreAllServicesDisabled);
+                if (_disposed || IsBusy || wantDebloated != IsAcerServicesDebloated) return; // the user is toggling it
+                if (wantDebloated && !liveDisabled)
+                {
+                    AppLogger.Log($"Acer services were re-enabled externally; disabling them again ({reason}).");
+                    await Task.Run(() => PreySense.Core.Services.AcerServiceDebloater.StopAndDisableAll());
+                }
+                else if (!wantDebloated && liveDisabled)
+                {
+                    await _dispatcher.InvokeAsync(() =>
+                    {
+                        if (_disposed || IsAcerServicesDebloated) return;
+                        IsAcerServicesDebloated = true;
+                        DebloaterStatusText = "Acer OEM Services: Stopped & Disabled (~400MB Saved)";
+                        try { PreySense.Core.Services.AcerServiceDebloater.SaveState(true); } catch { }
+                    });
+                }
+            }
+            catch (Exception ex) { AppLogger.Log($"Acer service enforcement ({reason}) failed: {ex.Message}"); }
+            finally { System.Threading.Interlocked.Exchange(ref _acerEnforcementRunning, 0); }
+        }
+
         [RelayCommand]
         public async Task ToggleRunOnStartupAsync()
         {

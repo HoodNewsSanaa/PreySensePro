@@ -171,7 +171,20 @@
                 </Border>
 
                 <!-- SECTION 1: KEYBOARD LIGHTING CONTROLS (4-zone / software effects) -->
-                <StackPanel x:Name="SectionKeyboard" Visibility="{Binding IsLegacyKeyboardEditorVisible, Converter={StaticResource BoolToVis}}">
+                <!-- Windows Settings > Dynamic Lighting mirrored onto the keyboard and lid logo. -->
+                <Border Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8"
+                        Visibility="{Binding ShowWindowsLightingSwitch, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <controls:SettingSwitchRow Title="Windows Dynamic Lighting"
+                                                  IsChecked="{Binding IsKeyboardFollowingWindowsLighting, Mode=TwoWay}"/>
+                        <TextBlock Text="The keyboard and lid logo follow the effect, color, brightness and speed set in Windows Settings &gt; Personalization &gt; Dynamic Lighting. If Dynamic Lighting is turned off in Windows, your saved PreySense lighting is used."
+                                   TextWrapping="Wrap" Margin="0,4,0,0" FontSize="{DynamicResource FontSizeCaption}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Visibility="{Binding IsKeyboardFollowingWindowsLighting, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="SectionKeyboard" Visibility="{Binding IsLegacyKeyboardEditorShown, Converter={StaticResource BoolToVis}}">
 
 
                     <!-- Lighting Mode Dropdown (Static vs Dynamic) - Clean Row Layout -->
@@ -413,7 +426,7 @@
                 </StackPanel>
 
                 <!-- SECTION 2: LOGO BACKLIGHT CONTROLS -->
-                <StackPanel x:Name="SectionCover" Visibility="{Binding IsLegacyCoverEditorVisible, Converter={StaticResource BoolToVis}}">
+                <StackPanel x:Name="SectionCover" Visibility="{Binding IsLegacyCoverEditorShown, Converter={StaticResource BoolToVis}}">
 
                     <Border Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
                         <controls:SettingSwitchRow Title="Sync With Keyboard"

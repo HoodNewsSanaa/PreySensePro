@@ -16,7 +16,7 @@ public static class HardwareOperationGate
     }
 
     /// <summary>
-    /// iGPU Only fork: for background work that talks to NVIDIA's driver or services (Mode Extras, RTX guard).
+    /// Fork: for background work that talks to NVIDIA's driver or services (Mode Extras, RTX guard).
     /// It must never overlap a display switch or an RTX restart, which freezes the system.
     /// </summary>
     public static IDisposable? TryEnterNvidiaWork(TimeSpan timeout) =>
@@ -24,7 +24,7 @@ public static class HardwareOperationGate
 
     public static async Task<IDisposable> EnterDisplaySwitchAsync()
     {
-        // iGPU Only fork: background NVIDIA work (Mode Extras) can hold the gate for a few seconds; wait for it
+        // Fork: background NVIDIA work (Mode Extras) can hold the gate for a few seconds; wait for it
         // rather than failing the switch.
         if (!await Gate.WaitAsync(TimeSpan.FromSeconds(30)))
             throw new TimeoutException("Another GPU operation is still running. GPU switching was postponed.");

@@ -9,7 +9,7 @@ using PreySense.Frontend.Services;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: after switching to Eco (or any mode with the RTX guard on), checks whether the RTX stays awake
+/// Fork: after switching to Eco (or any mode with the RTX guard on), checks whether the RTX stays awake
 /// with no app on it. That usually means Windows' desktop compositor (dwm) kept memory on the RTX after the screen
 /// was on it (Auto / Advanced Optimus, a refresh rate change). PreySense then asks whether to restart the RTX, which
 /// makes dwm let go so the RTX can power down. In Hybrid the screen stays on Intel throughout.
@@ -68,7 +68,6 @@ public partial class MainViewModel
     /// <summary>True when the RTX is awake (and not driving the screen) while no app is using it.</summary>
     private async Task<bool> StuckAwakeWithoutAppsAsync()
     {
-        if (WantsIgpuOnly()) return false; // iGPU Only is about to switch it off anyway
         if (IsRtxAsleepOrOff()) return false;
         if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return false;
         var apps = await Task.Run(() => _hw.GetDiscreteGpuAppNames());

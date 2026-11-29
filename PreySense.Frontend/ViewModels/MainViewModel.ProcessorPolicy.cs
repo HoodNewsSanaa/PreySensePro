@@ -6,7 +6,7 @@ using PreySense.Mode;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: per-mode energy performance preference (EPP), core scheduling (prefer / only E-cores) and
+/// Fork: per-mode energy performance preference (EPP), core scheduling (prefer / only E-cores) and
 /// keyboard lighting off. The Windows settings are saved the first time PreySense changes them and written back
 /// for modes that leave them alone.
 /// </summary>

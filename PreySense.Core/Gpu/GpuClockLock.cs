@@ -5,11 +5,11 @@ using PreySense.Helpers;
 namespace PreySense.Gpu
 {
     /// <summary>
-    /// iGPU Only fork: per-mode maximum RTX clock (the same as <c>nvidia-smi -lgc</c>). Capping the clock also
+    /// Fork: per-mode maximum RTX clock (the same as <c>nvidia-smi -lgc</c>). Capping the clock also
     /// keeps the GPU off the high-voltage end of its curve, so it runs cooler and quieter.
     /// The cap is only sent while the RTX is already awake (D0): asking an asleep GPU would wake it. While it
     /// sleeps, the request waits and Windows' cached power state is checked every few seconds (no NVIDIA call).
-    /// The driver keeps the cap through sleep; it is lost when the driver restarts (for example when iGPU Only
+    /// The driver keeps the cap through sleep; it is lost when the driver restarts (for example when Move apps
     /// switches the RTX back on), which is why <see cref="MarkDriverRestarted"/> asks for it again.
     /// </summary>
     public static class GpuClockLock
@@ -26,7 +26,7 @@ namespace PreySense.Gpu
         /// <summary>Test seam: the device power state reader (1 = D0 awake … 4 = D3).</summary>
         public static Func<int?> PowerStateReader { get; set; } = ReadPowerState;
 
-        /// <summary>Test seam: true when the RTX is disabled (iGPU Only).</summary>
+        /// <summary>Test seam: true when the RTX is disabled in Device Manager.</summary>
         public static Func<bool> DeviceDisabledReader { get; set; } = () => DeviceHelper.IsDisplayDeviceDisabled("VEN_10DE") == true;
 
         /// <summary>Test seam: sends a cap (MHz) or, for 0, removes it. Returns the NVML status.</summary>
@@ -91,7 +91,7 @@ namespace PreySense.Gpu
                 bool disabled;
                 try { disabled = state is null && DeviceDisabledReader(); }
                 catch { disabled = false; }
-                // Disabled (iGPU Only): nothing to watch; MarkDriverRestarted sends it when the RTX comes back.
+                // Disabled in Device Manager: nothing to watch; MarkDriverRestarted sends it when the RTX comes back.
                 // Asleep: check Windows' cached state every few seconds without waking it.
                 if (disabled) StopTimerLocked();
                 else StartTimerLocked();

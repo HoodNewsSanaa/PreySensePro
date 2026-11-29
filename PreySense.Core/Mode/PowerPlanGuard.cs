@@ -11,7 +11,7 @@ namespace PreySense.Mode
     public readonly record struct PowerPlanSetting(Guid Subgroup, Guid Setting, string Name);
 
     /// <summary>
-    /// iGPU Only fork: writes Windows power-plan settings (AC and DC, on the active plan and its active overlay)
+    /// Fork: writes Windows power-plan settings (AC and DC, on the active plan and its active overlay)
     /// and holds them: if something else rewrites a held setting, it is put back. Watching uses a registry change
     /// notification, so nothing runs while the values are left alone.
     /// </summary>

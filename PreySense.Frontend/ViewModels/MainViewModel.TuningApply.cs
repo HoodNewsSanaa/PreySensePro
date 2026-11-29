@@ -211,7 +211,7 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// iGPU Only fork: the PROCHOT offset a mode switch writes. A mode's own override wins; otherwise the
+    /// Fork: the PROCHOT offset a mode switch writes. A mode's own override wins; otherwise the
     /// global offset when it is switched on. When any mode has an override, the other modes fall back to
     /// the factory offset so an override does not stay in place after leaving its mode.
     /// </summary>

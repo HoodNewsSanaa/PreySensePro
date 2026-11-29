@@ -639,7 +639,7 @@ namespace PreySense.Frontend.Views
 
         private static byte ModeIndexToByte(int modeIndex) => MainViewModel.ModeIndexToByte(modeIndex);
 
-        // ── iGPU Only fork: per-mode PROCHOT override and CPU frequency cap ──
+        // ── Fork: per-mode PROCHOT override and CPU frequency cap ──
 
         /// <summary>Choices for the frequency cap, in MHz; 0 = no cap.</summary>
         internal static readonly int[] ModeCpuCapChoicesMhz =

@@ -14,7 +14,7 @@
         FontFamily="{StaticResource AppFontFamily}"
         ResizeMode="NoResize">
 
-    <!-- iGPU Only fork: live power readings. Sampled once a second, only while this window is open. -->
+    <!-- Fork: live power readings. Sampled once a second, only while this window is open. -->
     <Border Style="{DynamicResource AppWindowShellStyle}">
         <Grid>
             <Grid.RowDefinitions>

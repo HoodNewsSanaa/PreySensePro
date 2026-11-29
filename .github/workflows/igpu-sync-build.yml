@@ -63,7 +63,7 @@ jobs:
             exit 0
           fi
           if ! git merge --no-edit "upstream/$UPSTREAM_BRANCH"; then
-            echo "::error::Upstream changes conflict with the iGPU Only changes:"
+            echo "::error::Upstream changes conflict with the fork changes:"
             git diff --name-only --diff-filter=U
             git merge --abort
             exit 1
@@ -121,12 +121,12 @@ jobs:
           [xml]$props = Get-Content Directory.Build.props
           $version = $props.Project.PropertyGroup.Version
           "tag=igpu-$version-$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT
-          "name=PreySense $version + iGPU Only (build $env:GITHUB_RUN_NUMBER)" >> $env:GITHUB_OUTPUT
+          "name=PreySense $version fork (build $env:GITHUB_RUN_NUMBER)" >> $env:GITHUB_OUTPUT
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           @"
-          PreySense $version from [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) (upstream ``${{ needs.sync.outputs.upstream_sha }}``) with the **iGPU Only** GPU mode added.
+          PreySense $version from [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) (upstream ``${{ needs.sync.outputs.upstream_sha }}``) with battery and RTX power additions.
 
-          See [IGPU_ONLY.md](https://github.com/${{ github.repository }}/blob/igpu-only/IGPU_ONLY.md) for what it does.
+          See [IGPU_ONLY.md](https://github.com/${{ github.repository }}/blob/igpu-only/IGPU_ONLY.md) for what this fork adds.
           Built and tested automatically by GitHub Actions. Not code-signed: Windows SmartScreen may warn on first run.
 
           To update: quit PreySense from the tray, replace PreySense.exe with this one, start it again as administrator.
@@ -159,7 +159,7 @@ jobs:
 
           Details: $RUN_URL
 
-          A merge conflict means the original PreySense changed code that iGPU Only also changes; it needs a manual fix."
+          A merge conflict means the original PreySense changed code that this fork also changes; it needs a manual fix."
           # Issues are off by default on forks: then GitHub's failed-workflow email is the notification.
           if [ -n "$existing" ]; then
             gh issue comment "$existing" -R "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL" || true

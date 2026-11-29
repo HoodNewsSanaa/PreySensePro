@@ -312,7 +312,7 @@ namespace PreySense.Helpers
             }
         }
 
-        // ── iGPU Only fork: the RTX's HDMI/DisplayPort audio function ──
+        // ── Fork: the RTX's HDMI/DisplayPort audio function ──
         // The RTX is one PCI device with two functions: the GPU and an "NVIDIA High Definition Audio" controller.
         // They share one power switch, so whenever Windows' audio system touches the audio function (listing
         // audio outputs, an app starting playback) the whole RTX powers up. Disabling the audio function stops

@@ -50,8 +50,8 @@ namespace PreySense.Frontend.Views
             finally { _openingTuningSettings = false; }
         }
 
-        // iGPU Only fork: live power readings (sampled only while the window is open).
-        // iGPU Only fork: check this fork's releases now and offer to install a newer build.
+        // Fork: live power readings (sampled only while the window is open).
+        // Fork: check this fork's releases now and offer to install a newer build.
         private async void BtnCheckForkUpdates_Click(object sender, RoutedEventArgs e)
         {
             bool previousSuppression = App.SuppressAutoHide;

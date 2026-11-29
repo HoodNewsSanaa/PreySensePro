@@ -41,7 +41,7 @@ So when you change the GPU tile:
 
 - **Max RTX clock**: caps the RTX's core clock in that mode (the same as `nvidia-smi -lgc`), which also keeps it off
   the high-voltage end of its curve, so it runs cooler and quieter. It's only sent while the RTX is awake; while it
-  sleeps, PreySense waits for it to wake instead of waking it. It's sent again when iGPU Only switches the RTX back on.
+  sleeps, PreySense waits for it to wake instead of waking it. It's sent again whenever the RTX restarts.
 
 - **PCIe power saving**: Windows' PCIe Link State Power Management for that mode (Off, Moderate or Maximum
   savings). Maximum lets the SSD, Wi-Fi and other PCIe links sleep, which the processor needs before it can reach
@@ -57,8 +57,8 @@ So when you change the GPU tile:
 - **Preferred GPU (NVIDIA)**: NVIDIA Control Panel's global "Preferred graphics processor" for that mode
   (Integrated graphics, Auto-select or NVIDIA processor). "Integrated graphics" keeps new apps off the RTX so it can
   sleep in Optimus. Games with their own NVIDIA profile, and apps you set in Windows' graphics settings, keep their
-  own choice. PreySense only talks to NVIDIA's driver when the value changes, and while iGPU Only has the RTX
-  switched off it waits and sends it when the RTX comes back.
+  own choice. PreySense only talks to NVIDIA's driver when the value changes, and while the RTX is
+  switched off in Device Manager it waits and sends it when the RTX comes back.
 
   **Automatic moving:** in every mode whose preferred GPU is Integrated graphics, PreySense watches the RTX the
   same way the RTX guard does (without stopping any services) and sets apps it finds on the RTX to "Power saving"
@@ -123,7 +123,7 @@ don't update themselves.
 
 **Sleep in Background** (Settings, on by default): while PreySense's window is hidden or minimized, it runs in
 Windows' efficiency mode, stops sensor polling (also when minimized), releases NVIDIA's monitoring library and checks
-the iGPU Only state every 2 minutes instead of every 20 seconds. Everything resumes when the window is shown.
+the RTX less often. Everything resumes when the window is shown.
 
 The battery profile (a separate power mode on battery and on AC) and the automatic 60 Hz on battery already come
 from PreySense: see Settings.
@@ -133,5 +133,5 @@ Developed on the Acer Predator Helios Neo 16S AI (PHN16S-71). Use at your own ri
 ## How this fork stays current
 
 `.github/workflows/igpu-sync-build.yml` runs daily: it merges new commits from the original PreySense, builds them,
-runs the test suite, and publishes a Release if everything passes. If an upstream change conflicts with iGPU Only,
+runs the test suite, and publishes a Release if everything passes. If an upstream change conflicts with this fork's changes,
 nothing is published and the run fails (and opens an issue if Issues are enabled), so the last good release keeps working.

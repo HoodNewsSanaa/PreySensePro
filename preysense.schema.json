@@ -46,62 +46,62 @@
               "ProchotOffsetOverrideCelsius": {
                 "type": ["integer", "null"], "minimum": 0, "maximum": 63,
                 "title": "PROCHOT offset for this mode (°C)",
-                "description": "iGPU Only fork: used instead of the global PROCHOT offset in this mode. Null uses the global setting."
+                "description": "Fork: used instead of the global PROCHOT offset in this mode. Null uses the global setting."
               },
               "CpuMaxFrequencyMhz": {
                 "type": ["integer", "null"], "minimum": 800, "maximum": 6500,
                 "title": "Max CPU frequency (MHz)",
-                "description": "iGPU Only fork (experimental): Windows maximum processor frequency for every core type in this mode. Null means no cap."
+                "description": "Fork (experimental): Windows maximum processor frequency for every core type in this mode. Null means no cap."
               },
               "GpuMaxClockMhz": {
                 "type": ["integer", "null"], "minimum": 600, "maximum": 3500,
                 "title": "Max RTX clock (MHz)",
-                "description": "iGPU Only fork: caps the RTX core clock in this mode, like nvidia-smi -lgc. Null means no limit."
+                "description": "Fork: caps the RTX core clock in this mode, like nvidia-smi -lgc. Null means no limit."
               },
               "PcieLinkPowerSaving": {
                 "type": ["integer", "null"], "minimum": 0, "maximum": 2,
                 "title": "PCIe link power saving",
-                "description": "iGPU Only fork: Windows PCIe Link State Power Management in this mode (0 Off, 1 Moderate, 2 Maximum). Null leaves Windows' setting alone."
+                "description": "Fork: Windows PCIe Link State Power Management in this mode (0 Off, 1 Moderate, 2 Maximum). Null leaves Windows' setting alone."
               },
               "CpuMaxStatePercent": {
                 "type": ["integer", "null"], "minimum": 5, "maximum": 100,
                 "title": "Max processor state, P-cores (%)",
-                "description": "iGPU Only fork: Windows Maximum processor state for the P-cores in this mode. 99 turns Turbo Boost off. Null leaves Windows' setting alone."
+                "description": "Fork: Windows Maximum processor state for the P-cores in this mode. 99 turns Turbo Boost off. Null leaves Windows' setting alone."
               },
               "CpuMaxStateEfficientPercent": {
                 "type": ["integer", "null"], "minimum": 5, "maximum": 100,
                 "title": "Max processor state, E-cores (%)",
-                "description": "iGPU Only fork: Windows Maximum processor state for the E-cores in this mode. Null leaves Windows' setting alone."
+                "description": "Fork: Windows Maximum processor state for the E-cores in this mode. Null leaves Windows' setting alone."
               },
               "PreferredGpu": {
                 "type": ["integer", "null"], "enum": [0, 1, 16, null],
                 "title": "Preferred GPU (NVIDIA)",
-                "description": "iGPU Only fork: NVIDIA Control Panel's global Preferred graphics processor in this mode (0 Integrated, 1 NVIDIA, 16 Auto-select). Null leaves NVIDIA's setting alone."
+                "description": "Fork: NVIDIA Control Panel's global Preferred graphics processor in this mode (0 Integrated, 1 NVIDIA, 16 Auto-select). Null leaves NVIDIA's setting alone."
               },
               "PhysxProcessor": {
                 "type": ["integer", "null"], "enum": [0, null],
                 "title": "PhysX processor",
-                "description": "iGPU Only fork: 0 runs NVIDIA PhysX on the CPU in this mode. Null leaves NVIDIA's setting alone."
+                "description": "Fork: 0 runs NVIDIA PhysX on the CPU in this mode. Null leaves NVIDIA's setting alone."
               },
               "EppPercent": {
                 "type": ["integer", "null"], "minimum": 0, "maximum": 100,
                 "title": "Energy performance preference (%)",
-                "description": "iGPU Only fork: 0 favours performance, 100 favours efficiency; set for both core types in this mode. Null leaves Windows' setting alone."
+                "description": "Fork: 0 favours performance, 100 favours efficiency; set for both core types in this mode. Null leaves Windows' setting alone."
               },
               "CoreSchedulingPolicy": {
                 "type": ["integer", "null"], "enum": [3, 4, null],
                 "title": "Core scheduling",
-                "description": "iGPU Only fork: 4 prefers the E-cores, 3 uses only the E-cores (long and short threads). Null leaves Windows' setting alone."
+                "description": "Fork: 4 prefers the E-cores, 3 uses only the E-cores (long and short threads). Null leaves Windows' setting alone."
               },
               "KeyboardLightingOff": {
                 "type": ["boolean", "null"],
                 "title": "Keyboard lighting off",
-                "description": "iGPU Only fork: true turns the keyboard and lid lighting off while this mode is active."
+                "description": "Fork: true turns the keyboard and lid lighting off while this mode is active."
               },
               "RtxGuard": {
                 "type": ["boolean", "null"],
                 "title": "RTX guard",
-                "description": "iGPU Only fork: true stops NVIDIA's polling services in this mode and sets apps found on the RTX to Power saving in Windows' graphics settings."
+                "description": "Fork: true stops NVIDIA's polling services in this mode and sets apps found on the RTX to Power saving in Windows' graphics settings."
               },
               "GpuPowerWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
               "ApplyCpuBoost": { "type": "boolean", "default": false },
@@ -142,7 +142,7 @@
         },
         "SleepInBackground": {
           "type": "boolean",
-          "description": "iGPU Only fork: while the window is hidden or minimized, run PreySense in Windows efficiency mode and check the RTX less often.",
+          "description": "Fork: while the window is hidden or minimized, run PreySense in Windows efficiency mode and check the RTX less often.",
           "title": "Sleep in Background"
         }
       },

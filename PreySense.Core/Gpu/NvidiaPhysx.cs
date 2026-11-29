@@ -8,7 +8,7 @@ namespace PreySense.Gpu;
 public readonly record struct NvidiaPhysxValues(int? Auto, uint? GpuId);
 
 /// <summary>
-/// iGPU Only fork: NVIDIA Control Panel's "Set PhysX configuration → PhysX processor". The Control Panel keeps it
+/// Fork: NVIDIA Control Panel's "Set PhysX configuration → PhysX processor". The Control Panel keeps it
 /// as two values under the NVIDIA driver's service key: NvCplPhysxAuto (1 = Auto-select, 0 = chosen by hand) and
 /// physxGpuId (4 bytes: the GPU's id, or all zeros for the CPU). PhysX reads them when a PhysX app starts, so
 /// changing them never wakes the RTX.

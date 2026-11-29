@@ -33,7 +33,7 @@ namespace PreySense.Gpu
 
         private static readonly object _lock = new();
         private static bool _init = false;
-        // While the NVIDIA GPU is switched off (iGPU Only), don't retry NVML every telemetry tick.
+        // While the NVIDIA GPU is switched off in Device Manager, don't retry NVML every telemetry tick.
         private static long _nextInitAttemptTicks;
         private static IntPtr _cachedDevice = IntPtr.Zero;
         private static uint _cachedGpuIndex = uint.MaxValue;
@@ -169,7 +169,7 @@ namespace PreySense.Gpu
 
 
         /// <summary>
-        /// iGPU Only fork: caps the GPU core clock at <paramref name="maxMhz"/> (the GPU's lowest clock stays the minimum).
+        /// Fork: caps the GPU core clock at <paramref name="maxMhz"/> (the GPU's lowest clock stays the minimum).
         /// Returns the NVML status (0 = success, -1 = NVML unavailable). Needs administrator rights.
         /// </summary>
         public static int SetGpuLockedClocks(uint maxMhz, uint gpuIndex = 0)
@@ -190,7 +190,7 @@ namespace PreySense.Gpu
             }
         }
 
-        /// <summary>iGPU Only fork: removes a clock cap set by <see cref="SetGpuLockedClocks"/>.</summary>
+        /// <summary>Fork: removes a clock cap set by <see cref="SetGpuLockedClocks"/>.</summary>
         public static int ResetGpuLockedClocks(uint gpuIndex = 0)
         {
             lock (_lock)

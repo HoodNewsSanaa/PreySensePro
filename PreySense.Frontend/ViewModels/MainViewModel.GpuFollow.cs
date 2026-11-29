@@ -14,7 +14,7 @@ using PreySense.Gpu;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: one GPU at a time. Running an app on one GPU while the other drives the screen means copying every
+/// Fork: one GPU at a time. Running an app on one GPU while the other drives the screen means copying every
 /// frame across, which feels slower. So when the GPU tile changes:
 /// <list type="bullet">
 /// <item>NVIDIA's preferred GPU follows the screen: NVIDIA while the RTX drives it (Advanced Optimus, dGPU Only),

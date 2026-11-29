@@ -100,7 +100,7 @@ namespace PreySense.Core.Configuration
         public bool HardwareTuningEnabled { get; set; } = false;
 
         /// <summary>
-        /// iGPU Only fork: while PreySense's window is hidden or minimized, run its own work in Windows'
+        /// Fork: while PreySense's window is hidden or minimized, run its own work in Windows'
         /// efficiency mode and check the RTX less often, so PreySense doesn't keep the laptop out of low-power states.
         /// </summary>
         public bool SleepInBackground { get; set; } = true;
@@ -144,13 +144,6 @@ namespace PreySense.Core.Configuration
 
         /// <summary>Preferred GPU mode index: 0 = Integrated, 1 = Dynamic/Optimus, 2 = Discrete.</summary>
         public int GpuModePreference { get; set; } = 1;
-
-        /// <summary>iGPU Only: the screen runs on the integrated GPU and the NVIDIA GPU is switched off
-        /// (disabled in Windows) so no app can use it. Other GPU modes switch it back on first.</summary>
-        public bool IgpuOnly { get; set; } = false;
-
-        /// <summary>Use iGPU Only automatically on battery, whatever mode is selected for AC.</summary>
-        public bool IgpuOnlyOnBattery { get; set; } // iGPU Only was removed; kept so old config files still load
 
         public SessionConfig Clone() => (SessionConfig)MemberwiseClone();
     }
@@ -201,58 +194,58 @@ namespace PreySense.Core.Configuration
         public int? FactoryStaticCpuPl2Watts { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: the CPU frequency cap (MHz) PreySense last wrote to the power plan, so a mode
+        /// Fork: the CPU frequency cap (MHz) PreySense last wrote to the power plan, so a mode
         /// without a cap can remove only a cap that PreySense set. Null when PreySense has no cap in place.
         /// </summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedCpuFrequencyCapMhz { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: the RTX clock limit (MHz) PreySense last asked for, so a mode without a limit
+        /// Fork: the RTX clock limit (MHz) PreySense last asked for, so a mode without a limit
         /// removes only a limit PreySense set. Null when PreySense has no limit in place.
         /// </summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedGpuClockLockMhz { get; set; }
 
-        /// <summary>iGPU Only fork: the PCIe link power level PreySense last wrote; null when none is in place.</summary>
+        /// <summary>Fork: the PCIe link power level PreySense last wrote; null when none is in place.</summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedPcieLinkPowerSaving { get; set; }
 
-        /// <summary>iGPU Only fork: Windows' PCIe link power values (AC/DC) from before PreySense changed them.</summary>
+        /// <summary>Fork: Windows' PCIe link power values (AC/DC) from before PreySense changed them.</summary>
         [JsonPropertyOrder(15)]
         public int? OriginalPcieLinkPowerSavingAc { get; set; }
 
         [JsonPropertyOrder(15)]
         public int? OriginalPcieLinkPowerSavingDc { get; set; }
 
-        /// <summary>iGPU Only fork: the P-core maximum processor state (%) PreySense last wrote; null when none is in place.</summary>
+        /// <summary>Fork: the P-core maximum processor state (%) PreySense last wrote; null when none is in place.</summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedCpuMaxStatePercent { get; set; }
 
-        /// <summary>iGPU Only fork: Windows' P-core maximum processor state (AC/DC) from before PreySense changed it.</summary>
+        /// <summary>Fork: Windows' P-core maximum processor state (AC/DC) from before PreySense changed it.</summary>
         [JsonPropertyOrder(15)]
         public int? OriginalCpuMaxStatePercentAc { get; set; }
 
         [JsonPropertyOrder(15)]
         public int? OriginalCpuMaxStatePercentDc { get; set; }
 
-        /// <summary>iGPU Only fork: the E-core maximum processor state (%) PreySense last wrote; null when none is in place.</summary>
+        /// <summary>Fork: the E-core maximum processor state (%) PreySense last wrote; null when none is in place.</summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedCpuMaxStateEfficientPercent { get; set; }
 
-        /// <summary>iGPU Only fork: Windows' E-core maximum processor state (AC/DC) from before PreySense changed it.</summary>
+        /// <summary>Fork: Windows' E-core maximum processor state (AC/DC) from before PreySense changed it.</summary>
         [JsonPropertyOrder(15)]
         public int? OriginalCpuMaxStateEfficientPercentAc { get; set; }
 
         [JsonPropertyOrder(15)]
         public int? OriginalCpuMaxStateEfficientPercentDc { get; set; }
 
-        /// <summary>iGPU Only fork: the NVIDIA preferred GPU PreySense last wrote; null when none is in place.</summary>
+        /// <summary>Fork: the NVIDIA preferred GPU PreySense last wrote; null when none is in place.</summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedPreferredGpu { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: NVIDIA's two Optimus settings (SHIM_MCCOMPAT, SHIM_RENDERING_MODE) from before PreySense
+        /// Fork: NVIDIA's two Optimus settings (SHIM_MCCOMPAT, SHIM_RENDERING_MODE) from before PreySense
         /// changed them; null means the driver default was in use. Meaningful only while LastAppliedPreferredGpu is set.
         /// </summary>
         [JsonPropertyOrder(15)]
@@ -261,11 +254,11 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(15)]
         public long? OriginalPreferredGpuRenderingMode { get; set; }
 
-        /// <summary>iGPU Only fork: the PhysX processor PreySense last wrote (0 = CPU); null when none is in place.</summary>
+        /// <summary>Fork: the PhysX processor PreySense last wrote (0 = CPU); null when none is in place.</summary>
         [JsonPropertyOrder(15)]
         public int? LastAppliedPhysxProcessor { get; set; }
 
-        /// <summary>iGPU Only fork: NVIDIA's PhysX values from before PreySense changed them (null = absent).</summary>
+        /// <summary>Fork: NVIDIA's PhysX values from before PreySense changed them (null = absent).</summary>
         [JsonPropertyOrder(15)]
         public int? OriginalPhysxAuto { get; set; }
 
@@ -273,22 +266,22 @@ namespace PreySense.Core.Configuration
         public long? OriginalPhysxGpuId { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: Windows power plan settings PreySense currently holds for a mode (energy performance
+        /// Fork: Windows power plan settings PreySense currently holds for a mode (energy performance
         /// preference, core scheduling), keyed by setting GUID, with Windows' values from before the change.
         /// </summary>
         [JsonPropertyOrder(15)]
         public Dictionary<string, HeldPlanSettingState> HeldPlanSettings { get; set; } = new();
 
-        /// <summary>iGPU Only fork: NVIDIA services the RTX guard stopped, to start again when it turns off.</summary>
+        /// <summary>Fork: NVIDIA services the RTX guard stopped, to start again when it turns off.</summary>
         [JsonPropertyOrder(15)]
         public List<string> RtxGuardStoppedServices { get; set; } = new();
 
-        /// <summary>iGPU Only fork: apps the RTX guard set to "Power saving" in Windows' graphics settings.</summary>
+        /// <summary>Fork: apps the RTX guard set to "Power saving" in Windows' graphics settings.</summary>
         [JsonPropertyOrder(15)]
         public List<string> RtxGuardMovedApps { get; set; } = new();
 
         /// <summary>
-        /// iGPU Only fork: true while the RTX guard has the RTX's HDMI/DisplayPort audio controller turned off, so
+        /// Fork: true while the RTX guard has the RTX's HDMI/DisplayPort audio controller turned off, so
         /// it is turned back on after a crash or forced shutdown.
         /// </summary>
         [JsonPropertyOrder(15)]
@@ -486,87 +479,87 @@ namespace PreySense.Core.Configuration
         public bool HasGpuClockValues => GpuCoreClockOffsetMhz.HasValue && GpuMemoryClockOffsetMhz.HasValue;
 
         /// <summary>
-        /// iGPU Only fork: PROCHOT offset (0–63 °C below TjMax) used for this mode instead of the global one.
+        /// Fork: PROCHOT offset (0–63 °C below TjMax) used for this mode instead of the global one.
         /// Null uses the global PROCHOT setting.
         /// </summary>
         [JsonPropertyOrder(14)]
         public int? ProchotOffsetOverrideCelsius { get; set; }
 
         /// <summary>
-        /// iGPU Only fork (experimental): Windows "maximum processor frequency" for this mode, in MHz,
+        /// Fork (experimental): Windows "maximum processor frequency" for this mode, in MHz,
         /// written for every core class on the active power plan. Null or 0 means no cap.
         /// </summary>
         [JsonPropertyOrder(15)]
         public int? CpuMaxFrequencyMhz { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: maximum RTX core clock for this mode, in MHz (like <c>nvidia-smi -lgc</c>).
+        /// Fork: maximum RTX core clock for this mode, in MHz (like <c>nvidia-smi -lgc</c>).
         /// Null means no limit.
         /// </summary>
         [JsonPropertyOrder(16)]
         public int? GpuMaxClockMhz { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: Windows PCIe Link State Power Management for this mode (0 = Off, 1 = Moderate,
+        /// Fork: Windows PCIe Link State Power Management for this mode (0 = Off, 1 = Moderate,
         /// 2 = Maximum power savings). Null leaves Windows' own setting alone.
         /// </summary>
         [JsonPropertyOrder(17)]
         public int? PcieLinkPowerSaving { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: Windows "Maximum processor state" for the P-cores in this mode, in percent (99 turns
+        /// Fork: Windows "Maximum processor state" for the P-cores in this mode, in percent (99 turns
         /// Turbo Boost off). Null leaves Windows' own setting alone.
         /// </summary>
         [JsonPropertyOrder(18)]
         public int? CpuMaxStatePercent { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: Windows "Maximum processor state" for the E-cores in this mode, in percent.
+        /// Fork: Windows "Maximum processor state" for the E-cores in this mode, in percent.
         /// Null leaves Windows' own setting alone.
         /// </summary>
         [JsonPropertyOrder(19)]
         public int? CpuMaxStateEfficientPercent { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: NVIDIA Control Panel's global "Preferred graphics processor" for this mode
+        /// Fork: NVIDIA Control Panel's global "Preferred graphics processor" for this mode
         /// (0 = Integrated, 1 = NVIDIA, 16 = Auto-select). Null leaves NVIDIA's own setting alone.
         /// </summary>
         [JsonPropertyOrder(20)]
         public int? PreferredGpu { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: NVIDIA's PhysX processor for this mode (0 = CPU). Null leaves NVIDIA's own setting alone.
+        /// Fork: NVIDIA's PhysX processor for this mode (0 = CPU). Null leaves NVIDIA's own setting alone.
         /// </summary>
         [JsonPropertyOrder(21)]
         public int? PhysxProcessor { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: Windows energy performance preference for this mode, 0 (performance) to 100 (efficiency),
+        /// Fork: Windows energy performance preference for this mode, 0 (performance) to 100 (efficiency),
         /// for both core types. Null leaves Windows' own setting alone.
         /// </summary>
         [JsonPropertyOrder(22)]
         public int? EppPercent { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: where Windows runs threads in this mode: 4 = prefer the E-cores, 3 = E-cores only.
+        /// Fork: where Windows runs threads in this mode: 4 = prefer the E-cores, 3 = E-cores only.
         /// Null leaves Windows' own setting alone.
         /// </summary>
         [JsonPropertyOrder(23)]
         public int? CoreSchedulingPolicy { get; set; }
 
-        /// <summary>iGPU Only fork: true turns the keyboard and lid lighting off while this mode is active.</summary>
+        /// <summary>Fork: true turns the keyboard and lid lighting off while this mode is active.</summary>
         [JsonPropertyOrder(24)]
         public bool? KeyboardLightingOff { get; set; }
 
         /// <summary>
-        /// iGPU Only fork: true keeps things from waking the RTX in this mode: NVIDIA's polling services are stopped,
+        /// Fork: true keeps things from waking the RTX in this mode: NVIDIA's polling services are stopped,
         /// and apps found on the RTX are set to "Power saving" in Windows' graphics settings.
         /// </summary>
         [JsonPropertyOrder(25)]
         public bool? RtxGuard { get; set; }
     }
 
-    /// <summary>iGPU Only fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>
+    /// <summary>Fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>
     public sealed class HeldPlanSettingState
     {
         public int LastApplied { get; set; }
@@ -735,10 +728,13 @@ namespace PreySense.Core.Configuration
         public KeyboardLightingConfig Keyboard { get; set; } = new();
         public CoverLightingConfig Cover { get; set; } = new();
         public Dictionary<string, DeviceLightingConfig> Devices { get; set; } = new();
+        /// <summary>Keyboard and lid logo follow Windows Settings → Personalization → Dynamic Lighting.</summary>
+        public bool FollowWindowsDynamicLighting { get; set; } = false;
 
         public LightingConfig Clone() => new()
         {
             ModeBrightness = ModeBrightness,
+            FollowWindowsDynamicLighting = FollowWindowsDynamicLighting,
             PowerModeColors = PowerModeColors is not null ? new Dictionary<string, string>(PowerModeColors) : null!,
             Keyboard = Keyboard?.Clone()!,
             Cover = Cover?.Clone()!,

@@ -28,7 +28,7 @@ public sealed record PowerDiagnosticsSnapshot(
 public readonly record struct PackageCStateResidency(string Name, double? Percent);
 
 /// <summary>
-/// iGPU Only fork: reads battery drain, CPU package power, package C-state residency and the RTX
+/// Fork: reads battery drain, CPU package power, package C-state residency and the RTX
 /// power state. Nothing here wakes the RTX: its state comes from Windows' cached device power data.
 /// Intended to be sampled about once a second, and only while the diagnostics window is open.
 /// </summary>

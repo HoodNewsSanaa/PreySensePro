@@ -84,7 +84,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- iGPU Only fork: per-mode PROCHOT override and CPU frequency cap -->
+                        <!-- Fork: per-mode PROCHOT override and CPU frequency cap -->
                         <Border x:Name="BorderModeExtras" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
                             <StackPanel>
                                 <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">

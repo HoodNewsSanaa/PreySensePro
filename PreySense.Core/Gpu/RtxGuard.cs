@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace PreySense.Gpu;
 
 /// <summary>
-/// iGPU Only fork: building blocks for the per-mode "RTX guard", which keeps things from waking the RTX while it
+/// Fork: building blocks for the per-mode "RTX guard", which keeps things from waking the RTX while it
 /// is meant to sleep. Nothing here talks to NVIDIA's driver: services are stopped through Windows, the apps on the
 /// RTX are read from Windows' own GPU counters, and apps are moved with Windows' per-app graphics preference.
 /// </summary>

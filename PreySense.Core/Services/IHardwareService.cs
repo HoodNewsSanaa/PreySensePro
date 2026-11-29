@@ -65,20 +65,21 @@ namespace PreySense.Core.Services
         // Discrete GPU Power Cycle & Restart (Reboot-Free via Acer Service & PnP)
         (bool Success, string Message) RestartDiscreteGpu();
 
-        // iGPU Only: switch the NVIDIA adapter off/on in Windows (Device Manager disable/enable)
+        // Switch the NVIDIA adapter off/on in Windows (Device Manager disable/enable): Move apps off the RTX
+        // restarts it this way, and startup re-enables an RTX left disabled.
         bool? IsDiscreteGpuDisabled() => null;
         bool SetDiscreteGpuEnabled(bool enabled) => false;
         /// <summary>Apps that may be games or other real work on the NVIDIA GPU; null when it can't be determined.</summary>
         System.Collections.Generic.IReadOnlyList<string>? GetDiscreteGpuAppNames() => null;
 
         /// <summary>
-        /// iGPU Only fork: the RTX's Windows device power state (1 = D0 awake … 4 = D3 asleep) from cached
+        /// Fork: the RTX's Windows device power state (1 = D0 awake … 4 = D3 asleep) from cached
         /// device data, without calling the NVIDIA driver. Null when unknown, missing or disabled.
         /// </summary>
         int? GetDiscreteGpuPowerState() => null;
 
         /// <summary>
-        /// iGPU Only fork: wakes an asleep RTX and waits until it is awake (D0). NVIDIA's display-switch API fails
+        /// Fork: wakes an asleep RTX and waits until it is awake (D0). NVIDIA's display-switch API fails
         /// while the RTX sleeps, so GPU mode switches call this first. Returns true when it is awake.
         /// </summary>
         bool WakeDiscreteGpu() => true;

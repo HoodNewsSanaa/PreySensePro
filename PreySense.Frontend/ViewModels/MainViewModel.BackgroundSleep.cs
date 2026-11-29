@@ -5,15 +5,14 @@ using CommunityToolkit.Mvvm.Input;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// iGPU Only fork: "Sleep in Background". While the main window is hidden or minimized, PreySense runs in
-/// Windows' efficiency mode (EcoQoS: low clocks, efficient cores, no raised timer resolution), releases NVML,
-/// and checks the iGPU Only state every 2 minutes instead of every 20 seconds. Sensor polling already stops
+/// Fork: "Sleep in Background". While the main window is hidden or minimized, PreySense runs in
+/// Windows' efficiency mode (EcoQoS: low clocks, efficient cores, no raised timer resolution) and
+/// releases NVML. Sensor polling already stops
 /// while the window is hidden; with this setting it also stops while the window is minimized.
 /// Everything comes back as soon as the window is shown; the first readings take about a second.
 /// </summary>
 public partial class MainViewModel
 {
-    private const int IgpuOnlyRecheckAsleepSeconds = 120;
     private bool _backgroundAsleep;
 
     /// <summary>Test seam: applies or removes efficiency mode for this process.</summary>
@@ -29,9 +28,6 @@ public partial class MainViewModel
     }
 
     internal bool IsBackgroundAsleep => _backgroundAsleep;
-
-    private TimeSpan IgpuOnlyRecheckInterval =>
-        TimeSpan.FromSeconds(_backgroundAsleep ? IgpuOnlyRecheckAsleepSeconds : IgpuOnlyRecheckSeconds);
 
     [RelayCommand]
     private void ToggleSleepInBackground()
@@ -63,7 +59,6 @@ public partial class MainViewModel
         try { (EfficiencyModeSetter ?? SetProcessEfficiencyMode)(asleep); }
         catch (Exception ex) { AppLogger.Error("[Background sleep] " + ex.Message); }
 
-        if (_igpuOnlyTimer is { } timer) timer.Interval = IgpuOnlyRecheckInterval;
         if (asleep)
         {
             // Telemetry reopens NVML when the window comes back; keeping it open can hold the RTX awake.

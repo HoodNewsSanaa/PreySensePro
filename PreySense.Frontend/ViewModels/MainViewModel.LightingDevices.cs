@@ -150,6 +150,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsLogoLightingDevice));
         OnPropertyChanged(nameof(IsLegacyKeyboardEditorVisible));
         OnPropertyChanged(nameof(IsLegacyCoverEditorVisible));
+        OnPropertyChanged(nameof(IsLegacyKeyboardEditorShown));
+        OnPropertyChanged(nameof(IsLegacyCoverEditorShown));
+        OnPropertyChanged(nameof(ShowWindowsLightingSwitch));
         OnPropertyChanged(nameof(IsDeviceLightingEditorVisible));
         OnPropertyChanged(nameof(ShowBacklightTimeout));
         OnPropertyChanged(nameof(DeviceLightingBrightnessStep));

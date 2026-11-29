@@ -52,6 +52,18 @@ namespace PreySense.Tests
         }
 
         [TestMethod]
+        public void ConfigFromBuildWithIgpuOnly_StillLoadsOtherSettings()
+        {
+            File.WriteAllText(_testConfigPath,
+                "{\"SchemaVersion\":" + PreySenseConfig.CurrentSchemaVersion +
+                ",\"General\":{\"AcerServicesDebloated\":true},\"Session\":{\"IgpuOnly\":true,\"IgpuOnlyOnBattery\":true}}");
+
+            var config = new ConfigurationService(_testConfigPath).GetCurrent();
+
+            Assert.IsTrue(config.General.AcerServicesDebloated);
+        }
+
+        [TestMethod]
         public void LoadOrInitialize_WhenFileDoesNotExist_ReturnsDocumentedDefaults()
         {
             var service = new ConfigurationService(_testConfigPath);

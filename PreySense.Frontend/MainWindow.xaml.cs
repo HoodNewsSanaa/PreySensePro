@@ -22,7 +22,7 @@ namespace PreySense.Frontend
         private bool _sessionResourcesDisposed;
 
         /// <summary>
-        /// iGPU Only fork: sensor polling runs only while the window is on screen, and with Sleep in Background
+        /// Fork: sensor polling runs only while the window is on screen, and with Sleep in Background
         /// a minimized window counts as away too; the view model then puts PreySense into efficiency mode.
         /// </summary>
         private void UpdateBackgroundState()
@@ -198,7 +198,7 @@ namespace PreySense.Frontend
             if (!_isExplicitExit)
             {
                 e.Cancel = true;
-                // iGPU Only fork: hiding is skipped while a settings page or dialog keeps PreySense open, which
+                // Fork: hiding is skipped while a settings page or dialog keeps PreySense open, which
                 // made the X do nothing. Minimize then, the same as the Predator key.
                 if (App.SuppressAutoHide) MinimizeApplicationWindows();
                 else HideApplicationWindowsForAutoHide();

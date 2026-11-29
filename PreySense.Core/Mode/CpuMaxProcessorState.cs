@@ -3,7 +3,7 @@ using System;
 namespace PreySense.Mode
 {
     /// <summary>
-    /// iGPU Only fork: Windows' "Maximum processor state" (PROCTHROTTLEMAX), as a percentage, held on the active
+    /// Fork: Windows' "Maximum processor state" (PROCTHROTTLEMAX), as a percentage, held on the active
     /// power plan by <see cref="PowerPlanGuard"/>. On hybrid Intel chips Windows keeps one value for efficiency
     /// class 0 (E-cores) and one for class 1 (P-cores). 99% is the well-known way to turn Turbo Boost off;
     /// lower values cap further, but how a percentage maps to a clock speed is up to Windows and the CPU.

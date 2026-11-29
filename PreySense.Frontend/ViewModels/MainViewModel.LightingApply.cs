@@ -83,10 +83,22 @@ public partial class MainViewModel
             || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase);
         var sharedLighting = ConfigurationService.Instance.GetCurrent().Lighting;
         byte brightness = (byte)Math.Clamp(keyboardMode ? sharedLighting.ModeBrightness : keyboard.Brightness, 0, 100);
-        // iGPU Only fork: a mode with "Keyboard lighting off" shows nothing; the saved settings stay as they are.
+        // Fork: a mode with "Keyboard lighting off" shows nothing; the saved settings stay as they are.
         if (request.LightsOff) brightness = 0;
         bool fullKeyboard = request.Work.HasFlag(LightingWork.Keyboard);
-        if (fullKeyboard)
+        // Windows Dynamic Lighting replaces the editor's lighting; a mode with lighting off still wins.
+        var windowsLighting = request.LightsOff ? null : ReadFollowedWindowsLighting();
+        if (windowsLighting != null && (fullKeyboard || request.Work.HasFlag(LightingWork.Cover)))
+        {
+            if (fullKeyboard)
+            {
+                if (_hw is ProductionHardwareService prodWin) prodWin.LightingEngine.StopAndWait();
+                ApplyWindowsLightingToKeyboard(windowsLighting);
+                _hw.SetKbdBacklightTimeoutSeconds(keyboard.BacklightTimeoutSeconds);
+            }
+            if (_hw.IsCoverLightingAvailable) ApplyWindowsLightingToCover(windowsLighting);
+        }
+        else if (fullKeyboard)
         {
             bool isMode = keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
                 || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase);
@@ -146,7 +158,7 @@ public partial class MainViewModel
         bool coverWrite = request.Work.HasFlag(LightingWork.Cover)
             || ((fullKeyboard || request.Work.HasFlag(LightingWork.Brightness)) && cover.SyncWithKeyboard);
         bool coverFrameWrite = dynFrame && cover.SyncWithKeyboard;
-        if ((coverWrite || coverFrameWrite) && _hw.IsCoverLightingAvailable)
+        if ((coverWrite || coverFrameWrite) && _hw.IsCoverLightingAvailable && windowsLighting == null)
         {
             bool syncKeyboardMode = cover.SyncWithKeyboard &&
                 (keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)

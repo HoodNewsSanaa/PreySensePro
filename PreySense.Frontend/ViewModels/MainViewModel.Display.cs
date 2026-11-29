@@ -100,7 +100,7 @@ namespace PreySense.Frontend.ViewModels
                 try { biosDiscrete = _hw.IsBiosDiscreteGpuActive; } catch { }
 
                 DdsStatus? dds = null;
-                // iGPU Only fork: NVIDIA's display-switch API wakes the RTX. An RTX that is asleep or switched off
+                // Fork: NVIDIA's display-switch API wakes the RTX. An RTX that is asleep or switched off
                 // can't be driving the screen, so it isn't asked; the last known state stays on screen.
                 // Nor is it asked while the laptop screen is on Intel: the GPU mode only changes through PreySense
                 // (which reads it after each switch) or by the RTX taking over the screen, which shows up here as the

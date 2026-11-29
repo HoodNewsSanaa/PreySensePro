@@ -1,6 +1,6 @@
 namespace PreySense.Frontend.Services;
 
-/// <summary>iGPU Only fork: text for the per-mode extras and the Power Diagnostics window.</summary>
+/// <summary>Fork: text for the per-mode extras and the Power Diagnostics window.</summary>
 internal static partial class UiText
 {
     private static void AddForkText()
@@ -440,26 +440,6 @@ internal static partial class UiText
         French["CPU"] = "CPU";
         Turkish["PhysX processor"] = "PhysX işlemcisi";
         Turkish["CPU"] = "CPU";
-        Chinese["iGPU Only on battery"] = "电池供电时仅 iGPU";
-        Chinese["On battery, PreySense switches to iGPU Only."] = "使用电池时，PreySense 会切换到仅 iGPU。";
-        Chinese["On battery, PreySense keeps the GPU mode you picked."] = "使用电池时，PreySense 会保留你选择的 GPU 模式。";
-        Chinese["Could not save iGPU Only on battery: {0}"] = "无法保存“电池供电时仅 iGPU”：{0}";
-        Hindi["iGPU Only on battery"] = "बैटरी पर केवल iGPU";
-        Hindi["On battery, PreySense switches to iGPU Only."] = "बैटरी पर, PreySense केवल iGPU पर स्विच करता है।";
-        Hindi["On battery, PreySense keeps the GPU mode you picked."] = "बैटरी पर, PreySense आपका चुना हुआ GPU मोड रखता है।";
-        Hindi["Could not save iGPU Only on battery: {0}"] = "बैटरी पर केवल iGPU सहेजा नहीं जा सका: {0}";
-        Spanish["iGPU Only on battery"] = "Solo iGPU con batería";
-        Spanish["On battery, PreySense switches to iGPU Only."] = "Con batería, PreySense cambia a Solo iGPU.";
-        Spanish["On battery, PreySense keeps the GPU mode you picked."] = "Con batería, PreySense mantiene el modo de GPU que elegiste.";
-        Spanish["Could not save iGPU Only on battery: {0}"] = "No se pudo guardar Solo iGPU con batería: {0}";
-        French["iGPU Only on battery"] = "iGPU uniquement sur batterie";
-        French["On battery, PreySense switches to iGPU Only."] = "Sur batterie, PreySense passe en iGPU uniquement.";
-        French["On battery, PreySense keeps the GPU mode you picked."] = "Sur batterie, PreySense garde le mode GPU que vous avez choisi.";
-        French["Could not save iGPU Only on battery: {0}"] = "Impossible d’enregistrer iGPU uniquement sur batterie : {0}";
-        Turkish["iGPU Only on battery"] = "Pilde yalnızca iGPU";
-        Turkish["On battery, PreySense switches to iGPU Only."] = "Pilde PreySense yalnızca iGPU'ya geçer.";
-        Turkish["On battery, PreySense keeps the GPU mode you picked."] = "Pilde PreySense seçtiğiniz GPU modunu korur.";
-        Turkish["Could not save iGPU Only on battery: {0}"] = "Pilde yalnızca iGPU kaydedilemedi: {0}";
         Chinese["Move apps off the RTX"] = "将应用移出 RTX";
         Chinese["Move"] = "移出";
         Chinese["Preferred GPU (NVIDIA)"] = "首选 GPU（NVIDIA）";
@@ -468,12 +448,12 @@ internal static partial class UiText
         Chinese["Auto-select"] = "自动选择";
         Chinese["NVIDIA processor"] = "NVIDIA 处理器";
         Chinese["These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. On some laptops the screen brightness keys stop working until Windows restarts. Continue?"] = "以下应用正在使用 RTX：{0}。PreySense 将重启 RTX，使它们转到集成显卡。大多数应用会继续运行；游戏和部分应用可能会关闭，请先保存工作。继续吗？";
-        Chinese["The RTX is already switched off (iGPU Only)."] = "RTX 已关闭（仅 iGPU）。";
+        Chinese["The RTX is switched off in Device Manager."] = "RTX 已在设备管理器中关闭。";
         Chinese["The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first."] = "RTX 正在驱动屏幕，无法重启。请先将显示切换到集成显卡。";
         Chinese["PreySense couldn't read which apps use the RTX. Try again in a moment."] = "PreySense 无法读取哪些应用在使用 RTX。请稍后重试。";
         Chinese["No apps are using the RTX, so it can already go to sleep."] = "没有应用在使用 RTX，它已可以进入睡眠。";
         Chinese["A GPU switch is already running. Try again when it finishes."] = "GPU 切换正在进行。请在完成后重试。";
-        Chinese["iGPU Only is busy switching the RTX. Try again in a moment."] = "仅 iGPU 正在切换 RTX。请稍后重试。";
+        Chinese["The RTX is still being switched. Try again in a moment."] = "RTX 仍在切换中。请稍后重试。";
         Chinese["The RTX didn't come back on. Pick a GPU mode again, or enable it in Device Manager."] = "RTX 未能重新开启。请重新选择 GPU 模式，或在设备管理器中启用它。";
         Chinese["Windows wouldn't switch the RTX off, so the apps stayed on it."] = "Windows 无法关闭 RTX，应用仍在其上运行。";
         Chinese["Done. Apps were moved off the RTX, so it can go to sleep."] = "完成。应用已移出 RTX，它现在可以进入睡眠。";
@@ -486,12 +466,12 @@ internal static partial class UiText
         Hindi["Auto-select"] = "स्वतः चुनें";
         Hindi["NVIDIA processor"] = "NVIDIA प्रोसेसर";
         Hindi["These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. On some laptops the screen brightness keys stop working until Windows restarts. Continue?"] = "ये ऐप्स RTX का उपयोग कर रहे हैं: {0}। PreySense RTX को रीस्टार्ट करेगा ताकि वे इंटीग्रेटेड GPU पर चले जाएं। ज़्यादातर ऐप्स चलते रहेंगे; गेम और कुछ ऐप्स बंद हो सकते हैं, इसलिए पहले अपना काम सहेजें। जारी रखें?";
-        Hindi["The RTX is already switched off (iGPU Only)."] = "RTX पहले से बंद है (केवल iGPU)।";
+        Hindi["The RTX is switched off in Device Manager."] = "RTX डिवाइस मैनेजर में बंद है।";
         Hindi["The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first."] = "RTX अभी स्क्रीन चला रहा है, इसलिए इसे रीस्टार्ट नहीं किया जा सकता। पहले डिस्प्ले को इंटीग्रेटेड GPU पर स्विच करें।";
         Hindi["PreySense couldn't read which apps use the RTX. Try again in a moment."] = "PreySense यह नहीं पढ़ सका कि कौन से ऐप्स RTX का उपयोग कर रहे हैं। थोड़ी देर में फिर कोशिश करें।";
         Hindi["No apps are using the RTX, so it can already go to sleep."] = "कोई ऐप RTX का उपयोग नहीं कर रहा, इसलिए यह पहले से स्लीप में जा सकता है।";
         Hindi["A GPU switch is already running. Try again when it finishes."] = "एक GPU स्विच पहले से चल रहा है। उसके पूरा होने पर फिर कोशिश करें।";
-        Hindi["iGPU Only is busy switching the RTX. Try again in a moment."] = "केवल iGPU अभी RTX को स्विच कर रहा है। थोड़ी देर में फिर कोशिश करें।";
+        Hindi["The RTX is still being switched. Try again in a moment."] = "RTX अभी भी स्विच हो रहा है। थोड़ी देर में फिर कोशिश करें।";
         Hindi["The RTX didn't come back on. Pick a GPU mode again, or enable it in Device Manager."] = "RTX फिर से चालू नहीं हुआ। GPU मोड फिर से चुनें, या डिवाइस मैनेजर में इसे सक्षम करें।";
         Hindi["Windows wouldn't switch the RTX off, so the apps stayed on it."] = "Windows ने RTX को बंद नहीं किया, इसलिए ऐप्स उसी पर रहे।";
         Hindi["Done. Apps were moved off the RTX, so it can go to sleep."] = "हो गया। ऐप्स RTX से हटा दिए गए, अब यह स्लीप में जा सकता है।";
@@ -504,12 +484,12 @@ internal static partial class UiText
         Spanish["Auto-select"] = "Selección automática";
         Spanish["NVIDIA processor"] = "Procesador NVIDIA";
         Spanish["These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. On some laptops the screen brightness keys stop working until Windows restarts. Continue?"] = "Estas apps están usando la RTX: {0}. PreySense reiniciará la RTX para que pasen a la GPU integrada. La mayoría de las apps siguen funcionando; los juegos y algunas apps pueden cerrarse, así que guarda tu trabajo primero. ¿Continuar?";
-        Spanish["The RTX is already switched off (iGPU Only)."] = "La RTX ya está apagada (solo iGPU).";
+        Spanish["The RTX is switched off in Device Manager."] = "La RTX está desactivada en el Administrador de dispositivos.";
         Spanish["The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first."] = "La RTX está controlando una pantalla, así que no se puede reiniciar. Cambia primero la pantalla a la GPU integrada.";
         Spanish["PreySense couldn't read which apps use the RTX. Try again in a moment."] = "PreySense no pudo leer qué apps usan la RTX. Inténtalo de nuevo en un momento.";
         Spanish["No apps are using the RTX, so it can already go to sleep."] = "Ninguna app está usando la RTX, así que ya puede entrar en reposo.";
         Spanish["A GPU switch is already running. Try again when it finishes."] = "Ya hay un cambio de GPU en curso. Inténtalo de nuevo cuando termine.";
-        Spanish["iGPU Only is busy switching the RTX. Try again in a moment."] = "Solo iGPU está cambiando la RTX. Inténtalo de nuevo en un momento.";
+        Spanish["The RTX is still being switched. Try again in a moment."] = "La RTX todavía se está cambiando. Inténtalo de nuevo en un momento.";
         Spanish["The RTX didn't come back on. Pick a GPU mode again, or enable it in Device Manager."] = "La RTX no volvió a encenderse. Elige de nuevo un modo de GPU o actívala en el Administrador de dispositivos.";
         Spanish["Windows wouldn't switch the RTX off, so the apps stayed on it."] = "Windows no apagó la RTX, así que las apps siguieron en ella.";
         Spanish["Done. Apps were moved off the RTX, so it can go to sleep."] = "Listo. Las apps salieron de la RTX, así que ya puede entrar en reposo.";
@@ -522,12 +502,12 @@ internal static partial class UiText
         French["Auto-select"] = "Sélection automatique";
         French["NVIDIA processor"] = "Processeur NVIDIA";
         French["These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. On some laptops the screen brightness keys stop working until Windows restarts. Continue?"] = "Ces apps utilisent la RTX : {0}. PreySense va redémarrer la RTX pour qu’elles passent sur le GPU intégré. La plupart des apps continuent ; les jeux et certaines apps peuvent se fermer, enregistrez donc votre travail d’abord. Continuer ?";
-        French["The RTX is already switched off (iGPU Only)."] = "La RTX est déjà éteinte (iGPU uniquement).";
+        French["The RTX is switched off in Device Manager."] = "La RTX est désactivée dans le Gestionnaire de périphériques.";
         French["The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first."] = "La RTX pilote un écran en ce moment, elle ne peut donc pas être redémarrée. Basculez d’abord l’affichage sur le GPU intégré.";
         French["PreySense couldn't read which apps use the RTX. Try again in a moment."] = "PreySense n’a pas pu lire quelles apps utilisent la RTX. Réessayez dans un instant.";
         French["No apps are using the RTX, so it can already go to sleep."] = "Aucune app n’utilise la RTX, elle peut donc déjà se mettre en veille.";
         French["A GPU switch is already running. Try again when it finishes."] = "Un changement de GPU est déjà en cours. Réessayez quand il sera terminé.";
-        French["iGPU Only is busy switching the RTX. Try again in a moment."] = "iGPU uniquement est en train de basculer la RTX. Réessayez dans un instant.";
+        French["The RTX is still being switched. Try again in a moment."] = "La RTX est encore en cours de basculement. Réessayez dans un instant.";
         French["The RTX didn't come back on. Pick a GPU mode again, or enable it in Device Manager."] = "La RTX ne s’est pas rallumée. Choisissez à nouveau un mode GPU, ou activez-la dans le Gestionnaire de périphériques.";
         French["Windows wouldn't switch the RTX off, so the apps stayed on it."] = "Windows n’a pas éteint la RTX, les apps sont donc restées dessus.";
         French["Done. Apps were moved off the RTX, so it can go to sleep."] = "Terminé. Les apps ont quitté la RTX, elle peut maintenant se mettre en veille.";
@@ -540,12 +520,12 @@ internal static partial class UiText
         Turkish["Auto-select"] = "Otomatik seç";
         Turkish["NVIDIA processor"] = "NVIDIA işlemci";
         Turkish["These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. On some laptops the screen brightness keys stop working until Windows restarts. Continue?"] = "Bu uygulamalar RTX'i kullanıyor: {0}. PreySense, tümleşik GPU'ya geçmeleri için RTX'i yeniden başlatacak. Çoğu uygulama çalışmaya devam eder; oyunlar ve bazı uygulamalar kapanabilir, bu yüzden önce çalışmanızı kaydedin. Devam edilsin mi?";
-        Turkish["The RTX is already switched off (iGPU Only)."] = "RTX zaten kapalı (Yalnızca iGPU).";
+        Turkish["The RTX is switched off in Device Manager."] = "RTX Aygıt Yöneticisi'nde kapalı.";
         Turkish["The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first."] = "RTX şu anda bir ekranı sürüyor, bu yüzden yeniden başlatılamaz. Önce ekranı tümleşik GPU'ya geçirin.";
         Turkish["PreySense couldn't read which apps use the RTX. Try again in a moment."] = "PreySense hangi uygulamaların RTX'i kullandığını okuyamadı. Birazdan tekrar deneyin.";
         Turkish["No apps are using the RTX, so it can already go to sleep."] = "RTX'i kullanan uygulama yok, zaten uyku moduna geçebilir.";
         Turkish["A GPU switch is already running. Try again when it finishes."] = "Bir GPU geçişi zaten sürüyor. Bittiğinde tekrar deneyin.";
-        Turkish["iGPU Only is busy switching the RTX. Try again in a moment."] = "Yalnızca iGPU şu anda RTX'i değiştiriyor. Birazdan tekrar deneyin.";
+        Turkish["The RTX is still being switched. Try again in a moment."] = "RTX hâlâ değiştiriliyor. Birazdan tekrar deneyin.";
         Turkish["The RTX didn't come back on. Pick a GPU mode again, or enable it in Device Manager."] = "RTX yeniden açılmadı. GPU modunu tekrar seçin veya Aygıt Yöneticisi'nden etkinleştirin.";
         Turkish["Windows wouldn't switch the RTX off, so the apps stayed on it."] = "Windows RTX'i kapatmadı, bu yüzden uygulamalar onun üzerinde kaldı.";
         Turkish["Done. Apps were moved off the RTX, so it can go to sleep."] = "Tamam. Uygulamalar RTX'ten taşındı, artık uyku moduna geçebilir.";
@@ -556,7 +536,7 @@ internal static partial class UiText
         Chinese["PreySense — Update Available"] = "PreySense — 有可用更新";
         Chinese["PreySense — Update"] = "PreySense — 更新";
         Chinese[" — Update"] = " — 更新";
-        Chinese["PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart."] = "PreySense iGPU Only 版本 {0} 可用（当前版本 {1}）。立即更新？PreySense 将重新启动。";
+        Chinese["A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart."] = "PreySense 新版本 {0} 可用（当前版本 {1}）。立即更新？PreySense 将重新启动。";
         Chinese["PreySense is up to date (build {0})."] = "PreySense 已是最新版本（版本 {0}）。";
         Chinese["Could not check for updates: {0}"] = "无法检查更新：{0}";
         Chinese["The update could not be installed: {0}"] = "无法安装更新：{0}";
@@ -568,7 +548,7 @@ internal static partial class UiText
         Hindi["PreySense — Update Available"] = "PreySense — अपडेट उपलब्ध";
         Hindi["PreySense — Update"] = "PreySense — अपडेट";
         Hindi[" — Update"] = " — अपडेट";
-        Hindi["PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart."] = "PreySense iGPU Only बिल्ड {0} उपलब्ध है (आपके पास बिल्ड {1} है)। अभी अपडेट करें? PreySense फिर से शुरू होगा।";
+        Hindi["A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart."] = "PreySense का नया बिल्ड {0} उपलब्ध है (आपके पास बिल्ड {1} है)। अभी अपडेट करें? PreySense फिर से शुरू होगा।";
         Hindi["PreySense is up to date (build {0})."] = "PreySense अप टू डेट है (बिल्ड {0})।";
         Hindi["Could not check for updates: {0}"] = "अपडेट जाँचे नहीं जा सके: {0}";
         Hindi["The update could not be installed: {0}"] = "अपडेट इंस्टॉल नहीं हो सका: {0}";
@@ -580,7 +560,7 @@ internal static partial class UiText
         Spanish["PreySense — Update Available"] = "PreySense — Actualización disponible";
         Spanish["PreySense — Update"] = "PreySense — Actualización";
         Spanish[" — Update"] = " — Actualización";
-        Spanish["PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart."] = "Está disponible la compilación {0} de PreySense iGPU Only (tienes la {1}). ¿Actualizar ahora? PreySense se reiniciará.";
+        Spanish["A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart."] = "Hay una nueva compilación {0} de PreySense (tienes la {1}). ¿Actualizar ahora? PreySense se reiniciará.";
         Spanish["PreySense is up to date (build {0})."] = "PreySense está actualizado (compilación {0}).";
         Spanish["Could not check for updates: {0}"] = "No se pudieron buscar actualizaciones: {0}";
         Spanish["The update could not be installed: {0}"] = "No se pudo instalar la actualización: {0}";
@@ -592,7 +572,7 @@ internal static partial class UiText
         French["PreySense — Update Available"] = "PreySense — Mise à jour disponible";
         French["PreySense — Update"] = "PreySense — Mise à jour";
         French[" — Update"] = " — Mise à jour";
-        French["PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart."] = "La version {0} de PreySense iGPU Only est disponible (vous avez la {1}). Mettre à jour maintenant ? PreySense va redémarrer.";
+        French["A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart."] = "Une nouvelle version {0} de PreySense est disponible (vous avez la {1}). Mettre à jour maintenant ? PreySense va redémarrer.";
         French["PreySense is up to date (build {0})."] = "PreySense est à jour (version {0}).";
         French["Could not check for updates: {0}"] = "Impossible de rechercher des mises à jour : {0}";
         French["The update could not be installed: {0}"] = "La mise à jour n’a pas pu être installée : {0}";
@@ -604,7 +584,7 @@ internal static partial class UiText
         Turkish["PreySense — Update Available"] = "PreySense — Güncelleme mevcut";
         Turkish["PreySense — Update"] = "PreySense — Güncelleme";
         Turkish[" — Update"] = " — Güncelleme";
-        Turkish["PreySense iGPU Only build {0} is available (you have build {1}). Update now? PreySense will restart."] = "PreySense iGPU Only {0} numaralı derleme mevcut (sizdeki {1}). Şimdi güncellensin mi? PreySense yeniden başlayacak.";
+        Turkish["A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart."] = "Yeni PreySense derlemesi {0} mevcut (sizdeki {1}). Şimdi güncellensin mi? PreySense yeniden başlayacak.";
         Turkish["PreySense is up to date (build {0})."] = "PreySense güncel (derleme {0}).";
         Turkish["Could not check for updates: {0}"] = "Güncellemeler denetlenemedi: {0}";
         Turkish["The update could not be installed: {0}"] = "Güncelleme yüklenemedi: {0}";

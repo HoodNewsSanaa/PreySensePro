@@ -80,7 +80,6 @@ namespace PreySense.Frontend.ViewModels
         [NotifyPropertyChangedFor(nameof(IsGpuStandardActive))]
         [NotifyPropertyChangedFor(nameof(IsGpuUltimateActive))]
         [NotifyPropertyChangedFor(nameof(IsGpuAdvancedOptimusActive))]
-        [NotifyPropertyChangedFor(nameof(IsGpuIgpuOnlyActive))]
         private int _activeGpuMuxMode = -1; // 0 = Optimus (iGPU), 1 = Automatic (Auto DDS), 2 = NVIDIA GPU Only (dGPU)
         [ObservableProperty] private string _gpuMuxModeName = "—";
         [ObservableProperty]
@@ -93,7 +92,6 @@ namespace PreySense.Frontend.ViewModels
         [NotifyPropertyChangedFor(nameof(IsGpuNvidiaOnlyActive))]
         [NotifyPropertyChangedFor(nameof(IsGpuAdvancedOptimusActive))]
         [NotifyPropertyChangedFor(nameof(ShowDdsGpuTiles))]
-        [NotifyPropertyChangedFor(nameof(IsGpuIgpuOnlyActive))]
         private bool _isBiosDiscreteGpuActive;
 
         public bool ShowDdsGpuTiles => !IsBiosDiscreteGpuActive;
@@ -145,17 +143,11 @@ namespace PreySense.Frontend.ViewModels
             OnPropertyChanged(nameof(IsGpuAutoActive));
             OnPropertyChanged(nameof(IsGpuNvidiaOnlyActive));
             OnPropertyChanged(nameof(IsGpuAdvancedOptimusActive));
-            OnPropertyChanged(nameof(IsGpuIgpuOnlyActive));
         }
 
         private void ApplyDdsStatus(DdsStatus? status)
         {
             if (IsBiosDiscreteGpuActive) return;
-            if (_igpuOnlyRtxOff)
-            {
-                ShowIgpuOnlyState();
-                return;
-            }
             ActiveGpuMuxMode = status switch
             {
                 { IsSupported: true, KmdResponse: 0, IsAutomatic: true } => 1,
@@ -169,7 +161,6 @@ namespace PreySense.Frontend.ViewModels
 
         private static string GetGpuModeName(int mode) => mode switch
         {
-            IgpuOnlyMode => "iGPU Only",
             2 => "NVIDIA GPU Only",
             1 => "Automatic",
             0 => "Optimus",
@@ -207,24 +198,17 @@ namespace PreySense.Frontend.ViewModels
                 string s when int.TryParse(s, out int parsed) => parsed,
                 _ => -1
             };
-            if (muxVal < 0 || muxVal > 2) return; // iGPU Only was removed
+            if (muxVal < 0 || muxVal > 2) return;
 
             if (IsBiosDiscreteGpuActive)
             {
-                if (muxVal == IgpuOnlyMode)
-                {
-                    DiagnosticMessage = "iGPU Only needs the screen on the integrated GPU: switch dGPU Only back to Auto first.";
-                    return;
-                }
                 if (muxVal == 1)
                     await SetBiosGpuModeAsync(PreySense.Helpers.AcerWmi.GpuMux.Automatic, "Would you like to switch to Auto and restart now?", "PreySense • Auto", " • Auto");
                 return;
             }
 
-            // iGPU Only is handled completely by PrepareGpuModeSelectionAsync; for the other modes it switches
-            // the NVIDIA GPU back on first.
-            if (!await PrepareGpuModeSelectionAsync(muxVal))
-                return;
+            // NVIDIA's display-switch API needs the RTX enabled in Windows.
+            await EnsureDiscreteGpuEnabledAsync("mode", restoreGpuMode: false);
             await ApplyGpuMuxModeCoreAsync(muxVal, persistPreference: true);
         }
 
@@ -242,10 +226,10 @@ namespace PreySense.Frontend.ViewModels
             try
             {
                 using var hardwareLease = await HardwareOperationGate.EnterDisplaySwitchAsync();
-                // iGPU Only fork: the RTX guard may have stopped the NVIDIA service display switching needs.
+                // Fork: the RTX guard may have stopped the NVIDIA service display switching needs.
                 if (_hw is ProductionHardwareService)
                     resumedDisplayService = await Task.Run(ResumeNvidiaDisplayServiceForSwitch);
-                // iGPU Only fork: NVIDIA's display-switch API fails while the RTX is asleep, so wake it first
+                // Fork: NVIDIA's display-switch API fails while the RTX is asleep, so wake it first
                 // (and again before each retry: it can fall back asleep within seconds).
                 DdsStatus? current = null;
                 for (int attempt = 0; attempt < 10; attempt++)
@@ -305,7 +289,7 @@ namespace PreySense.Frontend.ViewModels
                     if (persistPreference)
                         SaveGpuModePreference(muxVal);
                     DiagnosticMessage = $"GPU mode set to {GetGpuModeName(muxVal)}.";
-                    OnGpuModeSwitched(); // iGPU Only fork: everything follows the new GPU
+                    OnGpuModeSwitched(); // Fork: everything follows the new GPU
                     var display = await Task.Run(() => (_hw.GetSupportedRefreshRates(), _hw.GetDisplayRefreshRate()));
                     ApplyRefreshRateOptions(display.Item1, display.Item2);
                 }
@@ -393,8 +377,9 @@ namespace PreySense.Frontend.ViewModels
             IsBusy = true;
             try
             {
-                // The panel may be wired to the NVIDIA GPU after the restart: switch it on and keep it on.
-                if (!await PrepareBiosGpuChangeAsync())
+                // The panel may be wired to the NVIDIA GPU after the restart: it must not be left disabled.
+                await EnsureDiscreteGpuEnabledAsync("bios", restoreGpuMode: false);
+                if (await Task.Run(() => _hw.IsDiscreteGpuDisabled()) == true)
                 {
                     DiagnosticMessage = "Could not switch the RTX back on, so the GPU mode was not changed.";
                     return;
@@ -409,13 +394,11 @@ namespace PreySense.Frontend.ViewModels
                 }
                 else
                 {
-                    _igpuOnlySuspended = false; // no restart coming: iGPU Only may work again
                     DiagnosticMessage = "Could not set the GPU mode.";
                 }
             }
             catch (Exception ex)
             {
-                _igpuOnlySuspended = false;
                 DiagnosticMessage = $"GPU mode error: {ex.Message}";
             }
             finally

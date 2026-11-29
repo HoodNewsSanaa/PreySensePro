@@ -7,7 +7,7 @@ using PreySense.Frontend.ViewModels;
 
 namespace PreySense.Tests;
 
-/// <summary>iGPU Only fork: per-mode PROCHOT override, per-mode CPU frequency cap, diagnostics helpers.</summary>
+/// <summary>Fork: per-mode PROCHOT override, per-mode CPU frequency cap, diagnostics helpers.</summary>
 [TestClass]
 public class ForkModeExtrasTests
 {
