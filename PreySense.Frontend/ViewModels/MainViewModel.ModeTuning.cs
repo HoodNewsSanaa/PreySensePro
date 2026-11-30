@@ -105,27 +105,46 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>When this PreySense process started (Environment.TickCount64).</summary>
+    private static readonly long ProcessStartedAt = Environment.TickCount64 -
+        (long)Math.Max(0, (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds);
+
+    /// <summary>
+    /// Fork: right after sign-in, Windows, NVIDIA's driver and its services are still starting. The settings that
+    /// talk to them (PCIe link saving, the RTX clock cap, NVIDIA's preferred GPU, the RTX guard) wait until
+    /// PreySense has been running this long, so they don't pile onto the desktop appearing. They usually match
+    /// what was set before the restart anyway.
+    /// </summary>
+    internal static readonly TimeSpan SignInSettleTime = TimeSpan.FromSeconds(20);
+
+    private void WaitForSignInToSettle()
+    {
+        long remaining = (long)SignInSettleTime.TotalMilliseconds - (Environment.TickCount64 - ProcessStartedAt);
+        if (remaining > 0 && !_disposed) System.Threading.Thread.Sleep((int)remaining);
+    }
+
     private void ApplyModeExtrasNow(byte mode)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
         ApplyCpuFrequencyCapForMode(mode);
         ApplyCpuMaxStateForMode(mode);
         ApplyProcessorPolicyForMode(mode);
-        ApplyPcieLinkPowerSavingForMode(mode);
         ApplyKeyboardLightingForMode(mode);
         ApplyPhysxForMode(mode);
-        // NVIDIA's driver and services: never at the same time as a GPU mode switch or an RTX restart
-        // (overlapping them froze the system).
+        // NVIDIA's driver, its services and the RTX's PCIe link: never during a GPU mode switch or an RTX restart,
+        // nor in the seconds after one (overlapping them froze the system).
         if (_dispatcher is null) // tests
         {
+            ApplyPcieLinkPowerSavingForMode(mode);
             ApplyGpuClockLockForMode(mode);
             ApplyPreferredGpuForMode(mode);
             ApplyRtxGuardForMode(mode);
         }
         else
         {
-            for (int waited = 0; System.Threading.Volatile.Read(ref _gpuSwitchInProgress) != 0 && waited < 120; waited++)
-                System.Threading.Thread.Sleep(500);
+            WaitForSignInToSettle();
+            WaitForGpuSwitchToSettle();
+            ApplyPcieLinkPowerSavingForMode(mode);
             // The NVIDIA calls inside take the hardware gate themselves, so they never overlap a switch.
             ApplyGpuClockLockForMode(mode);
             ApplyPreferredGpuForMode(mode);

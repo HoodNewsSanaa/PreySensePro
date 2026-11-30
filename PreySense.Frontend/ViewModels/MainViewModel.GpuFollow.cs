@@ -52,6 +52,41 @@ public partial class MainViewModel
         ApplyRtxGuardForMode(mode);
     }
 
+    /// <summary>
+    /// How long the display is left alone after a GPU switch before NVIDIA's driver is touched again (clock cap,
+    /// preferred GPU, PCIe link saving, NVIDIA's services). Doing that while the driver was still moving the screen
+    /// over was followed by full system lockups.
+    /// </summary>
+    internal static readonly TimeSpan GpuSwitchSettleTime = TimeSpan.FromSeconds(6);
+
+    /// <summary>When the last GPU switch ended (Environment.TickCount64), or 0.</summary>
+    private long _gpuSwitchEndedAt;
+
+    private void MarkGpuSwitchEnded() => Interlocked.Exchange(ref _gpuSwitchEndedAt, Environment.TickCount64);
+
+    /// <summary>True while a GPU switch runs or has ended less than <see cref="GpuSwitchSettleTime"/> ago.</summary>
+    private bool GpuSwitchUnsettled()
+    {
+        if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return true;
+        long ended = Interlocked.Read(ref _gpuSwitchEndedAt);
+        return ended != 0 && Environment.TickCount64 - ended < (long)GpuSwitchSettleTime.TotalMilliseconds;
+    }
+
+    /// <summary>Waits (at most a minute) until no GPU switch is running and the display has had time to settle.</summary>
+    private async Task WaitForGpuSwitchToSettleAsync()
+    {
+        await Task.Delay(250); // the switch marks its end after this is called
+        for (int waited = 0; GpuSwitchUnsettled() && waited < 240 && !_disposed; waited++)
+            await Task.Delay(250);
+    }
+
+    /// <summary>Blocking version for background threads (mode extras).</summary>
+    private void WaitForGpuSwitchToSettle()
+    {
+        for (int waited = 0; GpuSwitchUnsettled() && waited < 240 && !_disposed; waited++)
+            Thread.Sleep(250);
+    }
+
     /// <summary>The preferred GPU to use now: NVIDIA while the RTX drives the screen, else the mode's own setting.</summary>
     internal int? EffectivePreferredGpu(TuningConfig tuning, byte mode)
     {
@@ -71,8 +106,11 @@ public partial class MainViewModel
         {
             try
             {
+                // Called while the switch still holds the display: nothing touches NVIDIA's driver until it's done.
+                await WaitForGpuSwitchToSettleAsync();
+                if (_disposed) return;
                 ApplyScreenFollowingSettings(mode);
-                await Task.Delay(TimeSpan.FromSeconds(4)); // let the switch settle and apps redraw
+                await Task.Delay(TimeSpan.FromSeconds(2)); // let apps redraw
                 if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
                 bool toRtx = ScreenOnRtxSelected();
                 int preference = ConfigurationService.Instance.GetCurrent().Session.GpuModePreference;

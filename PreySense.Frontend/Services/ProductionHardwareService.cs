@@ -176,6 +176,16 @@ namespace PreySense.Frontend.Services
             return ok;
         }
 
+        public bool EnsurePowerMode(byte mode)
+        {
+            if (_wmi.TryGetPowerProfile(out byte firmware) && firmware == SelectedPowerMode.ToFirmware(mode))
+            {
+                _selectedMode.Selected(mode); // Battery Max is still told apart from Eco
+                return true;
+            }
+            return SetPowerMode(mode);
+        }
+
         public bool SetFanMode(byte cpuMode, byte gpuMode)
         {
             return _wmi.SetFanControl(cpuMode);

@@ -16,8 +16,122 @@ namespace PreySense.Frontend.Services
             () => Environment.ProcessPath, () => WindowsIdentity.GetCurrent().User?.Value);
 
         public static bool IsStartupEnabled() => Registration.IsEnabled();
-        public static bool SetStartupEnabled(bool enable) => Registration.SetEnabled(enable);
-        public static bool ReconcileExistingTask() => Registration.ReconcileExisting();
+
+        public static bool SetStartupEnabled(bool enable)
+        {
+            bool ok = Registration.SetEnabled(enable);
+            SyncBootTask(enable && ok);
+            return ok;
+        }
+
+        public static bool ReconcileExistingTask()
+        {
+            bool enabled = Registration.ReconcileExisting();
+            SyncBootTask(enabled);
+            return enabled;
+        }
+
+        /// <summary>Fork: the boot step (<see cref="BootRestore"/>) is there exactly while run-at-startup is on.</summary>
+        public const string BootTaskName = "PreySense Boot";
+
+        private static void SyncBootTask(bool wanted)
+        {
+            try
+            {
+                var existing = RunSchtasks($"/Query /TN \"{BootTaskName}\" /XML");
+                bool exists = existing.ExitCode == 0;
+                if (!wanted)
+                {
+                    if (exists) RunSchtasks($"/Delete /F /TN \"{BootTaskName}\"");
+                    return;
+                }
+                string? exe = Environment.ProcessPath;
+                string? user = WindowsIdentity.GetCurrent().User?.Value;
+                if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(user)) return;
+                if (exists && MatchesBootTaskXml(existing.Output, exe, user)) return;
+                string path = Path.Combine(Path.GetTempPath(), $"PreySense-boot-{Guid.NewGuid():N}.xml");
+                try
+                {
+                    File.WriteAllText(path, BuildBootTaskXml(exe, user), Encoding.Unicode);
+                    var created = RunSchtasks($"/Create /F /TN \"{BootTaskName}\" /XML \"{path}\"");
+                    if (created.ExitCode != 0) AppLogger.Error($"Boot task registration failed: {created.Output}");
+                }
+                finally { try { File.Delete(path); } catch { } }
+            }
+            catch (Exception ex) { AppLogger.Error($"Boot task registration failed: {ex.Message}"); }
+        }
+
+        /// <summary>
+        /// Fork: runs <c>PreySense.exe --boot-restore</c> at boot, before sign-in. It runs as the same user as the
+        /// logon task, elevated, without a stored password (S4U), never as SYSTEM: the exe sits in a folder the user
+        /// can write to, so SYSTEM would let anything that replaces it run with full rights at the next boot.
+        /// </summary>
+        public static string BuildBootTaskXml(string exePath, string userId)
+        {
+            string command = SecurityElement.Escape(exePath) ?? exePath;
+            string workingDirectory = SecurityElement.Escape(Path.GetDirectoryName(exePath)) ?? "";
+            string user = SecurityElement.Escape(userId) ?? userId;
+            return $"""
+                <?xml version="1.0" encoding="UTF-16"?>
+                <Task version="1.2" xmlns="{TaskNamespace}">
+                  <RegistrationInfo>
+                    <URI>\{BootTaskName}</URI>
+                  </RegistrationInfo>
+                  <Principals>
+                    <Principal id="Author">
+                      <UserId>{user}</UserId>
+                      <LogonType>S4U</LogonType>
+                      <RunLevel>HighestAvailable</RunLevel>
+                    </Principal>
+                  </Principals>
+                  <Settings>
+                    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                    <AllowHardTerminate>true</AllowHardTerminate>
+                    <StartWhenAvailable>false</StartWhenAvailable>
+                    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+                    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+                    <AllowStartOnDemand>true</AllowStartOnDemand>
+                    <Enabled>true</Enabled>
+                    <Hidden>false</Hidden>
+                    <ExecutionTimeLimit>PT1M</ExecutionTimeLimit>
+                    <Priority>{StartupTaskPriority}</Priority>
+                  </Settings>
+                  <Triggers>
+                    <BootTrigger>
+                      <Enabled>true</Enabled>
+                    </BootTrigger>
+                  </Triggers>
+                  <Actions Context="Author">
+                    <Exec>
+                      <Command>{command}</Command>
+                      <Arguments>{BootRestore.Argument}</Arguments>
+                      <WorkingDirectory>{workingDirectory}</WorkingDirectory>
+                    </Exec>
+                  </Actions>
+                </Task>
+                """;
+        }
+
+        internal static bool MatchesBootTaskXml(string xml, string exe, string user)
+        {
+            try
+            {
+                XNamespace ns = TaskNamespace;
+                var root = XDocument.Parse(xml).Root;
+                var principal = root?.Element(ns + "Principals")?.Element(ns + "Principal");
+                var exec = root?.Element(ns + "Actions")?.Element(ns + "Exec");
+                return TryReadCommand(xml, out string command)
+                    && string.Equals(command, exe, StringComparison.OrdinalIgnoreCase)
+                    && exec?.Element(ns + "Arguments")?.Value.Trim() == BootRestore.Argument
+                    && principal?.Element(ns + "LogonType")?.Value == "S4U"
+                    && UserIdsMatch(principal?.Element(ns + "UserId")?.Value, user)
+                    && Enabled(root!.Element(ns + "Settings")?.Element(ns + "Enabled"))
+                    && root.Element(ns + "Triggers")?.Elements(ns + "BootTrigger").Any(t => Enabled(t.Element(ns + "Enabled"))) == true;
+            }
+            catch { return false; }
+        }
 
         /// <summary>
         /// Fork: normal priority. Task Scheduler's default (7) starts PreySense with below-normal CPU and low disk

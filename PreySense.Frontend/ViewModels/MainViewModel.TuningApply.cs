@@ -122,7 +122,7 @@ public partial class MainViewModel
         return new(true, "Applied and read back successfully.");
     }
 
-    internal DriverTuningResult ApplySavedDriverTuning(byte mode)
+    internal DriverTuningResult ApplySavedDriverTuning(byte mode, bool onlyIfChanged = false)
     {
         var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
         var profile = ProfileForMode(tuning, mode);
@@ -130,7 +130,7 @@ public partial class MainViewModel
         int? gpuPowerCap = tuning.EnableGpuPowerLimitControl ? profile.GpuPowerCapWatts : null;
         byte previous = 0xFF;
         try { if (_hw.TryGetPowerMode(out byte current)) previous = current; } catch { }
-        if (!_hw.SetPowerMode(mode))
+        if (!(onlyIfChanged ? _hw.EnsurePowerMode(mode) : _hw.SetPowerMode(mode)))
             return new(false, "Could not switch Acer mode.");
         int pl1 = profile.CpuPl1Watts ?? 0, pl2 = profile.CpuPl2Watts ?? 0, tau = profile.TauSeconds ?? 0;
         // Fork: Eco ↔ Battery Max keeps the firmware in Eco, so it never reloads its own CPU limits. A mode without
@@ -148,12 +148,13 @@ public partial class MainViewModel
             ApplyCpuLimits: applyCpuLimits, GpuPowerCapWatts: gpuPowerCap, ManageGpuPowerCap: true));
     }
 
-    internal DriverTuningResult RestoreSavedPowerMode(byte mode)
+    /// <param name="onlyIfChanged">Fork: at startup, leave the firmware's mode alone when it's already the one wanted.</param>
+    internal DriverTuningResult RestoreSavedPowerMode(byte mode, bool onlyIfChanged = false)
     {
         try
         {
-            if (IsHardwareTuningEnabled) return ApplySavedDriverTuning(mode);
-            return _hw.SetPowerMode(mode) ? new(true, "Acer mode restored.")
+            if (IsHardwareTuningEnabled) return ApplySavedDriverTuning(mode, onlyIfChanged);
+            return (onlyIfChanged ? _hw.EnsurePowerMode(mode) : _hw.SetPowerMode(mode)) ? new(true, "Acer mode restored.")
                 : new(false, "Could not switch Acer mode.");
         }
         catch (Exception ex) { return new(false, ex.Message); }

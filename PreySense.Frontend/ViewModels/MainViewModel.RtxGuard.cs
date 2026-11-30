@@ -165,7 +165,7 @@ public partial class MainViewModel
             bool? screenOnRtx;
             try { screenOnRtx = PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA"); }
             catch { screenOnRtx = null; }
-            if (screenOnRtx != false || Volatile.Read(ref _gpuSwitchInProgress) != 0) return; // try again later
+            if (screenOnRtx != false || GpuSwitchUnsettled()) return; // try again later
         }
         var stopped = (RtxGuardServiceStopper ?? RtxGuard.StopServices)(RtxGuard.PollingServices);
         _rtxGuardServicesPending = false;
@@ -275,7 +275,7 @@ public partial class MainViewModel
         try
         {
             if (!WatcherWanted || _disposed) return;
-            if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return; // leave the GPU alone while it switches
+            if (GpuSwitchUnsettled()) return; // leave the GPU alone while it switches and settles
             if (_rtxGuardActive && _rtxGuardServicesPending)
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();

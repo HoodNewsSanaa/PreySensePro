@@ -46,6 +46,14 @@ namespace PreySense.Frontend
         {
             try
             {
+                if (Services.BootRestore.IsInvocation(e.Args))
+                {
+                    // Fork: the boot step, before sign-in. No window, no single-instance lock.
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    Shutdown(Services.BootRestore.Run());
+                    return;
+                }
+
                 if (Services.TuningCommand.IsCliInvocation(e.Args))
                 {
                     ShutdownMode = ShutdownMode.OnExplicitShutdown;

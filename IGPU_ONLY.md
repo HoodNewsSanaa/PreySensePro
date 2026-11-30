@@ -25,9 +25,9 @@ So when you change the GPU tile:
 - Apps PreySense set to "Power saving" go back to their own choice while the RTX drives the screen, and are set
   to Power saving again when you return to Hybrid.
 - Switching to dGPU from a battery mode (Eco, Battery Max, any mode with the RTX guard): before the switch starts,
-  PreySense lifts the mode's GPU clock cap and PCIe link saving, gives back High performance choices and NVIDIA's
-  Vulkan driver, and takes back its Power saving choices, so the RTX wakes quickly and takes over at full speed.
-  If the switch doesn't happen, they go back on. While the RTX drives the screen (dGPU, or Auto routing it there)
+  PreySense gives back High performance choices and NVIDIA's Vulkan driver and takes back its Power saving choices,
+  so apps started from then on use the RTX (if the switch doesn't happen, they go back on). The mode's GPU clock
+  cap and PCIe link saving are lifted once the switch has settled. While the RTX drives the screen (dGPU, or Auto routing it there)
   the RTX guard leaves apps alone instead of moving them to Intel.
 - A few seconds after the switch (also when Auto has put the screen on the RTX), PreySense lists apps still
   running on the other GPU and offers to restart them (they close and open again, started as you, not as
@@ -148,6 +148,22 @@ When a newer build is out it offers to install it: PreySense downloads `PreySens
 only if its SHA-256 matches the checksum GitHub lists for that file, keeps the current version next to it as
 `PreySense.previous.exe` (rename it back to roll back), and restarts. Copies not built by the release workflow
 don't update themselves.
+
+**Quieter startup** (with Run at startup on): like PredatorSense's own services, PreySense now does its firmware
+work at boot, before you sign in. A second scheduled task, "PreySense Boot", runs `PreySense.exe --boot-restore`,
+which puts the firmware in the saved mode for AC or battery and exits (no window, no NVIDIA driver, no lighting; it
+runs as you, elevated, never as SYSTEM, since the exe sits in a folder you can write to). At sign-in, PreySense then
+leaves the firmware's mode alone when it's already right instead of sending it again (a resend made the firmware
+reload the mode just as the desktop appeared), and the settings that talk to NVIDIA's driver, its services and the
+PCIe link (clock cap, preferred GPU, RTX guard, PCIe link saving) wait until PreySense has been running for
+20 seconds. The boot task is added the next time PreySense starts, and removed when Run at startup is turned off.
+A full Windows service isn't used: services run in a separate session with no desktop, so the window, tray icon,
+Predator key, refresh rate and your per-user graphics settings would all have to move into a second program.
+
+**GPU switches and NVIDIA's driver**: nothing that talks to NVIDIA's driver, its services or the RTX's PCIe link
+(clock cap, preferred GPU, PCIe link saving, the RTX guard's services, Mode Extras) runs during a GPU switch or in
+the 6 seconds after one. Before switching to dGPU, only the per-app Windows settings are handed back. Driver work
+next to a display switch was followed by full system lockups.
 
 **Sleep in Background** (Settings, on by default): while PreySense's window is hidden or minimized, it runs in
 Windows' efficiency mode, stops sensor polling (also when minimized), releases NVIDIA's monitoring library and checks

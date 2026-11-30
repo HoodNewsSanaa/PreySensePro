@@ -38,6 +38,11 @@ namespace PreySense.Core.Services
         byte CurrentPowerMode { get; }
         bool TryGetPowerMode(out byte mode) { mode = CurrentPowerMode; return true; }
         bool SetPowerMode(byte mode);
+        /// <summary>
+        /// Fork: like <see cref="SetPowerMode"/>, but sends nothing when the firmware is already in that mode, so
+        /// starting PreySense doesn't make the firmware reload its mode (a brief change of fans and power limits).
+        /// </summary>
+        bool EnsurePowerMode(byte mode) => SetPowerMode(mode);
         event EventHandler<byte>? PowerModeChanged;
 
         // Fan Control

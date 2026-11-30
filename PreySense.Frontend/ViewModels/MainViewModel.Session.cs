@@ -240,7 +240,8 @@ namespace PreySense.Frontend.ViewModels
 
                     if (!string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase))
                         ApplySavedLighting();
-                    restoreWarning = ApplyPersistedHardwareSettings(mode);
+                    bool startup = string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase);
+                    restoreWarning = ApplyPersistedHardwareSettings(mode, onlyIfChanged: startup);
                     if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
                     if (string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase))
                         ApplyStartupBatteryRefreshRate();
@@ -294,11 +295,13 @@ namespace PreySense.Frontend.ViewModels
             }
         }
 
-        private string ApplyPersistedHardwareSettings(byte? modeOverride = null)
+        private string ApplyPersistedHardwareSettings(byte? modeOverride = null, bool onlyIfChanged = false)
         {
             byte mode = modeOverride ?? ActivePowerMode;
             var failures = new System.Collections.Generic.List<string>();
-            var restored = RestoreSavedPowerMode(mode);
+            // Fork: at startup the firmware usually still has the mode (it keeps it, and the boot restore sets it before
+            // sign-in), so nothing is sent then: a resend made the firmware reload the mode as you reached the desktop.
+            var restored = RestoreSavedPowerMode(mode, onlyIfChanged);
             if (!restored.Success) failures.Add("Power profile: " + restored.Status);
             if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
             int tau = TauForMode(mode);

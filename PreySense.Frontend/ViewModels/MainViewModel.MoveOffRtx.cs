@@ -113,6 +113,7 @@ public partial class MainViewModel
         {
             if (markedBusy) IsBusy = false;
             if (locked) RtxSwitchLock.Release();
+            MarkGpuSwitchEnded();
             Volatile.Write(ref _gpuSwitchInProgress, 0);
         }
     }

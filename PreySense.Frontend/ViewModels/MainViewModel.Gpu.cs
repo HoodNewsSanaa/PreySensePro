@@ -177,15 +177,17 @@ namespace PreySense.Frontend.ViewModels
                 return;
             }
 
-            // Fork: moving the screen to the RTX. Hand back everything that keeps the RTX idle first (PCIe link
-            // saving, the clock cap, Power saving choices, the Vulkan hide), so it wakes quickly and apps started
-            // from now on use it. If the switch doesn't happen they go back on.
+            // Fork: moving the screen to the RTX. Hand back the per-app choices that keep apps on Intel first (Power
+            // saving, High performance overrides, the Vulkan hide): they are Windows settings only, so apps started
+            // from now on use the RTX. Nothing that talks to NVIDIA's driver or the PCIe link runs here: the clock
+            // cap, PCIe link saving and the preferred GPU follow once the switch has settled (OnGpuModeSwitched),
+            // because driver work next to a display switch was followed by full lockups.
             bool toRtx = muxVal == (int)DdsDisplayMode.NvidiaGpuOnly && !ScreenOnRtxSelected();
             if (toRtx)
             {
                 _screenMovingToRtx = true;
                 byte mode = ActivePowerMode;
-                await Task.Run(() => ApplyScreenFollowingSettings(mode));
+                await Task.Run(() => ApplyRtxGuardForMode(mode));
             }
             try
             {
@@ -200,8 +202,9 @@ namespace PreySense.Frontend.ViewModels
                     _screenMovingToRtx = false;
                     if (!ScreenOnRtxSelected())
                     {
+                        // The switch didn't happen: put the per-app choices back (Windows settings only).
                         byte mode = ActivePowerMode;
-                        await Task.Run(() => ApplyScreenFollowingSettings(mode));
+                        await Task.Run(() => ApplyRtxGuardForMode(mode));
                     }
                 }
             }
@@ -306,6 +309,7 @@ namespace PreySense.Frontend.ViewModels
             finally
             {
                 IsBusy = false;
+                MarkGpuSwitchEnded();
                 System.Threading.Volatile.Write(ref _gpuSwitchInProgress, 0);
                 if (resumedDisplayService)
                     _ = Task.Run(() => PauseNvidiaDisplayServiceAfterSwitch(true));

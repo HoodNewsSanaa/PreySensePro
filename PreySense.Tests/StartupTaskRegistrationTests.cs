@@ -224,6 +224,49 @@ public class StartupTaskRegistrationTests
         }
     }
 
+    [TestMethod]
+    public void BootTaskXml_RunsTheBootStepAsTheUserNotSystem_AndIsAcceptedByTaskScheduler()
+    {
+        string xml = BuildBootTaskXml(_exe, User);
+        var doc = XDocument.Parse(xml);
+        Assert.AreEqual("S4U", doc.Descendants(Ns + "LogonType").Single().Value);
+        Assert.AreEqual(User, doc.Descendants(Ns + "UserId").Single().Value);
+        Assert.AreEqual(BootRestore.Argument, doc.Descendants(Ns + "Arguments").Single().Value);
+        Assert.AreEqual(1, doc.Descendants(Ns + "BootTrigger").Count());
+        Assert.IsTrue(MatchesBootTaskXml(xml, _exe, User));
+        Assert.IsFalse(MatchesBootTaskXml(BuildBootTaskXml(Path.Combine(_directory, "Old", "PreySense.exe"), User), _exe, User));
+        Assert.IsFalse(MatchesBootTaskXml(BuildLogonTaskXml(_exe, User), _exe, User));
+
+        dynamic? scheduler = null;
+        dynamic? definition = null;
+        try
+        {
+            scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!);
+            scheduler!.Connect();
+            definition = scheduler.NewTask(0);
+            string user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+            definition.XmlText = BuildBootTaskXml(_exe, user);
+            Assert.IsTrue(MatchesBootTaskXml((string)definition.XmlText, _exe, user));
+        }
+        finally
+        {
+            if (definition is not null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(definition);
+            if (scheduler is not null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(scheduler);
+        }
+    }
+
+    [TestMethod]
+    public void BootRestore_PicksTheSavedModeForThePowerSource()
+    {
+        Assert.IsTrue(BootRestore.IsInvocation(new[] { "--boot-restore" }));
+        Assert.IsFalse(BootRestore.IsInvocation(new[] { "--minimized" }));
+        Assert.AreEqual((byte)4, BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Ac, 4, 0x10));
+        Assert.AreEqual((byte)0x10, BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Battery, 4, 0x10));
+        Assert.AreEqual((byte)6, BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Battery, 4, 0x77), "Unset battery mode: Eco.");
+        Assert.IsNull(BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Ac, 0x77, 6), "Unknown AC mode: left alone.");
+        Assert.IsNull(BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Unknown, 4, 6));
+    }
+
     private StartupTaskRegistration Create(Scheduler fake) => new(fake.Run, () => _exe, () => User);
 
     private sealed class Scheduler
