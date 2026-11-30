@@ -142,6 +142,19 @@ namespace PreySense.Gpu
         private bool EnsureInitializedLocked()
         {
             if (_isInitialized) return true;
+            // Fork: the library stays loaded once loaded (sessions are now closed after each read, and unloading a DLL
+            // whose own threads may still run can crash the app); only a new session is started.
+            if (_hModule != IntPtr.Zero && _init != null)
+            {
+                try
+                {
+                    int again = _init();
+                    if (again == 0) { _isInitialized = true; return true; }
+                    AppLogger.Error($"NvidiaDdsService: NvCplApiInit failed: returned {again}.");
+                }
+                catch (Exception ex) { AppLogger.Error($"NvidiaDdsService: NvCplApiInit exception: {ex.Message}"); }
+                return false;
+            }
 
             string? dllPath = ResolveNvCplPath();
             if (string.IsNullOrEmpty(dllPath))
@@ -186,7 +199,8 @@ namespace PreySense.Gpu
                 int initResult = _init();
                 if (initResult != 0)
                 {
-                    AppLogger.Log($"NvidiaDdsService: NvCplApiInit returned {initResult}.");
+                    // Fork: written to the log (it used to be dropped), so a failed start shows up next to failed reads.
+                    AppLogger.Error($"NvidiaDdsService: NvCplApiInit failed: returned {initResult}.");
                     FreeLibrary(_hModule);
                     _hModule = IntPtr.Zero;
                     return false;
@@ -214,11 +228,46 @@ namespace PreySense.Gpu
             return status?.IsSupported ?? false;
         }
 
+        /// <summary>
+        /// Fork: true when a failed NVIDIA call should be tried once more on a fresh session. A session can go bad for
+        /// good (NVIDIA's container restarted under it, or it was opened while the RTX slept), and then every call
+        /// on it failed until PreySense restarted, so the GPU mode could neither be read nor changed.
+        /// </summary>
+        internal static bool ShouldRetryOnFreshSession(int result, int attempt) => result != 0 && attempt == 0;
+
+        /// <summary>Closes the current NVIDIA session and opens a new one.</summary>
+        private bool ReopenLocked()
+        {
+            CloseLocked();
+            bool ok = EnsureInitializedLocked();
+            AppLogger.Error(ok
+                ? "NvidiaDdsService: reopened the NVIDIA session after a failed call; trying again."
+                : "NvidiaDdsService: reopening the NVIDIA session failed.");
+            return ok;
+        }
+
         public DdsStatus? GetStatus()
         {
             lock (_syncLock)
             {
-                if (!EnsureInitializedLocked() || _getInfo == null) return null;
+                if (!EnsureInitializedLocked()) return null;
+                for (int attempt = 0; ; attempt++)
+                {
+                    var status = ReadStatusLocked(out int ret);
+                    if (status is null && attempt > 0)
+                        AppLogger.Error($"NvidiaDdsService: NvCplApiGetInfo(0x17) still failed on a fresh session: ret={ret} ({DescribeStatusReadFailure(ret)}).");
+                    else if (status is not null && attempt > 0)
+                        AppLogger.Error("NvidiaDdsService: the GPU mode read worked on a fresh session (the old one had gone bad).");
+                    if (status is not null || !ShouldRetryOnFreshSession(ret, attempt) || !ReopenLocked()) return status;
+                }
+            }
+        }
+
+        private DdsStatus? ReadStatusLocked(out int ret)
+        {
+            ret = -1;
+            {
+                if (_getInfo == null) return null;
 
                 ulong size = 16;
                 IntPtr pStatus = Marshal.AllocHGlobal(16);
@@ -226,7 +275,7 @@ namespace PreySense.Gpu
                 {
                     for (int i = 0; i < 16; i++) Marshal.WriteByte(pStatus, i, 0);
 
-                    int ret = _getInfo(InfoTypeDdsStatus, 0, pStatus, ref size);
+                    ret = _getInfo(InfoTypeDdsStatus, 0, pStatus, ref size);
                     if (ret == 0 && _lastGetInfoRet != 0)
                     {
                         AppLogger.Log("NvidiaDdsService: NvCplApiGetInfo(0x17) recovered.");
@@ -333,6 +382,10 @@ namespace PreySense.Gpu
 
                     uint status = 0;
                     int setRet = _setSetting(1, out status, SettingIdDdsState, pBuf, 16);
+                    // Fork: a failed request (nothing staged yet) is sent once more on a fresh session. A failed
+                    // commit isn't retried: the switch may already be under way.
+                    if (ShouldRetryOnFreshSession(setRet, attempt: 0) && ReopenLocked() && _setSetting != null)
+                        setRet = _setSetting(1, out status, SettingIdDdsState, pBuf, 16);
                     if (setRet != 0 || status != 0)
                     {
                         AppLogger.Log($"NvidiaDdsService: NvCplApiSetSetting failed (ret={setRet}, status=0x{status:X}).");
@@ -340,7 +393,7 @@ namespace PreySense.Gpu
                     }
 
                     // Apply staged display settings immediately (NVCPL_COMMAND_COMMIT)
-                    int execRet = _execute(CommandCommit, 0, -1);
+                    int execRet = _execute!(CommandCommit, 0, -1);
                     if (execRet != 0)
                     {
                         AppLogger.Log($"NvidiaDdsService: NvCplApiExecute(COMMIT) returned {execRet}.");
@@ -357,39 +410,18 @@ namespace PreySense.Gpu
             }
         }
 
+        /// <summary>Closes NVIDIA's session; the next call opens a new one.</summary>
         public void Dispose()
         {
-            lock (_syncLock)
-            {
-                if (_isInitialized)
-                {
-                    try
-                    {
-                        _close?.Invoke();
-                    }
-                    catch { }
+            lock (_syncLock) CloseLocked();
+        }
 
-                    _isInitialized = false;
-                }
-
-                _init = null;
-                _close = null;
-                _getInfo = null;
-                _getSetting = null;
-                _setSetting = null;
-                _execute = null;
-
-                if (_hModule != IntPtr.Zero)
-                {
-                    try
-                    {
-                        FreeLibrary(_hModule);
-                    }
-                    catch { }
-
-                    _hModule = IntPtr.Zero;
-                }
-            }
+        private void CloseLocked()
+        {
+            // Ends the session only; the library stays loaded (see EnsureInitializedLocked).
+            if (!_isInitialized) return;
+            try { _close?.Invoke(); } catch { }
+            _isInitialized = false;
         }
     }
 }

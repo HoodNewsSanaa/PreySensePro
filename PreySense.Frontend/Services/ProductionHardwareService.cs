@@ -250,9 +250,11 @@ namespace PreySense.Frontend.Services
         }
 
         public bool IsDdsAvailable => NvidiaDdsService.Instance.IsAvailable;
-        public bool IsDdsSupported() => NvidiaDdsService.Instance.IsDdsSupported();
-        public DdsStatus? GetDdsStatus() => NvidiaDdsService.Instance.GetStatus();
-        public bool HasDdsBlockers() => NvidiaDdsService.Instance.HasBlockingApps();
+        // Fork: NVIDIA's display-switch session is closed after each read instead of being kept for good, so a session
+        // that goes bad can't block GPU-mode reads and switches until PreySense restarts, and none is held open.
+        public bool IsDdsSupported() { try { return NvidiaDdsService.Instance.IsDdsSupported(); } finally { NvidiaDdsService.Instance.Dispose(); } }
+        public DdsStatus? GetDdsStatus() { try { return NvidiaDdsService.Instance.GetStatus(); } finally { NvidiaDdsService.Instance.Dispose(); } }
+        public bool HasDdsBlockers() { try { return NvidiaDdsService.Instance.HasBlockingApps(); } finally { NvidiaDdsService.Instance.Dispose(); } }
         public (bool Success, string Message) SetDdsMode(DdsDisplayMode mode) => NvidiaDdsService.Instance.SetMode(mode);
 
         public bool? IsDiscreteGpuDisabled() => DeviceHelper.IsDisplayDeviceDisabled("VEN_10DE");

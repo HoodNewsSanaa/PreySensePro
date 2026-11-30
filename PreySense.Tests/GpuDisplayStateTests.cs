@@ -140,6 +140,11 @@ public class GpuDisplayStateTests
         Assert.AreEqual("general NVIDIA API failure", NvidiaDdsService.DescribeStatusReadFailure(1));
         Assert.AreEqual("access denied in NVIDIA API", NvidiaDdsService.DescribeStatusReadFailure(9));
         Assert.AreEqual("unclassified NVIDIA API failure", NvidiaDdsService.DescribeStatusReadFailure(123));
+
+        // A failed call is tried once more on a fresh NVIDIA session, never more, and never after a success.
+        Assert.IsTrue(NvidiaDdsService.ShouldRetryOnFreshSession(result: 1, attempt: 0));
+        Assert.IsFalse(NvidiaDdsService.ShouldRetryOnFreshSession(result: 1, attempt: 1));
+        Assert.IsFalse(NvidiaDdsService.ShouldRetryOnFreshSession(result: 0, attempt: 0));
     }
 
     [TestMethod]
