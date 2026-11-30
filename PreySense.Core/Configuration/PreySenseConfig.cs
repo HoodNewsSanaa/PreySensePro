@@ -110,6 +110,18 @@ namespace PreySense.Core.Configuration
         /// </summary>
         public bool SleepInBackground { get; set; } = true;
 
+        /// <summary>
+        /// Fork: while the Predator-key black screen is up, keep the laptop (and its screen, which is black) from
+        /// sleeping for this many minutes (0 = Windows' own sleep and screen-off timers apply, 1–60).
+        /// </summary>
+        public int BlackScreenKeepAwakeMinutes { get; set; }
+
+        /// <summary>
+        /// Fork: selecting Battery Max switches the GPU mode to Optimus, keeps apps on the integrated GPU (RTX guard,
+        /// preferred GPU Integrated graphics) whatever the mode's own settings say, and offers to restart apps on the RTX.
+        /// </summary>
+        public bool BatteryMaxIntelOnly { get; set; } = true;
+
         public string? SkippedUpdateVersion { get; set; }
         public GeneralConfig Clone() => (GeneralConfig)MemberwiseClone();
     }

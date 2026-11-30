@@ -100,8 +100,9 @@ public partial class MainViewModel
         try
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
-            var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
-            bool wanted = ProfileForMode(tuning, mode).RtxGuard == true;
+            var config = TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent();
+            var tuning = config.Tuning;
+            bool wanted = ProfileForMode(tuning, mode).RtxGuard == true || BatteryMaxOnIntel(config, mode);
             // Earlier builds also stopped NVIDIA's Display Container; give it back right away if they did.
             var noLongerStopped = tuning.RtxGuardStoppedServices?
                 .Where(name => !RtxGuard.PollingServices.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -187,8 +188,13 @@ public partial class MainViewModel
         {
             _rtxGuardTimer ??= new Timer(_ => RtxGuardTick(), null, Timeout.Infinite, Timeout.Infinite);
             _rtxGuardTimer.Change(RtxGuardInterval, RtxGuardInterval);
+            StartWakeTracer();
         }
-        else _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        else
+        {
+            _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            StopWakeTracer();
+        }
     }
 
     private void StopRtxGuardLocked(byte? mode)
@@ -249,6 +255,7 @@ public partial class MainViewModel
                 _rtxGuardActive = false;
                 _autoMoveActive = false;
                 _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+                StopWakeTracer();
                 var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList();
                 if (services is { Count: > 0 })
                 {
@@ -280,9 +287,12 @@ public partial class MainViewModel
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
             PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-            if (PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") != 1)
+            bool awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+            HandleTracedWakes(awake);
+            if (!awake)
             {
                 _rtxGuardSawAsleep = true; // asleep or off: nothing to do
+                _rtxHolders.Clear();
                 return;
             }
             DateTime now = DateTime.UtcNow;
@@ -310,7 +320,8 @@ public partial class MainViewModel
             if (_rtxLuids.Count == 0) return;
             var pids = RtxGuard.ProcessesOnAdapters(_rtxLuids);
             if (pids is null || pids.Count == 0) return;
-            MoveAppsToIntegrated(pids);
+            LearnRtxAdapterForTracer(_rtxLuids);
+            TrackRtxHolders(MoveAppsToIntegrated(pids), DateTime.UtcNow);
             // No automatic RTX restart: restarting the RTX on this laptop can break the screen's brightness control
             // until Windows restarts. Apps are set to Power saving above and move at their next start; the RTX can
             // still be restarted by hand from Settings (Move apps off the RTX).
@@ -322,21 +333,153 @@ public partial class MainViewModel
         finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
     }
 
-    private void MoveAppsToIntegrated(IEnumerable<int> pids)
+    // ── Wake tracing (fork) ──────────────────────────────────────────────────
+
+    private RtxWakeTracer? _wakeTracer;
+    private readonly List<RtxWakeTracer.Culprit> _pendingCulprits = new();
+    private DateTime _rtxLastSeenAwakeUtc = DateTime.MinValue;
+
+    /// <summary>A traced program counts only if the RTX was seen awake this close to it (the trace and the 2-second
+    /// power check aren't in step, and a mistaken adapter guess must not move apps that only used Intel).</summary>
+    internal static readonly TimeSpan TracedWakeWindow = TimeSpan.FromSeconds(15);
+
+    private void StartWakeTracer()
     {
-        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        var moved = new List<string>();
-        var caught = new List<string>();
+        if (RtxGuardServiceStopper is not null || _dispatcher is null) return; // tests
+        try { (_wakeTracer ??= new RtxWakeTracer()).Start(); }
+        catch (Exception ex) { AppLogger.Error("[RTX wake trace] " + ex.Message); }
+    }
+
+    private void StopWakeTracer()
+    {
+        try { _wakeTracer?.Stop(); }
+        catch (Exception ex) { AppLogger.Error("[RTX wake trace] " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Every guard tick: programs the trace saw opening or waking the RTX are moved like those found in the GPU
+    /// counters, once the RTX has been seen awake near that moment. Only while Intel drives the screen.
+    /// </summary>
+    private void HandleTracedWakes(bool awake)
+    {
+        if (_wakeTracer is not { IsRunning: true } tracer) return;
+        DateTime now = DateTime.UtcNow;
+        if (awake) _rtxLastSeenAwakeUtc = now;
+        _pendingCulprits.AddRange(tracer.TakeCulprits());
+        if (_pendingCulprits.Count == 0) return;
+        var confirmed = ConfirmedWakes(_pendingCulprits, _rtxLastSeenAwakeUtc, now, out var expired);
+        _pendingCulprits.RemoveAll(c => confirmed.Contains(c) || expired.Contains(c));
+        if (confirmed.Count == 0) return;
+        if (ScreenOnRtxNow() || PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != false) return;
+        foreach (var culprit in confirmed)
+            AppLogger.Log($"[RTX wake trace] {Path.GetFileName(culprit.Path)} {culprit.Reason}.");
+        MoveAppPathsToIntegrated(confirmed.Select(c => c.Path));
+    }
+
+    /// <summary>Traced programs seen within <see cref="TracedWakeWindow"/> of an observed wake; older ones expire.</summary>
+    internal static List<RtxWakeTracer.Culprit> ConfirmedWakes(IEnumerable<RtxWakeTracer.Culprit> pending,
+        DateTime lastSeenAwakeUtc, DateTime nowUtc, out List<RtxWakeTracer.Culprit> expired)
+    {
+        var confirmed = new List<RtxWakeTracer.Culprit>();
+        expired = new List<RtxWakeTracer.Culprit>();
+        foreach (var culprit in pending)
+        {
+            if ((culprit.SeenUtc - lastSeenAwakeUtc).Duration() <= TracedWakeWindow) confirmed.Add(culprit);
+            else if (nowUtc - culprit.SeenUtc > TracedWakeWindow + TimeSpan.FromSeconds(5)) expired.Add(culprit);
+        }
+        return confirmed;
+    }
+
+    /// <summary>While the trace hasn't confirmed which kernel adapter is the RTX, processes only on the RTX tell it.</summary>
+    private void LearnRtxAdapterForTracer(ISet<string> rtxLuids)
+    {
+        if (_wakeTracer is not { IsRunning: true, IsConfirmed: false } tracer) return;
+        var pairs = RtxGuard.ProcessesByAdapter();
+        if (pairs is null) return;
+        var rtxOnly = pairs.GroupBy(p => p.Pid)
+            .Where(g => g.All(p => rtxLuids.Contains(p.Luid)))
+            .Select(g => g.Key);
+        tracer.Learn(rtxOnly);
+    }
+
+    // ── Apps keeping the RTX awake (fork) ────────────────────────────────────
+
+    /// <summary>Apps seen on the RTX at every look since it woke, with when they were first seen.</summary>
+    private readonly Dictionary<string, DateTime> _rtxHolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _rtxHolderOffered = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long an app may keep the RTX awake before PreySense offers to restart it on Intel.</summary>
+    internal static readonly TimeSpan RtxHolderOfferAfter = TimeSpan.FromSeconds(60);
+
+    private void TrackRtxHolders(List<string> onRtx, DateTime nowUtc)
+    {
+        var due = UpdateRtxHolders(_rtxHolders, _rtxHolderOffered, onRtx, nowUtc);
+        if (due is null || _dispatcher is null || TuningConfigurationReader is not null) return;
+        _ = System.Threading.Tasks.Task.Run(() => OfferToRestartRtxHolderAsync(due));
+    }
+
+    /// <summary>
+    /// Keeps the apps that stayed on the RTX at every look; returns one that has done so for
+    /// <see cref="RtxHolderOfferAfter"/> and hasn't been offered yet this session (each app is offered once).
+    /// </summary>
+    internal static string? UpdateRtxHolders(Dictionary<string, DateTime> holders, HashSet<string> offered,
+        IReadOnlyCollection<string> onRtx, DateTime nowUtc)
+    {
+        foreach (string gone in holders.Keys.Where(k => !onRtx.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
+            holders.Remove(gone);
+        foreach (string path in onRtx)
+            holders.TryAdd(path, nowUtc);
+        string? due = holders.Where(h => nowUtc - h.Value >= RtxHolderOfferAfter && !offered.Contains(h.Key))
+            .Select(h => h.Key).FirstOrDefault();
+        if (due is not null) offered.Add(due);
+        return due;
+    }
+
+    private async System.Threading.Tasks.Task OfferToRestartRtxHolderAsync(string path)
+    {
+        try
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            string message = PreySense.Frontend.Services.LocalizationService.Format(
+                "{0} has kept the RTX awake for over a minute. Restart it so it moves to the integrated GPU? It will close and open again, so save your work first.",
+                name);
+            if (!await AskOnUiAsync(message, "Restart app")) return;
+            // Still guarded with the screen on Intel? Otherwise moving it would be wrong now.
+            if (!(_rtxGuardActive || _autoMoveActive) || ScreenOnRtxNow()) return;
+            SetPowerSavingBeforeRestart(new List<string> { path });
+            bool restarted = await System.Threading.Tasks.Task.Run(() => RestartApp(path));
+            SetDiagnosticFromAnyThread(restarted
+                ? PreySense.Frontend.Services.LocalizationService.Format("Apps restarted on {0}.",
+                    PreySense.Frontend.Services.LocalizationService.Translate("the integrated GPU"))
+                : PreySense.Frontend.Services.LocalizationService.Format("Close these from their tray icon to move them: {0}.", name));
+        }
+        catch (Exception ex) { AppLogger.Error("[RTX guard] restart offer: " + ex.Message); }
+    }
+
+    /// <returns>The apps found (program paths), whether or not their setting changed.</returns>
+    private List<string> MoveAppsToIntegrated(IEnumerable<int> pids)
+    {
+        var paths = new List<string>();
         foreach (int pid in pids)
         {
-            string? path = null;
             try
             {
                 using var process = Process.GetProcessById(pid);
                 if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
-                path = process.MainModule?.FileName;
+                if (process.MainModule?.FileName is string path) paths.Add(path);
             }
             catch { }
+        }
+        return MoveAppPathsToIntegrated(paths);
+    }
+
+    private List<string> MoveAppPathsToIntegrated(IEnumerable<string> paths)
+    {
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+        var moved = new List<string>();
+        var caught = new List<string>();
+        foreach (string? path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
             if (!IsMovableApp(path, windowsDir)) continue;
             caught.Add(path!);
             if (RtxGuard.SetPowerSaving(path!))
@@ -355,7 +498,7 @@ public partial class MainViewModel
             moved.Add(helper);
             AppLogger.Log($"[RTX guard] {Path.GetFileName(helper)} belongs to the same app; set to Power saving.");
         }
-        if (moved.Count == 0) return;
+        if (moved.Count == 0) return caught;
         TuningStore.Update(cfg =>
         {
             var list = cfg.Tuning.RtxGuardMovedApps ??= new();
@@ -367,6 +510,7 @@ public partial class MainViewModel
             "RTX guard: {0} woke the RTX and now uses the integrated GPU. Restart it to finish moving it.", names);
         if (_dispatcher is null) DiagnosticMessage = message;
         else _dispatcher.BeginInvoke(() => DiagnosticMessage = message);
+        return caught;
     }
 
     private bool? _movedAppsApplied;

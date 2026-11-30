@@ -37,11 +37,43 @@ namespace PreySense.Frontend.Views
             _inputWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = InputPollInterval };
             _inputWatch.Tick += (_, _) => { if (InputSinceShow()) Close(); };
             SourceInitialized += (_, _) => CoverAllScreens();
-            Closed += (_, _) => { _inputWatch.Stop(); if (_current == this) _current = null; };
+            Closed += (_, _) => { _inputWatch.Stop(); ReleaseKeepAwake(); if (_current == this) _current = null; };
+        }
+
+        private DispatcherTimer? _keepAwakeTimer;
+        private bool _keepingAwake;
+
+        /// <summary>
+        /// Fork: keeps the laptop and its (black) screen from sleeping for the chosen minutes. On a Modern Standby
+        /// laptop the screen turning off for idleness is what sends it to standby, so the display is kept on too.
+        /// Afterwards, or as soon as the black screen ends, Windows' own timers apply again.
+        /// </summary>
+        private void KeepAwakeFor(int minutes)
+        {
+            if (minutes <= 0) return;
+            if (SetThreadExecutionState(EsContinuous | EsSystemRequired | EsDisplayRequired) == 0)
+            {
+                PreySense.AppLogger.Error("Screen blackout: keep-awake request failed.");
+                return;
+            }
+            _keepingAwake = true;
+            _keepAwakeTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(Math.Min(minutes, 60)) };
+            _keepAwakeTimer.Tick += (_, _) => ReleaseKeepAwake();
+            _keepAwakeTimer.Start();
+        }
+
+        private void ReleaseKeepAwake()
+        {
+            _keepAwakeTimer?.Stop();
+            _keepAwakeTimer = null;
+            if (!_keepingAwake) return;
+            _keepingAwake = false;
+            SetThreadExecutionState(EsContinuous);
         }
 
         /// <summary>Shows the blackout after <see cref="SettleDelay"/>. Must be called on the UI thread.</summary>
-        internal static void ShowAfterSettle()
+        /// <param name="keepAwakeMinutes">Keep the laptop awake this long while it's shown (0 = Windows decides).</param>
+        internal static void ShowAfterSettle(int keepAwakeMinutes = 0)
         {
             var timer = new DispatcherTimer { Interval = SettleDelay };
             timer.Tick += (_, _) =>
@@ -55,6 +87,7 @@ namespace PreySense.Frontend.Views
                     _current.Activate();
                     _current._inputTickAtShow = LastInputTick();
                     _current._inputWatch.Start();
+                    _current.KeepAwakeFor(keepAwakeMinutes);
                 }
                 catch (Exception ex)
                 {
@@ -98,6 +131,9 @@ namespace PreySense.Frontend.Views
 
         [StructLayout(LayoutKind.Sequential)]
         private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+        private const uint EsContinuous = 0x80000000, EsSystemRequired = 0x00000001, EsDisplayRequired = 0x00000002;
+        [DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint flags);
 
         [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);

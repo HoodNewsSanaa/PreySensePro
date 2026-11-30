@@ -371,6 +371,8 @@ namespace PreySense.Frontend.ViewModels
                 }
             }
             NotifyConfirmedPowerMode(mode);
+            // Fork: before the extras are queued, so they wait for a GPU switch Battery Max starts.
+            if (mode == ProfileManager.BatteryMax) StartBatteryMaxGpuSwitch(mode);
             if (!await ApplyCpuBoostForModeAsync(mode))
                 DiagnosticMessage = "Mode selected, but CPU boost failed.";
             // OnPowerModeChanged skips RestoreFanMode while the mode-switch gate is held — load here.

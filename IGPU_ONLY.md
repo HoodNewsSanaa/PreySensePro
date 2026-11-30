@@ -97,6 +97,11 @@ So when you change the GPU tile:
   restarts. Other running programs from the same install folder (helpers such as Steam's built-in browser) are
   set to Power saving with it. Windows' own apps and NVIDIA's are never moved.
   Settings → "Apps moved by RTX guard" lists them and gives them their old setting back.
+  Short wakes between two checks are caught too: while the guard is on, PreySense (it runs elevated) listens to
+  Windows' graphics kernel trace (DxgKrnl ETW) for programs that open the RTX or ask it to power up. A traced
+  program only counts when the RTX was actually seen awake within 15 seconds of it, and only while Intel drives
+  the screen; then it is set to Power saving like the others. If an app keeps the RTX awake for over a minute,
+  PreySense offers once per session to restart it so it moves to Intel right away (save your work first).
 - **High performance apps switched while guarded**: the RTX never reaches D3cold on this laptop, so it can't be
   switched off, only kept from being called. An app you set to "High performance" calls it every time it starts
   (Windows' per-app choice beats NVIDIA's global setting), so while the RTX guard or an Intel-preferred mode is
@@ -125,6 +130,15 @@ AC mode, but isn't part of the Turbo-key cycle. If the firmware changes mode by 
 follows it and Battery Max is left. Moving between Eco and Battery Max doesn't change the firmware's mode, so
 PreySense writes the CPU limits itself: the mode's own, or Eco's factory limits when it has none.
 
+**Battery Max on Intel only** (Settings, on by default): selecting Battery Max puts everything on the integrated
+GPU in one go. PreySense checks its own record of the GPU mode (never NVIDIA's API, which would wake the RTX): on
+Advanced Optimus or Auto it switches to Optimus, and the mode's NVIDIA and PCIe settings wait until that switch
+has settled. Battery Max then runs the RTX guard and sets NVIDIA's preferred GPU to Integrated graphics whatever
+its own Mode settings say, and PreySense offers to restart the apps still on the RTX so they move to Intel (they
+close and reopen, so save your work first). With firmware dGPU Only it can't switch without a restart, so it says
+so instead. Leaving Battery Max keeps Optimus; pick another GPU mode yourself if you want it back. Turn the switch
+off to have Battery Max use its own GPU settings again.
+
 **Battery widget** (Settings, temporary): a small always-on-top readout of battery drain (now and 30-second
 average), battery percent, estimated time left, CPU package power and whether the RTX is awake. It reads every
 2 seconds while shown and never wakes the RTX. Drag to move; double-click or right-click to close.
@@ -136,7 +150,7 @@ while the RTX drives a screen. Use it sparingly: after a restart of the RTX, NVI
 (NvCplApiGetInfo) and the screen's brightness control can stop working until Windows restarts, so the GPU tile
 stays on its current mode. PreySense never restarts the RTX by itself, and no longer offers to after a mode switch.
 
-**Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to black out every screen (on OLED the pixels are off, so it saves power and avoids burn-in): the laptop stays awake, apps, downloads and audio keep running, and any key, touchpad or mouse input brings the screen back without a sign-in. A real display-off request isn't used because on Modern Standby laptops it puts the laptop to sleep.
+**Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to black out every screen (on OLED the pixels are off, so it saves power and avoids burn-in): the laptop stays awake, apps, downloads and audio keep running, and any key, touchpad or mouse input brings the screen back without a sign-in. Settings → "Keep awake with black screen" sets how long the laptop and its black screen are kept from sleeping (5 to 60 minutes); "Windows decides" leaves it to your power settings, and the hold ends as soon as the screen comes back. A real display-off request isn't used because on Modern Standby laptops it puts the laptop to sleep.
 
 **Power Diagnostics** (Settings → Power Diagnostics): battery drain, CPU package power, the rest of the system
 (battery minus CPU), the RTX's power state, and how much of each second the CPU package spends in C2/C3/C6/C8/C10.

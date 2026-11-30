@@ -71,6 +71,24 @@
                                                       Command="{Binding ToggleSleepInBackgroundCommand}"
                                                       SwitchWidth="92"/>
 
+                            <!-- Fork: Battery Max switches to Optimus and keeps everything on Intel. -->
+                            <controls:SettingSwitchRow Title="Battery Max on Intel only"
+                                                      IsChecked="{Binding IsBatteryMaxIntelOnlyEnabled, Mode=OneWay}"
+                                                      Command="{Binding ToggleBatteryMaxIntelOnlyCommand}"
+                                                      SwitchWidth="92"/>
+
+                            <!-- Fork: keep the laptop awake while the Predator-key black screen is up. -->
+                            <controls:SettingDropdownRow Title="Keep awake with black screen" DropdownWidth="150"
+                                                         SelectedIndex="{Binding BlackScreenKeepAwakeIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="Windows decides"/>
+                                <ComboBoxItem Content="5 minutes"/>
+                                <ComboBoxItem Content="10 minutes"/>
+                                <ComboBoxItem Content="15 minutes"/>
+                                <ComboBoxItem Content="30 minutes"/>
+                                <ComboBoxItem Content="45 minutes"/>
+                                <ComboBoxItem Content="60 minutes"/>
+                            </controls:SettingDropdownRow>
+
                             <controls:SettingSwitchRow Title="Battery Charge Limit"
                                                       IsChecked="{Binding IsBatteryLimitEnabled, Mode=OneWay}"
                                                       OnText="80%"

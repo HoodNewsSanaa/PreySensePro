@@ -64,10 +64,10 @@ public partial class MainViewModel
 
     private void MarkGpuSwitchEnded() => Interlocked.Exchange(ref _gpuSwitchEndedAt, Environment.TickCount64);
 
-    /// <summary>True while a GPU switch runs or has ended less than <see cref="GpuSwitchSettleTime"/> ago.</summary>
+    /// <summary>True while a GPU switch is queued or runs, or has ended less than <see cref="GpuSwitchSettleTime"/> ago.</summary>
     private bool GpuSwitchUnsettled()
     {
-        if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return true;
+        if (Volatile.Read(ref _gpuSwitchInProgress) != 0 || _gpuSwitchQueued) return true;
         long ended = Interlocked.Read(ref _gpuSwitchEndedAt);
         return ended != 0 && Environment.TickCount64 - ended < (long)GpuSwitchSettleTime.TotalMilliseconds;
     }
@@ -92,6 +92,7 @@ public partial class MainViewModel
     {
         if (ScreenOnRtxNow())
             return (int)NvidiaPreferredGpu.Nvidia;
+        if (BatteryMaxOnIntel(mode)) return (int)NvidiaPreferredGpu.Integrated;
         return ProfileForMode(tuning, mode).PreferredGpu;
     }
 

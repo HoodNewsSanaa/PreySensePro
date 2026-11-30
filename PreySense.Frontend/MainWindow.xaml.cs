@@ -123,7 +123,7 @@ namespace PreySense.Frontend
                     onBrightnessDelta: delta => vm.HandleFnBrightness(delta, "Keyboard"),
                     // Fork: hold the Predator key to black out the screens (OLED pixels off, no standby or
                     // lock screen); any input brings them back.
-                    onPredatorLongPress: () => RunOnUi(Views.ScreenBlackoutWindow.ShowAfterSettle));
+                    onPredatorLongPress: () => RunOnUi(() => Views.ScreenBlackoutWindow.ShowAfterSettle(vm.BlackScreenKeepAwakeMinutes)));
             }
             catch { }
 

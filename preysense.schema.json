@@ -131,6 +131,18 @@
           "type": "boolean",
           "description": "Fork: while the window is hidden or minimized, run PreySense in Windows efficiency mode and check the RTX less often.",
           "title": "Sleep in Background"
+        },
+        "BlackScreenKeepAwakeMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Fork: minutes the laptop is kept awake while the Predator-key black screen is shown (0 = Windows' own sleep timers).",
+          "title": "Keep awake with black screen"
+        },
+        "BatteryMaxIntelOnly": {
+          "type": "boolean",
+          "description": "Fork: selecting Battery Max switches to Optimus, keeps every app on the integrated GPU and offers to restart apps still on the RTX.",
+          "title": "Battery Max on Intel only"
         }
       },
       "title": "General"
