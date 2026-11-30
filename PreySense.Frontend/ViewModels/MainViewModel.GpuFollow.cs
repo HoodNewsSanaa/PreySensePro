@@ -121,10 +121,31 @@ public partial class MainViewModel
                     if (PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != true) return;
                     toRtx = true;
                 }
-                await OfferToMoveStragglersAsync(toRtx);
+                await OfferToMoveStragglersAsync(toRtx, ask: toRtx || !AutoMoveAppsOffRtxFor(mode));
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
+    }
+
+    internal bool AutoMoveAppsOffRtxForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).AutoMoveAppsOffRtx == true;
+
+    internal void SetAutoMoveAppsOffRtxForModeIndex(int modeIndex, bool enabled)
+    {
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).AutoMoveAppsOffRtx = enabled ? true : null);
+    }
+
+    /// <summary>Fork: true when the mode restarts the apps still on the RTX without asking when it's switched to.</summary>
+    private bool AutoMoveAppsOffRtxFor(byte mode)
+    {
+        try { return ProfileForMode((TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning, mode).AutoMoveAppsOffRtx == true; }
+        catch { return false; }
+    }
+
+    /// <summary>Called once a mode switch is confirmed: a mode set to move apps automatically does so a few seconds later.</summary>
+    private void MoveAppsOffRtxIfModeWantsIt(byte mode)
+    {
+        if (AutoMoveAppsOffRtxFor(mode)) OfferToMoveOffRtxSoon();
     }
 
     /// <summary>
@@ -142,13 +163,15 @@ public partial class MainViewModel
                 await Task.Delay(TimeSpan.FromSeconds(3)); // let the mode switch finish first
                 if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
                 if (ScreenOnRtxNow() || PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != false) return;
-                await OfferToMoveStragglersAsync(toRtx: false);
+                await OfferToMoveStragglersAsync(toRtx: false, ask: !AutoMoveAppsOffRtxFor(ActivePowerMode));
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
     }
 
-    private async Task OfferToMoveStragglersAsync(bool toRtx)
+    /// <param name="ask">False for a mode set to move apps off the RTX automatically: they are restarted without a
+    /// prompt (each is closed as with its own close button, so an app with unsaved work can still keep itself open).</param>
+    private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true)
     {
         var nvidia = RtxGuard.NvidiaAdapterLuids();
         if (nvidia.Count == 0) return;
@@ -189,10 +212,14 @@ public partial class MainViewModel
             "These apps are still running on {0}: {1}. Restart them so they move to {2}? They will close and open again, so save your work first.",
             otherName, string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)), gpuName);
         if (byHandText.Length > 0) message += "\n\n" + byHandText;
-        if (!await AskOnUiAsync(message, "Restart apps")) return;
+        if (ask && !await AskOnUiAsync(message, "Restart apps")) return;
+        if (!ask)
+            AppLogger.Error("[Move off RTX] Restarting automatically on the integrated GPU: "
+                + string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)));
 
         // Moving off the RTX while apps are kept on Intel: set them to Power saving first, so they start on Intel.
-        if (!toRtx && _movedAppsApplied == true)
+        // Moving automatically, always: otherwise an app could pick the RTX again as it restarts.
+        if (!toRtx && (_movedAppsApplied == true || !ask))
             await Task.Run(() => SetPowerSavingBeforeRestart(stragglers.Keys.ToList()));
         var notRestarted = new List<string>();
         foreach (var (path, name) in stragglers)

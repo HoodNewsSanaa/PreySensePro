@@ -48,6 +48,7 @@ namespace PreySense.Frontend.Views
             DropdownModeScheduling.SelectionChanged += ModeSchedulingDropdown_Changed;
             DropdownModeKeyboardLighting.SelectionChanged += ModeKeyboardLightingDropdown_Changed;
             DropdownModeRtxGuard.SelectionChanged += ModeRtxGuardDropdown_Changed;
+            DropdownModeAutoMoveApps.SelectionChanged += ModeAutoMoveAppsDropdown_Changed;
             Closed += (_, _) =>
             {
                 DropdownModeCpuCap.SelectionChanged -= ModeCpuCapDropdown_Changed;
@@ -61,6 +62,7 @@ namespace PreySense.Frontend.Views
                 DropdownModeScheduling.SelectionChanged -= ModeSchedulingDropdown_Changed;
                 DropdownModeKeyboardLighting.SelectionChanged -= ModeKeyboardLightingDropdown_Changed;
                 DropdownModeRtxGuard.SelectionChanged -= ModeRtxGuardDropdown_Changed;
+                DropdownModeAutoMoveApps.SelectionChanged -= ModeAutoMoveAppsDropdown_Changed;
                 _verificationTimer.Stop();
                 if (DataContext is MainViewModel vm)
                     vm.PropertyChanged -= OnTuningVmPropertyChanged;
@@ -707,6 +709,19 @@ namespace PreySense.Frontend.Views
                 DropdownModeRtxGuard.Items.Add(Services.LocalizationService.Translate("On: keep the RTX asleep"));
             }
             DropdownModeRtxGuard.SelectedIndex = vm.RtxGuardForModeIndex(_selectedModeIndex) ? 1 : 0;
+
+            if (DropdownModeAutoMoveApps.Items.Count == 0)
+            {
+                DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Ask first"));
+                DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Automatically: restart them on Intel"));
+            }
+            DropdownModeAutoMoveApps.SelectedIndex = vm.AutoMoveAppsOffRtxForModeIndex(_selectedModeIndex) ? 1 : 0;
+        }
+
+        private void ModeAutoMoveAppsDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || DropdownModeAutoMoveApps.SelectedIndex < 0) return;
+            vm.SetAutoMoveAppsOffRtxForModeIndex(_selectedModeIndex, DropdownModeAutoMoveApps.SelectedIndex == 1);
         }
 
         private void ModeRtxGuardDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

@@ -443,6 +443,28 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void AutoMoveAppsOffRtx_IsSavedPerMode()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseAutoMove-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+
+            Assert.IsFalse(vm.AutoMoveAppsOffRtxForModeIndex(5)); // off by default: PreySense asks first
+            vm.SetAutoMoveAppsOffRtxForModeIndex(5, true);         // Battery Max
+            Assert.IsTrue(vm.AutoMoveAppsOffRtxForModeIndex(5));
+            Assert.IsTrue(store.GetCurrent().Tuning.BatteryMax.AutoMoveAppsOffRtx);
+            Assert.IsFalse(vm.AutoMoveAppsOffRtxForModeIndex(3));  // other modes keep asking
+            vm.SetAutoMoveAppsOffRtxForModeIndex(5, false);
+            Assert.IsNull(store.GetCurrent().Tuning.BatteryMax.AutoMoveAppsOffRtx);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
     public void RtxGuard_StartsTheServicesItStoppedBeforeAGpuModeSwitch()
     {
         CollectionAssert.AreEqual(new[] { "NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem" },

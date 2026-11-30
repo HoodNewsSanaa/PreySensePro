@@ -208,6 +208,7 @@ public partial class MainViewModel
                 profile.CoreSchedulingPolicy = null;
                 profile.KeyboardLightingOff = null;
                 profile.RtxGuard = null;
+                profile.AutoMoveAppsOffRtx = null;
             }
         });
         RefreshFactoryTuningFlags();

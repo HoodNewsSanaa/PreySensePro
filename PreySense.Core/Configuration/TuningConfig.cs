@@ -406,6 +406,13 @@ namespace PreySense.Core.Configuration
         /// </summary>
         [JsonPropertyOrder(25)]
         public bool? RtxGuard { get; set; }
+
+        /// <summary>
+        /// Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to (while
+        /// Intel drives the screen), so they start again on the integrated GPU.
+        /// </summary>
+        [JsonPropertyOrder(26)]
+        public bool? AutoMoveAppsOffRtx { get; set; }
     }
 
     /// <summary>Fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>

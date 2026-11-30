@@ -117,6 +117,8 @@
                                     AutomationProperties.AutomationId="ModeKeyboardLighting"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeRtxGuard" Title="RTX guard" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeRtxGuard"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeAutoMoveApps" Title="Move apps off the RTX" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeAutoMoveAppsOffRtx"/>
                                 <TextBlock x:Name="ModeExtrasNote" TextWrapping="Wrap" Margin="2,6,2,2"
                                     FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}"
                                     Text="Saved and applied right away. The CPU frequency cap is experimental: Windows or Intel software can still lower clocks further. A sleeping RTX gets its clock limit when it next wakes up."/>

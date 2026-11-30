@@ -99,6 +99,11 @@
                 "title": "RTX guard",
                 "description": "Fork: true stops NVIDIA's polling services in this mode and sets apps found on the RTX to Power saving in Windows' graphics settings."
               },
+              "AutoMoveAppsOffRtx": {
+                "type": ["boolean", "null"],
+                "title": "Move apps off the RTX automatically",
+                "description": "Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to while Intel drives the screen."
+              },
               "GpuPowerCapWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
               "ApplyCpuBoost": { "type": "boolean", "default": false },
               "CpuBoostMode": { "type": ["integer", "null"], "minimum": 0, "maximum": 6 }
