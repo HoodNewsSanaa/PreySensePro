@@ -241,6 +241,16 @@ internal static partial class UiText
         Spanish["Moved off the RTX: {0}."] = "Movido fuera de la RTX: {0}.";
         French["Moved off the RTX: {0}."] = "Retiré de la RTX : {0}.";
         Turkish["Moved off the RTX: {0}."] = "RTX'ten taşındı: {0}.";
+        Chinese["Close and reopen these to move them: {0}."] = "请关闭并重新打开这些应用以完成移动：{0}。";
+        Hindi["Close and reopen these to move them: {0}."] = "इन्हें हटाने के लिए बंद करके फिर से खोलें: {0}।";
+        Spanish["Close and reopen these to move them: {0}."] = "Ciérralas y vuelve a abrirlas para moverlas: {0}.";
+        French["Close and reopen these to move them: {0}."] = "Fermez-les puis rouvrez-les pour les déplacer : {0}.";
+        Turkish["Close and reopen these to move them: {0}."] = "Taşımak için bunları kapatıp yeniden açın: {0}.";
+        Chinese["Windows Explorer (Task Manager → Restart)"] = "Windows 资源管理器（任务管理器 → 重新启动）";
+        Hindi["Windows Explorer (Task Manager → Restart)"] = "Windows Explorer (टास्क मैनेजर → रीस्टार्ट)";
+        Spanish["Windows Explorer (Task Manager → Restart)"] = "Explorador de Windows (Administrador de tareas → Reiniciar)";
+        French["Windows Explorer (Task Manager → Restart)"] = "Explorateur Windows (Gestionnaire des tâches → Redémarrer)";
+        Turkish["Windows Explorer (Task Manager → Restart)"] = "Windows Gezgini (Görev Yöneticisi → Yeniden başlat)";
         Chinese["{0} is using the RTX, so it stays awake until it closes."] = "{0} 正在使用 RTX，因此在它关闭前 RTX 会保持唤醒。";
         Hindi["{0} is using the RTX, so it stays awake until it closes."] = "{0} RTX का उपयोग कर रहा है, इसलिए इसके बंद होने तक RTX जागा रहेगा।";
         Spanish["{0} is using the RTX, so it stays awake until it closes."] = "{0} está usando la RTX, así que seguirá activa hasta que se cierre.";

@@ -104,8 +104,11 @@ public class FanCurveFollowerTests
         // Both below stage-1 rises → stage 1; still above stage-0 rises (56/50) → stay at 1.
         (_, _, stage) = follower.Evaluate(60, 52, stages, 0, 3000);
         Assert.AreEqual(1, stage);
-        // Both below stage-0 rises → cold floor.
+        // Fans only stop well below the stage-0 rises (56/50 minus the 12 °C stop margin): GPU 40 keeps it running.
         (_, _, stage) = follower.Evaluate(40, 40, stages, 0, 4000);
+        Assert.AreEqual(1, stage);
+        // Both at or below rise − 12 → cold floor.
+        (_, _, stage) = follower.Evaluate(44, 38, stages, 0, 5000);
         Assert.AreEqual(0, stage);
     }
 

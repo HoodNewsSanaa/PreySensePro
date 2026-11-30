@@ -27,9 +27,18 @@ namespace PreySense.Core.Configuration
         public ModeFanCurveConfig Performance { get; set; } = ModeFanCurveConfig.CreateDefaultPerformance();
         [JsonPropertyOrder(6)]
         public ModeFanCurveConfig Turbo { get; set; } = ModeFanCurveConfig.CreateDefaultTurbo();
-        /// <summary>Fork: Battery Max starts from Eco's curve.</summary>
+        /// <summary>Fork: Battery Max starts with a custom curve that keeps the fans off up to 70 °C.</summary>
         [JsonPropertyOrder(6)]
-        public ModeFanCurveConfig BatteryMax { get; set; } = ModeFanCurveConfig.CreateDefaultEco();
+        public ModeFanCurveConfig BatteryMax { get; set; } = ModeFanCurveConfig.CreateDefaultBatteryMax();
+
+        /// <summary>
+        /// Fork: which Battery Max default curve this file has been given. Files from before the fans-off curve get it
+        /// once, if Battery Max was still on Auto; a choice made afterwards is kept.
+        /// </summary>
+        [JsonPropertyOrder(9)]
+        public int BatteryMaxCurveVersion { get; set; }
+
+        public const int CurrentBatteryMaxCurveVersion = 1;
 
         public FanConfig Clone() => new()
         {
@@ -41,7 +50,8 @@ namespace PreySense.Core.Configuration
             Balanced = Balanced?.Clone()!,
             Performance = Performance?.Clone()!,
             Turbo = Turbo?.Clone()!,
-            BatteryMax = BatteryMax?.Clone()!
+            BatteryMax = BatteryMax?.Clone()!,
+            BatteryMaxCurveVersion = BatteryMaxCurveVersion
         };
     }
 
@@ -145,6 +155,7 @@ namespace PreySense.Core.Configuration
         public static ModeFanCurveConfig CreateDefaultBalanced() => FromProfile(FanCurveProfile.CreateDefault(1));
         public static ModeFanCurveConfig CreateDefaultPerformance() => FromProfile(FanCurveProfile.CreateDefault(4));
         public static ModeFanCurveConfig CreateDefaultTurbo() => FromProfile(FanCurveProfile.CreateDefault(5));
+        public static ModeFanCurveConfig CreateDefaultBatteryMax() => FromProfile(FanCurveProfile.CreateDefault(ProfileManager.BatteryMax));
 
         private static ModeFanCurveConfig FromProfile(FanCurveProfile profile) => new()
         {

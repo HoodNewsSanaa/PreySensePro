@@ -65,6 +65,45 @@ public class BatteryMaxModeTests
     }
 
     [TestMethod]
+    public void BatteryMax_DefaultCurveKeepsFansOffUntil70AndStopsAt58()
+    {
+        var profile = FanCurveProfile.CreateDefault(ProfileManager.BatteryMax);
+        profile.Normalize(ProfileManager.BatteryMax);
+        Assert.AreEqual(FanControlMode.Custom, profile.ControlMode);
+        var follower = new FanCurveFollower();
+
+        Assert.AreEqual(0, follower.Evaluate(69, 0, profile.Stages).CpuPercent, "Off below 70 °C.");
+        var (cpu, _, _) = follower.Evaluate(70, 0, profile.Stages);
+        Assert.AreEqual(FanStage.RpmToDuty(1800, FanStage.CpuMaxRpm), cpu, "Slowest speed from 70 °C.");
+        Assert.AreNotEqual(0, follower.Evaluate(60, 0, profile.Stages).CpuPercent, "Keeps running while cooling down.");
+        Assert.AreEqual(0, follower.Evaluate(58, 0, profile.Stages).CpuPercent, "Stops at 58 °C.");
+        Assert.IsTrue(follower.Evaluate(95, 0, profile.Stages).CpuPercent >= FanStage.RpmToDuty(3180, FanStage.CpuMaxRpm),
+            "A long load still gets cooled.");
+    }
+
+    [TestMethod]
+    public void BatteryMax_OlderFilesGetTheCurveOnceOnlyIfStillOnAuto()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "preysense-bm-" + System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            string path = System.IO.Path.Combine(dir, "preysense.json");
+            var service = new ConfigurationService(path);
+            service.Update(cfg => { cfg.Fans.BatteryMax = ModeFanCurveConfig.CreateDefaultEco(); cfg.Fans.BatteryMaxCurveVersion = 0; });
+            var upgraded = new ConfigurationService(path).GetCurrent();
+            Assert.AreEqual((int)FanControlMode.Custom, upgraded.Fans.BatteryMax.ControlMode);
+            Assert.AreEqual(FanConfig.CurrentBatteryMaxCurveVersion, upgraded.Fans.BatteryMaxCurveVersion);
+
+            // Auto chosen afterwards is kept.
+            var again = new ConfigurationService(path);
+            again.Update(cfg => { cfg.Fans.BatteryMax = ModeFanCurveConfig.CreateDefaultEco(); cfg.Fans.BatteryMaxCurveVersion = FanConfig.CurrentBatteryMaxCurveVersion; });
+            Assert.AreEqual(0, new ConfigurationService(path).GetCurrent().Fans.BatteryMax.ControlMode);
+        }
+        finally { try { System.IO.Directory.Delete(dir, true); } catch { } }
+    }
+
+    [TestMethod]
     public void BatteryMax_UsesEcosFirmwareSlotsAndPowerPlan()
     {
         Assert.AreEqual(PreySense.Core.Hardware.AcerErm4Table.ModeDbOffset(ProfileManager.EcoMode),

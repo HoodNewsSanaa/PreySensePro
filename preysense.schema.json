@@ -347,6 +347,11 @@
         "BatteryMax": {
           "$ref": "#/definitions/ModeFanCurve",
           "title": "Battery Max"
+        },
+        "BatteryMaxCurveVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Which Battery Max default fan curve this file was given (managed by PreySense)."
         }
       },
       "title": "Fans"

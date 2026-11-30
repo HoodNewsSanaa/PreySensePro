@@ -39,11 +39,30 @@ public sealed class FanCurveProfile
         return stages;
     }
 
-    public static FanCurveProfile CreateDefault(byte mode) => new()
-    {
-        ControlMode = FanControlMode.Auto,
-        Stages = DefaultRequestStages(mode)
-    };
+    public static FanCurveProfile CreateDefault(byte mode) => mode == ProfileManager.BatteryMax
+        ? new() { ControlMode = FanControlMode.Custom, Stages = Clone(BatteryMaxQuiet) }
+        : new() { ControlMode = FanControlMode.Auto, Stages = DefaultRequestStages(mode) };
+
+    /// <summary>
+    /// Fork: Battery Max's default curve keeps the fans off as long as is reasonable: off until the CPU reaches 70 °C
+    /// (the RTX 68 °C, when it is awake), then the slowest speed until it is back down to 58 °C. The steps above
+    /// ramp a little later than Eco's and reach 3600 rpm at 94 °C, so a long load still gets cooled.
+    /// </summary>
+    private static readonly FanStage[] BatteryMaxQuiet =
+    [
+        S(70, 0, 68, 0, 0, 0),
+        S(76, 58, 72, 56, 1800, 1850),
+        S(81, 67, 76, 63, 1970, 1980),
+        S(86, 73, 80, 67, 2350, 2350),
+        S(90, 78, 84, 71, 2550, 2550),
+        S(94, 82, 88, 75, 3180, 3170),
+        S(127, 86, 127, 79, 3600, 3600),
+        S(127, 127, 127, 127, 3600, 3600),
+        S(127, 127, 127, 127, 3600, 3600),
+        S(127, 127, 127, 127, 3600, 3600),
+        S(127, 127, 127, 127, 3600, 3600),
+        S(127, 127, 127, 127, 6400, 6400),
+    ];
 
     public FanCurveProfile Copy() => new()
     {

@@ -177,20 +177,33 @@ namespace PreySense.Frontend.ViewModels
                 return;
             }
 
-            // Fork: moving the screen to the RTX: lift the mode's deep PCIe link saving first, so the RTX wakes quickly.
-            if (muxVal == (int)DdsDisplayMode.NvidiaGpuOnly)
+            // Fork: moving the screen to the RTX. Hand back everything that keeps the RTX idle first (PCIe link
+            // saving, the clock cap, Power saving choices, the Vulkan hide), so it wakes quickly and apps started
+            // from now on use it. If the switch doesn't happen they go back on.
+            bool toRtx = muxVal == (int)DdsDisplayMode.NvidiaGpuOnly && !ScreenOnRtxSelected();
+            if (toRtx)
             {
+                _screenMovingToRtx = true;
                 byte mode = ActivePowerMode;
-                await Task.Run(() => ApplyPcieLinkPowerSavingForMode(mode, forceWindowsSetting: true));
+                await Task.Run(() => ApplyScreenFollowingSettings(mode));
             }
-            // NVIDIA's display-switch API needs the RTX enabled in Windows.
-            await EnsureDiscreteGpuEnabledAsync("mode", restoreGpuMode: false);
-            await ApplyGpuMuxModeCoreAsync(muxVal, persistPreference: true);
-            // The switch didn't happen (the screen is still on Intel): the mode's PCIe link saving goes back on.
-            if (muxVal == (int)DdsDisplayMode.NvidiaGpuOnly && !ScreenOnRtxNow())
+            try
             {
-                byte mode = ActivePowerMode;
-                await Task.Run(() => ApplyPcieLinkPowerSavingForMode(mode));
+                // NVIDIA's display-switch API needs the RTX enabled in Windows.
+                await EnsureDiscreteGpuEnabledAsync("mode", restoreGpuMode: false);
+                await ApplyGpuMuxModeCoreAsync(muxVal, persistPreference: true);
+            }
+            finally
+            {
+                if (toRtx)
+                {
+                    _screenMovingToRtx = false;
+                    if (!ScreenOnRtxSelected())
+                    {
+                        byte mode = ActivePowerMode;
+                        await Task.Run(() => ApplyScreenFollowingSettings(mode));
+                    }
+                }
             }
         }
 

@@ -471,6 +471,14 @@ public class ForkModeExtrasTests
         Assert.IsTrue(MainViewModel.IsWindowsGpuHolder("dwm"));
         Assert.IsTrue(MainViewModel.IsWindowsGpuHolder("csrss"));
         Assert.IsFalse(MainViewModel.IsWindowsGpuHolder("brave"));
+
+        // Programs on the wrong GPU that can't be restarted from PreySense are named instead.
+        Assert.AreEqual("PhoneExperienceHost", MainViewModel.ByHandName(
+            @"C:\Program Files\WindowsApps\Microsoft.YourPhone_1.0_x64\PhoneExperienceHost.exe", "PhoneExperienceHost", toRtx: false));
+        Assert.IsNotNull(MainViewModel.ByHandName(@"C:\Windows\explorer.exe", "explorer", toRtx: true));
+        Assert.IsNull(MainViewModel.ByHandName(@"C:\Windows\explorer.exe", "explorer", toRtx: false));
+        Assert.IsNull(MainViewModel.ByHandName(@"C:\Windows\System32\dwm.exe", "dwm", toRtx: true));
+        Assert.IsNull(MainViewModel.ByHandName(null, "", toRtx: true));
     }
 
     [TestMethod]

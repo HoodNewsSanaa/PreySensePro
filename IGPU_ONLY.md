@@ -24,9 +24,19 @@ So when you change the GPU tile:
   dGPU Only), otherwise each mode's own Preferred GPU setting.
 - Apps PreySense set to "Power saving" go back to their own choice while the RTX drives the screen, and are set
   to Power saving again when you return to Hybrid.
-- A few seconds after the switch, PreySense lists apps still running on the other GPU and offers to restart them
-  (they close and open again, started as you, not as administrator). Apps that only hide to the tray when closed
-  (Steam, Discord) are named so you can close them from their tray icon.
+- Switching to dGPU from a battery mode (Eco, Battery Max, any mode with the RTX guard): before the switch starts,
+  PreySense lifts the mode's GPU clock cap and PCIe link saving, gives back High performance choices and NVIDIA's
+  Vulkan driver, and takes back its Power saving choices, so the RTX wakes quickly and takes over at full speed.
+  If the switch doesn't happen, they go back on. While the RTX drives the screen (dGPU, or Auto routing it there)
+  the RTX guard leaves apps alone instead of moving them to Intel.
+- A few seconds after the switch (also when Auto has put the screen on the RTX), PreySense lists apps still
+  running on the other GPU and offers to restart them (they close and open again, started as you, not as
+  administrator). Apps that only hide to the tray when closed (Steam, Discord) are named so you can close them from
+  their tray icon. Store apps (Phone Link, Photos) and, when moving to the RTX, Windows Explorer can't be restarted
+  from PreySense, so they are named for you to close and reopen (Explorer: Task Manager → Restart).
+- Switching to a mode that keeps apps on Intel (RTX guard, or Preferred GPU = Integrated graphics) while Intel
+  drives the screen does the same for apps holding the RTX awake: they are set to Power saving and, if you agree,
+  restarted on Intel. Not at PreySense's start, only when you change mode.
 
 ## Other additions in this fork
 
@@ -105,8 +115,12 @@ All of these save and apply as soon as you pick a value.
 
 **Battery Max** (sixth mode tile, Predator + 0): a PreySense-only mode for the most battery. The firmware has
 nothing below Eco, so Battery Max runs the firmware's Eco mode with its own tuning profile (power limits, boost,
-Mode Extras) and its own fan curve, so Eco stays as it is. It starts out identical to stock Eco; set it up in
-Mode settings and the fan curve window. Factory defaults are shared with Eco. It can be picked as the battery or
+Mode Extras) and its own fan curve, so Eco stays as it is. Its tuning starts out identical to stock Eco; set it up
+in Mode settings. Its fan curve starts as a custom curve that keeps the fans off until the CPU reaches 70 °C (the
+RTX 68 °C when awake), runs them at the slowest speed until it is back down to 58 °C, and ramps up to 3600 rpm by
+94 °C. Silicon is fine at 70 °C (the CPU throttles itself near 100 °C); the trade-off is a warmer keyboard and
+underside. Reset or Auto in the fan curve window gives Eco's firmware curve instead. In every custom curve, fans
+now stop only 12 °C below the temperature that started them, so they don't start and stop every minute. Factory defaults are shared with Eco. It can be picked as the battery or
 AC mode, but isn't part of the Turbo-key cycle. If the firmware changes mode by itself (Mode key), PreySense
 follows it and Battery Max is left. Moving between Eco and Battery Max doesn't change the firmware's mode, so
 PreySense writes the CPU limits itself: the mode's own, or Eco's factory limits when it has none.

@@ -32,8 +32,25 @@ public partial class MainViewModel
         catch { return false; }
     }
 
+    /// <summary>
+    /// Set while a switch that puts the screen on the RTX is under way, so everything that follows the screen is
+    /// already handed back to the RTX when it takes over (instead of a few seconds after).
+    /// </summary>
+    private volatile bool _screenMovingToRtx;
+
     /// <summary>Screen on the RTX right now (never in tests that run without a dispatcher or with a config seam).</summary>
-    private bool ScreenOnRtxNow() => TuningConfigurationReader is null && _dispatcher is not null && ScreenOnRtxSelected();
+    private bool ScreenOnRtxNow() => TuningConfigurationReader is null && _dispatcher is not null
+        && (_screenMovingToRtx || ScreenOnRtxSelected());
+
+    /// <summary>Re-applies everything that follows which GPU drives the screen.</summary>
+    private void ApplyScreenFollowingSettings(byte mode)
+    {
+        // The GPU clock cap and PCIe link saving are for an idle RTX: off while it drives the screen.
+        ApplyPcieLinkPowerSavingForMode(mode);
+        ApplyGpuClockLockForMode(mode);
+        ApplyPreferredGpuForMode(mode);
+        ApplyRtxGuardForMode(mode);
+    }
 
     /// <summary>The preferred GPU to use now: NVIDIA while the RTX drives the screen, else the mode's own setting.</summary>
     internal int? EffectivePreferredGpu(TuningConfig tuning, byte mode)
@@ -54,23 +71,46 @@ public partial class MainViewModel
         {
             try
             {
-                // The GPU clock cap and PCIe link saving are for an idle RTX: off while it drives the screen.
-                ApplyPcieLinkPowerSavingForMode(mode);
-                ApplyGpuClockLockForMode(mode);
-                ApplyPreferredGpuForMode(mode);
-                ApplyRtxGuardForMode(mode);
+                ApplyScreenFollowingSettings(mode);
                 await Task.Delay(TimeSpan.FromSeconds(4)); // let the switch settle and apps redraw
                 if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
-                await OfferToMoveStragglersAsync();
+                bool toRtx = ScreenOnRtxSelected();
+                int preference = ConfigurationService.Instance.GetCurrent().Session.GpuModePreference;
+                if (!toRtx && preference == 1)
+                {
+                    // Auto: offer only when it has put the screen on the RTX; on Intel the RTX guard moves apps.
+                    if (PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != true) return;
+                    toRtx = true;
+                }
+                await OfferToMoveStragglersAsync(toRtx);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
     }
 
-    private async Task OfferToMoveStragglersAsync()
+    /// <summary>
+    /// Called when a mode starts keeping apps on Intel (RTX guard or Integrated graphics preferred, screen on Intel):
+    /// a few seconds later, apps still holding the RTX are listed and PreySense offers to restart them on Intel.
+    /// </summary>
+    private void OfferToMoveOffRtxSoon()
     {
-        bool toRtx = ScreenOnRtxSelected();
-        if (!toRtx && ConfigurationService.Instance.GetCurrent().Session.GpuModePreference != 0) return; // Auto moves by itself
+        if (TuningConfigurationReader is not null || _dispatcher is null) return; // tests
+        int generation = Interlocked.Increment(ref _gpuFollowGeneration);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3)); // let the mode switch finish first
+                if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
+                if (ScreenOnRtxNow() || PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != false) return;
+                await OfferToMoveStragglersAsync(toRtx: false);
+            }
+            catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
+        });
+    }
+
+    private async Task OfferToMoveStragglersAsync(bool toRtx)
+    {
         var nvidia = RtxGuard.NvidiaAdapterLuids();
         if (nvidia.Count == 0) return;
         var pairs = RtxGuard.ProcessesByAdapter();
@@ -79,35 +119,83 @@ public partial class MainViewModel
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var onTarget = new HashSet<int>(pairs.Where(p => nvidia.Contains(p.Luid) == toRtx).Select(p => p.Pid));
         var stragglers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // exe path → name
+        var byHand = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); // can't be restarted from here
         foreach (var (pid, luid) in pairs)
         {
             if (nvidia.Contains(luid) == toRtx || onTarget.Contains(pid)) continue; // on the right GPU
             string? path = null;
+            string processName = "";
             try
             {
                 using var process = Process.GetProcessById(pid);
                 if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
+                processName = process.ProcessName;
                 path = process.MainModule?.FileName;
             }
             catch { }
-            if (!IsMovableApp(path, windowsDir)) continue;
-            stragglers[path!] = Path.GetFileNameWithoutExtension(path!);
+            if (IsMovableApp(path, windowsDir))
+                stragglers[path!] = Path.GetFileNameWithoutExtension(path!);
+            else if (ByHandName(path, processName, toRtx) is { } name)
+                byHand.Add(name);
         }
-        if (stragglers.Count == 0) return;
-
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
+        string byHandText = byHand.Count == 0 ? "" :
+            LocalizationService.Format("Close and reopen these to move them: {0}.", string.Join(", ", byHand));
+        if (stragglers.Count == 0)
+        {
+            if (byHandText.Length > 0) SetDiagnosticFromAnyThread(byHandText);
+            return;
+        }
+
         string otherName = LocalizationService.Translate(toRtx ? "the integrated GPU" : "the RTX");
         string message = LocalizationService.Format(
             "These apps are still running on {0}: {1}. Restart them so they move to {2}? They will close and open again, so save your work first.",
             otherName, string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)), gpuName);
+        if (byHandText.Length > 0) message += "\n\n" + byHandText;
         if (!await AskOnUiAsync(message, "Restart apps")) return;
 
+        // Moving off the RTX while apps are kept on Intel: set them to Power saving first, so they start on Intel.
+        if (!toRtx && _movedAppsApplied == true)
+            await Task.Run(() => SetPowerSavingBeforeRestart(stragglers.Keys.ToList()));
         var notRestarted = new List<string>();
         foreach (var (path, name) in stragglers)
             if (!await Task.Run(() => RestartApp(path))) notRestarted.Add(name);
-        SetDiagnosticFromAnyThread(notRestarted.Count == 0
+        string result = notRestarted.Count == 0
             ? LocalizationService.Format("Apps restarted on {0}.", gpuName)
-            : LocalizationService.Format("Close these from their tray icon to move them: {0}.", string.Join(", ", notRestarted)));
+            : LocalizationService.Format("Close these from their tray icon to move them: {0}.", string.Join(", ", notRestarted));
+        SetDiagnosticFromAnyThread(byHandText.Length > 0 ? result + " " + byHandText : result);
+    }
+
+    /// <summary>
+    /// The name to show for a program on the wrong GPU that PreySense can't restart (Store apps, Windows Explorer),
+    /// or null when it shouldn't be mentioned (the compositor and the rest of Windows, NVIDIA's own programs).
+    /// </summary>
+    internal static string? ByHandName(string? path, string processName, bool toRtx)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrEmpty(processName) ? Path.GetFileNameWithoutExtension(path) : processName;
+        // Explorer drawing the taskbar and folders on Intel while the RTX drives the screen copies every frame across.
+        if (toRtx && string.Equals(Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase))
+            return LocalizationService.Translate("Windows Explorer (Task Manager → Restart)");
+        return null;
+    }
+
+    private void SetPowerSavingBeforeRestart(List<string> paths)
+    {
+        var moved = new List<string>();
+        foreach (string path in paths)
+        {
+            if (RtxGuard.SetPowerSaving(path)) moved.Add(path);
+            else TryOverrideCaughtApp(path); // a choice of its own: switched only if it was High performance
+        }
+        if (moved.Count == 0) return;
+        TuningStore.Update(cfg =>
+        {
+            var list = cfg.Tuning.RtxGuardMovedApps ??= new();
+            foreach (string path in moved)
+                if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
+        });
     }
 
     /// <summary>Closes every window of the app, waits for it to exit, then starts it again as the signed-in user.</summary>

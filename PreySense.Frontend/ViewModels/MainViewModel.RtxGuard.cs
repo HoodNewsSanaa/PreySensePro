@@ -127,6 +127,9 @@ public partial class MainViewModel
                 // Apps PreySense set to Power saving only stay on Intel while Intel is the GPU in use; with the RTX
                 // driving the screen they go back to their own choice, so everything runs on one GPU.
                 bool keepAppsOnIntel = (_rtxGuardActive || _autoMoveActive) && !ScreenOnRtxNow();
+                // Entering such a mode (not at start): offer to restart apps that are holding the RTX awake.
+                if (keepAppsOnIntel && _keptAppsOnIntel == false) OfferToMoveOffRtxSoon();
+                _keptAppsOnIntel = keepAppsOnIntel;
                 SyncMovedAppPreferences(keepAppsOnIntel);
                 // Apps the user set to High performance would call the RTX at every start: switched while guarded.
                 SyncHighPerformanceOverrides(keepAppsOnIntel);
@@ -298,6 +301,10 @@ public partial class MainViewModel
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive) TryStopGuardServices();
 
+            // While the RTX drives the screen (dGPU, or Auto routing it there) every app runs on it by design:
+            // moving them to Intel would copy every frame across and stutter.
+            if (ScreenOnRtxNow() || PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != false) return;
+
             // Re-read every time: the RTX gets a new adapter ID whenever it is restarted (Move apps).
             _rtxLuids = RtxGuard.NvidiaAdapterLuids();
             if (_rtxLuids.Count == 0) return;
@@ -363,6 +370,9 @@ public partial class MainViewModel
     }
 
     private bool? _movedAppsApplied;
+
+    /// <summary>Whether the last guard update kept apps on Intel (null before the first one, at start).</summary>
+    private bool? _keptAppsOnIntel;
 
     /// <summary>Adds (or takes back) the Power saving choices PreySense made, keeping the list for next time.</summary>
     private void SyncMovedAppPreferences(bool apply)

@@ -395,6 +395,14 @@ namespace PreySense.Core.Configuration
                 loaded.Tuning ??= new TuningConfig();
                 loaded.Tuning.FactoryDefaults ??= new();
                 loaded.Fans ??= new FanConfig();
+                // Fork: Battery Max gets the fans-off curve once (only if it was still on Auto).
+                loaded.Fans.BatteryMax ??= ModeFanCurveConfig.CreateDefaultBatteryMax();
+                if (loaded.Fans.BatteryMaxCurveVersion < FanConfig.CurrentBatteryMaxCurveVersion)
+                {
+                    if (loaded.Fans.BatteryMax.ControlMode == 0)
+                        loaded.Fans.BatteryMax = ModeFanCurveConfig.CreateDefaultBatteryMax();
+                    loaded.Fans.BatteryMaxCurveVersion = FanConfig.CurrentBatteryMaxCurveVersion;
+                }
                 loaded.Lighting ??= new LightingConfig();
                 loaded.Overlay ??= new OverlayConfig();
                 loaded.Games ??= new GamesConfig();
