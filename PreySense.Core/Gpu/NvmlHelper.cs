@@ -38,6 +38,36 @@ namespace PreySense.Gpu
         private static IntPtr _cachedDevice = IntPtr.Zero;
         private static uint _cachedGpuIndex = uint.MaxValue;
 
+        /// <summary>
+        /// Fork: an open NVML session counts as an app on the RTX, so while PreySense kept it open the RTX could never
+        /// go back to sleep. NVML now closes itself this long after its last use: the reads of one telemetry tick
+        /// share one session, and nothing is held between ticks. Opening it again costs about 4 ms.
+        /// </summary>
+        internal const int IdleCloseMs = 500;
+        private static long _lastUseTicks;
+        private static System.Threading.Timer? _idleTimer;
+
+        /// <summary>True once NVML has gone unused for <see cref="IdleCloseMs"/>.</summary>
+        internal static bool IdleLongEnough(long lastUseTicks, long nowTicks) => nowTicks - lastUseTicks >= IdleCloseMs;
+
+        private static void NoteUseLocked()
+        {
+            _lastUseTicks = Environment.TickCount64;
+            _idleTimer ??= new System.Threading.Timer(_ => CloseIfIdle(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            _idleTimer.Change(IdleCloseMs, System.Threading.Timeout.Infinite);
+        }
+
+        private static void CloseIfIdle()
+        {
+            lock (_lock)
+            {
+                if (!_init) return;
+                long now = Environment.TickCount64;
+                if (IdleLongEnough(_lastUseTicks, now)) ShutdownLocked();
+                else _idleTimer?.Change(Math.Max(1, IdleCloseMs - (int)(now - _lastUseTicks)), System.Threading.Timeout.Infinite);
+            }
+        }
+
         private static void EnsureInitializedLocked()
         {
             if (_init) return;
@@ -63,6 +93,7 @@ namespace PreySense.Gpu
                 device = IntPtr.Zero;
                 return false;
             }
+            NoteUseLocked();
             if (_cachedDevice != IntPtr.Zero && _cachedGpuIndex == gpuIndex)
             {
                 device = _cachedDevice;
@@ -209,18 +240,23 @@ namespace PreySense.Gpu
         {
             lock (_lock)
             {
-                _cachedDevice = IntPtr.Zero;
-                _cachedGpuIndex = uint.MaxValue;
                 _nextInitAttemptTicks = 0;
-                if (!_init) return;
-                try
-                {
-                    int rc = nvmlShutdown();
-                    AppLogger.Log($"NVML Shutdown: {rc}");
-                }
-                catch { }
-                _init = false;
+                ShutdownLocked();
             }
+        }
+
+        private static void ShutdownLocked()
+        {
+            _cachedDevice = IntPtr.Zero;
+            _cachedGpuIndex = uint.MaxValue;
+            if (!_init) return;
+            try
+            {
+                int rc = nvmlShutdown();
+                AppLogger.Log($"NVML Shutdown: {rc}");
+            }
+            catch { }
+            _init = false;
         }
     }
 }

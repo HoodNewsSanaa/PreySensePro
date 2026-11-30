@@ -168,6 +168,15 @@ public class RtxWakeTracingTests
     }
 
     [TestMethod]
+    public void Nvml_ClosesSoonAfterItsLastUse()
+    {
+        // An open NVML session holds the RTX awake: it must close between telemetry ticks (1 s apart).
+        Assert.IsTrue(NvmlHelper.IdleCloseMs < 1000);
+        Assert.IsFalse(NvmlHelper.IdleLongEnough(lastUseTicks: 10_000, nowTicks: 10_000 + NvmlHelper.IdleCloseMs - 1));
+        Assert.IsTrue(NvmlHelper.IdleLongEnough(lastUseTicks: 10_000, nowTicks: 10_000 + NvmlHelper.IdleCloseMs));
+    }
+
+    [TestMethod]
     public void BatteryDriverReadings_BecomeWatts()
     {
         var discharging = PreySense.Core.Hardware.BatteryDriver.FromStatus(powerState: 0x2, capacity: 56_500, rate: -12_813);
