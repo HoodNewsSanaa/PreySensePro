@@ -46,6 +46,7 @@ namespace PreySense.Frontend.Views
             DropdownModePhysx.SelectionChanged += ModePhysxDropdown_Changed;
             DropdownModeEpp.SelectionChanged += ModeEppDropdown_Changed;
             DropdownModeScheduling.SelectionChanged += ModeSchedulingDropdown_Changed;
+            DropdownModeCoreParking.SelectionChanged += ModeCoreParkingDropdown_Changed;
             DropdownModeKeyboardLighting.SelectionChanged += ModeKeyboardLightingDropdown_Changed;
             DropdownModeRtxGuard.SelectionChanged += ModeRtxGuardDropdown_Changed;
             DropdownModeAutoMoveApps.SelectionChanged += ModeAutoMoveAppsDropdown_Changed;
@@ -60,6 +61,7 @@ namespace PreySense.Frontend.Views
                 DropdownModePhysx.SelectionChanged -= ModePhysxDropdown_Changed;
                 DropdownModeEpp.SelectionChanged -= ModeEppDropdown_Changed;
                 DropdownModeScheduling.SelectionChanged -= ModeSchedulingDropdown_Changed;
+                DropdownModeCoreParking.SelectionChanged -= ModeCoreParkingDropdown_Changed;
                 DropdownModeKeyboardLighting.SelectionChanged -= ModeKeyboardLightingDropdown_Changed;
                 DropdownModeRtxGuard.SelectionChanged -= ModeRtxGuardDropdown_Changed;
                 DropdownModeAutoMoveApps.SelectionChanged -= ModeAutoMoveAppsDropdown_Changed;
@@ -710,6 +712,13 @@ namespace PreySense.Frontend.Views
             }
             DropdownModeRtxGuard.SelectedIndex = vm.RtxGuardForModeIndex(_selectedModeIndex) ? 1 : 0;
 
+            if (DropdownModeCoreParking.Items.Count == 0)
+            {
+                DropdownModeCoreParking.Items.Add(Services.LocalizationService.Translate("Windows decides"));
+                DropdownModeCoreParking.Items.Add(Services.LocalizationService.Translate("Keep all cores unparked"));
+            }
+            DropdownModeCoreParking.SelectedIndex = vm.KeepAllCoresUnparkedForModeIndex(_selectedModeIndex) ? 1 : 0;
+
             if (DropdownModeAutoMoveApps.Items.Count == 0)
             {
                 DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Ask first"));
@@ -751,6 +760,12 @@ namespace PreySense.Frontend.Views
                 _ => null
             };
             await vm.SetCoreSchedulingForModeIndexAsync(_selectedModeIndex, policy);
+        }
+
+        private async void ModeCoreParkingDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || DropdownModeCoreParking.SelectedIndex < 0) return;
+            await vm.SetKeepAllCoresUnparkedForModeIndexAsync(_selectedModeIndex, DropdownModeCoreParking.SelectedIndex == 1);
         }
 
         private void ModeKeyboardLightingDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

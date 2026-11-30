@@ -413,6 +413,13 @@ namespace PreySense.Core.Configuration
         /// </summary>
         [JsonPropertyOrder(26)]
         public bool? AutoMoveAppsOffRtx { get; set; }
+
+        /// <summary>
+        /// Fork: true keeps every CPU core unparked in this mode (Windows' core parking minimum cores at 100% for
+        /// both core classes); Windows' own values are saved and written back for modes that leave it alone.
+        /// </summary>
+        [JsonPropertyOrder(27)]
+        public bool? KeepAllCoresUnparked { get; set; }
     }
 
     /// <summary>Fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>

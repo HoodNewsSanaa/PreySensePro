@@ -368,6 +368,16 @@ internal static partial class UiText
         French["RTX guard: {0} woke the RTX and now uses the integrated GPU. Restart it to finish moving it."] = "Garde RTX : {0} a réveillé la RTX et utilise maintenant le GPU intégré. Redémarrez-la pour terminer le changement.";
         Turkish["RTX guard"] = "RTX koruması";
         Turkish["On: keep the RTX asleep"] = "Açık: RTX'i uykuda tut";
+        Chinese["Core parking"] = "核心休眠";
+        Chinese["Keep all cores unparked"] = "保持所有核心唤醒";
+        Hindi["Core parking"] = "कोर पार्किंग";
+        Hindi["Keep all cores unparked"] = "सभी कोर अनपार्क रखें";
+        Spanish["Core parking"] = "Estacionamiento de núcleos";
+        Spanish["Keep all cores unparked"] = "Mantener todos los núcleos activos";
+        French["Core parking"] = "Mise en veille des cœurs";
+        French["Keep all cores unparked"] = "Garder tous les cœurs actifs";
+        Turkish["Core parking"] = "Çekirdek park etme";
+        Turkish["Keep all cores unparked"] = "Tüm çekirdekleri etkin tut";
         Chinese["Ask first"] = "先询问";
         Chinese["Automatically: restart them on Intel"] = "自动：在 Intel 上重启它们";
         Hindi["Ask first"] = "पहले पूछें";

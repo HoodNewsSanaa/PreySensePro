@@ -364,6 +364,38 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void CoreParking_KeepsAllCoresUnparkedAndRestoresWindowsValues()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseParking-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config => config.Tuning.Eco.KeepAllCoresUnparked = true);
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            var writes = new List<(string Name, int Value)>();
+            var restores = new List<(string Name, int? Ac, int? Dc)>();
+            vm.PlanSettingReader = (setting, dc) => dc ? 10 : 50; // this laptop's Balanced plan
+            vm.PlanSettingWriter = (setting, value) => { writes.Add((setting.Name, value)); return true; };
+            vm.PlanSettingRestorer = (setting, ac, dc) => { restores.Add((setting.Name, ac, dc)); return true; };
+
+            Assert.IsTrue(vm.KeepAllCoresUnparkedForModeIndex(0)); // index 0 is Eco
+            vm.ApplyProcessorPolicyForMode(6); // Eco: both core classes at 100% minimum unparked
+            CollectionAssert.AreEquivalent(
+                new[] { PreySense.Mode.ProcessorPolicySettings.UnparkedCoresEfficient.Name, PreySense.Mode.ProcessorPolicySettings.UnparkedCoresPerformance.Name },
+                writes.Select(w => w.Name).ToArray());
+            Assert.IsTrue(writes.All(w => w.Value == 100));
+
+            vm.ApplyProcessorPolicyForMode(4); // Performance leaves it alone: Windows' values back
+            Assert.HasCount(2, restores);
+            Assert.IsTrue(restores.All(r => r.Ac == 50 && r.Dc == 10));
+            Assert.IsEmpty(store.GetCurrent().Tuning.HeldPlanSettings);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
     public void ProcessorPolicy_WritesBothCoreTypesAndRestoresWindowsValues()
     {
         string folder = Path.Combine(Path.GetTempPath(), "PreySensePolicy-" + Guid.NewGuid().ToString("N"));

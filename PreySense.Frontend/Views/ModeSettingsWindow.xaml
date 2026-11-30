@@ -113,6 +113,8 @@
                                     AutomationProperties.AutomationId="ModeEpp"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeScheduling" Title="Core scheduling" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeCoreScheduling"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeCoreParking" Title="Core parking" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeCoreParking"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeKeyboardLighting" Title="Keyboard lighting" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeKeyboardLighting"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeRtxGuard" Title="RTX guard" DropdownMinWidth="220"

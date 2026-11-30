@@ -104,6 +104,11 @@
                 "title": "Move apps off the RTX automatically",
                 "description": "Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to while Intel drives the screen."
               },
+              "KeepAllCoresUnparked": {
+                "type": ["boolean", "null"],
+                "title": "Keep all cores unparked",
+                "description": "Fork: true sets Windows' core parking minimum cores to 100% for both core classes in this mode; Windows' values are written back for other modes."
+              },
               "GpuPowerCapWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
               "ApplyCpuBoost": { "type": "boolean", "default": false },
               "CpuBoostMode": { "type": ["integer", "null"], "minimum": 0, "maximum": 6 }

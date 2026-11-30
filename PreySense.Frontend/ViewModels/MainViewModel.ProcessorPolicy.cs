@@ -42,6 +42,15 @@ public partial class MainViewModel
         if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
     }
 
+    internal bool KeepAllCoresUnparkedForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).KeepAllCoresUnparked == true;
+
+    internal async Task SetKeepAllCoresUnparkedForModeIndexAsync(int modeIndex, bool keep)
+    {
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).KeepAllCoresUnparked = keep ? true : null);
+        if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
+    }
+
     internal void SetKeyboardLightingOffForModeIndex(int modeIndex, bool off)
     {
         byte mode = ModeIndexToByte(modeIndex);
@@ -63,6 +72,9 @@ public partial class MainViewModel
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.EppEfficientCores, epp);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.LongThreadScheduling, scheduling);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.ShortThreadScheduling, scheduling);
+            int? unparked = profile.KeepAllCoresUnparked == true ? ProcessorPolicySettings.AllCoresUnparked : null;
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.UnparkedCoresEfficient, unparked);
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.UnparkedCoresPerformance, unparked);
         }
         catch (Exception ex)
         {

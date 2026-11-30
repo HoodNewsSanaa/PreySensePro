@@ -28,6 +28,18 @@ namespace PreySense.Mode
         public static readonly PowerPlanSetting ShortThreadScheduling = new(
             SubgroupProcessor, new Guid("bae08b81-2d5e-4688-ad6a-13243356654b"), "Scheduling policy (short threads)");
 
+        /// <summary>
+        /// Fork: core parking minimum cores (CPMINCORES / CPMINCORES1), in percent of each core class. 100 keeps every
+        /// core unparked, so Windows may run threads on all of them instead of packing light work onto a few.
+        /// </summary>
+        public static readonly PowerPlanSetting UnparkedCoresEfficient = new(
+            SubgroupProcessor, new Guid("0cc5b647-c1df-4637-891a-dec35c318583"), "Core parking min cores (class 0)");
+
+        public static readonly PowerPlanSetting UnparkedCoresPerformance = new(
+            SubgroupProcessor, new Guid("0cc5b647-c1df-4637-891a-dec35c318584"), "Core parking min cores (class 1)");
+
+        public const int AllCoresUnparked = 100;
+
         public const int SchedulingEfficientOnly = 3;
         public const int SchedulingPreferEfficient = 4;
 
