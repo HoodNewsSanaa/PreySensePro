@@ -49,6 +49,8 @@ namespace PreySense.Frontend.Views
             DropdownModeCoreParking.SelectionChanged += ModeCoreParkingDropdown_Changed;
             DropdownModePowerPlan.SelectionChanged += ModePowerPlanDropdown_Changed;
             DropdownModeMinState.SelectionChanged += ModeMinStateDropdown_Changed;
+            DropdownModeMaxUnparked.SelectionChanged += ModeMaxUnparkedDropdown_Changed;
+            DropdownModeParkingSpeed.SelectionChanged += ModeParkingSpeedDropdown_Changed;
             DropdownModeIdlePlan.SelectionChanged += ModeIdlePlanDropdown_Changed;
             DropdownModeIdleMinutes.SelectionChanged += ModeIdleMinutesDropdown_Changed;
             _parkStatusTimer.Tick += async (_, _) => await RefreshParkControlStatusAsync();
@@ -70,6 +72,8 @@ namespace PreySense.Frontend.Views
                 DropdownModeCoreParking.SelectionChanged -= ModeCoreParkingDropdown_Changed;
                 DropdownModePowerPlan.SelectionChanged -= ModePowerPlanDropdown_Changed;
                 DropdownModeMinState.SelectionChanged -= ModeMinStateDropdown_Changed;
+                DropdownModeMaxUnparked.SelectionChanged -= ModeMaxUnparkedDropdown_Changed;
+                DropdownModeParkingSpeed.SelectionChanged -= ModeParkingSpeedDropdown_Changed;
                 DropdownModeIdlePlan.SelectionChanged -= ModeIdlePlanDropdown_Changed;
                 DropdownModeIdleMinutes.SelectionChanged -= ModeIdleMinutesDropdown_Changed;
                 _parkStatusTimer.Stop();
@@ -783,6 +787,10 @@ namespace PreySense.Frontend.Views
         private static readonly int?[] CoreParkingChoices =
             new int?[] { null }.Concat(PreySense.Mode.ProcessorPolicySettings.UnparkedCoresChoices.Select(p => (int?)p)).ToArray();
 
+        /// <summary>Max unparked cores choices: null = Windows decides, then percent of each core class.</summary>
+        private static readonly int?[] MaxUnparkedChoices =
+            new int?[] { null }.Concat(PreySense.Mode.ProcessorPolicySettings.MaxUnparkedCoresChoices.Select(p => (int?)p)).ToArray();
+
         /// <summary>Frequency scaling choices: null = Windows decides, then the minimum processor state.</summary>
         private static readonly int?[] MinStateChoices =
             new int?[] { null }.Concat(PreySense.Mode.ProcessorPolicySettings.MinStateChoices.Select(p => (int?)p)).ToArray();
@@ -827,6 +835,20 @@ namespace PreySense.Frontend.Views
                             int p => Services.LocalizationService.Format("At least {0}% of cores unparked", p)
                         });
                 DropdownModeCoreParking.SelectedIndex = Math.Max(0, Array.IndexOf(CoreParkingChoices, vm.UnparkedCoresForModeIndex(_selectedModeIndex)));
+
+                if (DropdownModeMaxUnparked.Items.Count == 0)
+                    foreach (int? choice in MaxUnparkedChoices)
+                        DropdownModeMaxUnparked.Items.Add(choice is int p
+                            ? Services.LocalizationService.Format("At most {0}% of cores", p)
+                            : Services.LocalizationService.Translate("Windows decides"));
+                DropdownModeMaxUnparked.SelectedIndex = Math.Max(0, Array.IndexOf(MaxUnparkedChoices, vm.MaxUnparkedCoresForModeIndex(_selectedModeIndex)));
+
+                if (DropdownModeParkingSpeed.Items.Count == 0)
+                {
+                    DropdownModeParkingSpeed.Items.Add(Services.LocalizationService.Translate("Windows decides"));
+                    DropdownModeParkingSpeed.Items.Add(Services.LocalizationService.Translate("Park eagerly"));
+                }
+                DropdownModeParkingSpeed.SelectedIndex = vm.ParkEagerlyForModeIndex(_selectedModeIndex) ? 1 : 0;
 
                 if (DropdownModeMinState.Items.Count == 0)
                     foreach (int? choice in MinStateChoices)
@@ -951,6 +973,20 @@ namespace PreySense.Frontend.Views
             int index = DropdownModeCoreParking.SelectedIndex;
             if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= CoreParkingChoices.Length) return;
             await vm.SetUnparkedCoresForModeIndexAsync(_selectedModeIndex, CoreParkingChoices[index]);
+        }
+
+        private async void ModeMaxUnparkedDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModeMaxUnparked.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= MaxUnparkedChoices.Length) return;
+            await vm.SetMaxUnparkedCoresForModeIndexAsync(_selectedModeIndex, MaxUnparkedChoices[index]);
+        }
+
+        private async void ModeParkingSpeedDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModeParkingSpeed.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0) return;
+            await vm.SetParkEagerlyForModeIndexAsync(_selectedModeIndex, index == 1);
         }
 
         private async void ModeMinStateDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

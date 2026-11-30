@@ -64,6 +64,45 @@ namespace PreySense.Mode
 
         public const int BoostModeAggressive = 2;
 
+        /// <summary>
+        /// Fork: core parking max cores (CPMAXCORES / CPMAXCORES1), in percent of each core class: at most this many
+        /// cores are ever unparked, so the rest always stay parked.
+        /// </summary>
+        public static readonly PowerPlanSetting MaxUnparkedCoresEfficient = new(
+            SubgroupProcessor, new Guid("ea062031-0e34-4ff1-9b6d-eb1059334028"), "Core parking max cores (class 0)");
+
+        public static readonly PowerPlanSetting MaxUnparkedCoresPerformance = new(
+            SubgroupProcessor, new Guid("ea062031-0e34-4ff1-9b6d-eb1059334029"), "Core parking max cores (class 1)");
+
+        /// <summary>Max unparked core percentages offered per mode.</summary>
+        public static readonly int[] MaxUnparkedCoresChoices = { 75, 50, 25 };
+
+        /// <summary>How many cores Windows unparks / parks at a time: 0 ideal, 1 single core, 2 all possible, 3 one eighth.</summary>
+        public static readonly PowerPlanSetting ParkingIncreasePolicy = new(
+            SubgroupProcessor, new Guid("c7be0679-2817-4d69-9d02-519a537ed0c6"), "Core parking increase policy");
+
+        public static readonly PowerPlanSetting ParkingDecreasePolicy = new(
+            SubgroupProcessor, new Guid("71021b41-c749-4d21-be74-a00f335d582b"), "Core parking decrease policy");
+
+        /// <summary>Check intervals Windows waits before unparking / parking cores (1-100).</summary>
+        public static readonly PowerPlanSetting ParkingIncreaseTime = new(
+            SubgroupProcessor, new Guid("2ddd5a84-5a71-437e-912a-db0b8c788732"), "Core parking increase time");
+
+        public static readonly PowerPlanSetting ParkingDecreaseTime = new(
+            SubgroupProcessor, new Guid("dfd10d17-d5eb-45dd-877a-9a34ddd15c82"), "Core parking decrease time");
+
+        /// <summary>
+        /// "Park eagerly": unpark one core at a time and only after 3 checks of sustained load; park every core that
+        /// can be parked, after 1 check. Windows' Balanced uses ideal / ideal, 1 and 3.
+        /// </summary>
+        public static readonly (PowerPlanSetting Setting, int Value)[] EagerParking =
+        {
+            (ParkingIncreasePolicy, 1),
+            (ParkingDecreasePolicy, 2),
+            (ParkingIncreaseTime, 3),
+            (ParkingDecreaseTime, 1),
+        };
+
         public const int SchedulingEfficientOnly = 3;
         public const int SchedulingPreferEfficient = 4;
 

@@ -146,6 +146,9 @@ namespace PreySense.Core.Configuration
         /// <summary>80% battery charge limiter enabled.</summary>
         public bool ChargeLimitEnabled { get; set; } = true;
 
+        /// <summary>Fork: how far back the battery widget averages the drain, in seconds (default 5 minutes, rolling).</summary>
+        public int WidgetAverageSeconds { get; set; } = 300;
+
         public BatteryConfig Clone() => (BatteryConfig)MemberwiseClone();
     }
 

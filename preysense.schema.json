@@ -129,6 +129,16 @@
                 "title": "Dynamic Boost: plan when idle",
                 "description": "Fork (ParkControl section): GUID of the power plan used after IdleMinutes without input; the mode's plan comes back on the next input. Null turns Dynamic Boost off."
               },
+              "MaxUnparkedCoresPercent": {
+                "type": ["integer", "null"], "minimum": 0, "maximum": 100,
+                "title": "Max unparked cores (%)",
+                "description": "Fork (ParkControl section): Windows' core parking max cores for both core classes in this mode; the rest always stay parked. Null leaves Windows' value."
+              },
+              "ParkEagerly": {
+                "type": ["boolean", "null"],
+                "title": "Park cores eagerly",
+                "description": "Fork (ParkControl section): true unparks one core at a time after sustained load and parks every core it can quickly. Null leaves Windows' parking speed."
+              },
               "IdleMinutes": {
                 "type": ["integer", "null"], "minimum": 1, "maximum": 120,
                 "title": "Dynamic Boost: idle after (minutes)",
@@ -216,6 +226,13 @@
           "default": true,
           "description": "Acer 80% battery charge care limit toggle. Default true (80%).",
           "title": "Charge Limit Enabled"
+        },
+        "WidgetAverageSeconds": {
+          "type": "integer",
+          "enum": [30, 60, 300, 900, 1800],
+          "default": 300,
+          "title": "Battery widget average",
+          "description": "Fork: how far back the battery widget's rolling average of the drain reaches, in seconds. Right-click the widget to change it."
         }
       },
       "title": "Battery"

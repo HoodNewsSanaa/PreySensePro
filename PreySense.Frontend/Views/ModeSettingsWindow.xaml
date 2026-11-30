@@ -138,6 +138,10 @@
                                     AutomationProperties.AutomationId="ModePowerPlan"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeCoreParking" Title="Core parking" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeCoreParking"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeMaxUnparked" Title="Max unparked cores" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeMaxUnparkedCores"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeParkingSpeed" Title="Parking speed" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeParkingSpeed"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeMinState" Title="Frequency scaling" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeMinProcessorState"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeIdlePlan" Title="Dynamic Boost: plan when idle" DropdownMinWidth="220"

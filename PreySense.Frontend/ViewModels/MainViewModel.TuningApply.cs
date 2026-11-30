@@ -215,6 +215,8 @@ public partial class MainViewModel
                 profile.MinProcessorStatePercent = null;
                 profile.IdlePowerPlan = null;
                 profile.IdleMinutes = null;
+                profile.MaxUnparkedCoresPercent = null;
+                profile.ParkEagerly = null;
             }
         });
         RefreshFactoryTuningFlags();

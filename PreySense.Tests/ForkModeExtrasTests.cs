@@ -441,6 +441,55 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void MaxUnparkedCores_AndEagerParking_AreHeldAndRestored()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseParkMax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            var writes = new List<(string Name, int Value)>();
+            var restores = new List<string>();
+            vm.PlanSettingReader = (setting, dc) => 3;
+            vm.PlanSettingWriter = (setting, value) => { writes.Add((setting.Name, value)); return true; };
+            vm.PlanSettingRestorer = (setting, ac, dc) => { restores.Add(setting.Name); return true; };
+            store.Update(config =>
+            {
+                config.Tuning.BatteryMax.MaxUnparkedCoresPercent = 25;
+                config.Tuning.BatteryMax.ParkEagerly = true;
+            });
+
+            Assert.AreEqual(25, vm.MaxUnparkedCoresForModeIndex(5)); // index 5 is Battery Max
+            Assert.IsTrue(vm.ParkEagerlyForModeIndex(5));
+            Assert.IsFalse(vm.ParkEagerlyForModeIndex(2));
+
+            vm.ApplyProcessorPolicyForMode(PreySense.Mode.ProfileManager.BatteryMax);
+            Assert.AreEqual(2, writes.Count(w => w.Name.StartsWith("Core parking max cores") && w.Value == 25));
+            Assert.IsTrue(writes.Contains(("Core parking increase policy", 1)));  // one core at a time
+            Assert.IsTrue(writes.Contains(("Core parking decrease policy", 2)));  // park all possible
+            Assert.IsTrue(writes.Contains(("Core parking increase time", 3)));
+            Assert.IsTrue(writes.Contains(("Core parking decrease time", 1)));
+
+            vm.ApplyProcessorPolicyForMode(4); // Performance leaves them alone: Windows' values back
+            Assert.HasCount(6, restores);
+            Assert.IsEmpty(store.GetCurrent().Tuning.HeldPlanSettings);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
+    public void BatteryWidget_AveragesOverFiveMinutesByDefault()
+    {
+        Assert.AreEqual(300, new PreySense.Core.Configuration.BatteryConfig().WidgetAverageSeconds);
+        Assert.AreEqual(300, PreySense.Frontend.Views.BatteryWidgetWindow.NormalizeAverageSeconds(300));
+        Assert.AreEqual(900, PreySense.Frontend.Views.BatteryWidgetWindow.NormalizeAverageSeconds(900));
+        Assert.AreEqual(300, PreySense.Frontend.Views.BatteryWidgetWindow.NormalizeAverageSeconds(7)); // not offered: default
+        Assert.AreEqual(300, PreySense.Frontend.Views.BatteryWidgetWindow.NormalizeAverageSeconds(0));
+    }
+
+    [TestMethod]
     public void DynamicBoost_UsesTheIdlePlanWithoutInputAndComesBackOnInput()
     {
         string folder = Path.Combine(Path.GetTempPath(), "PreySenseBoost-" + Guid.NewGuid().ToString("N"));

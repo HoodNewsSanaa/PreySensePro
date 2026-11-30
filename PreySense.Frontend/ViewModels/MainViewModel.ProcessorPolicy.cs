@@ -67,6 +67,28 @@ public partial class MainViewModel
         if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
     }
 
+    /// <summary>Fork (ParkControl section): at most this percent of cores unparked; null = Windows decides.</summary>
+    internal int? MaxUnparkedCoresForModeIndex(int modeIndex) =>
+        ProcessorPolicySettings.IsValidPercent(SavedTuningMode(modeIndex).MaxUnparkedCoresPercent) ? SavedTuningMode(modeIndex).MaxUnparkedCoresPercent : null;
+
+    internal async Task SetMaxUnparkedCoresForModeIndexAsync(int modeIndex, int? percent)
+    {
+        if (!ProcessorPolicySettings.IsValidPercent(percent)) percent = null;
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).MaxUnparkedCoresPercent = percent);
+        if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
+    }
+
+    /// <summary>Fork (ParkControl section): park cores eagerly in this mode.</summary>
+    internal bool ParkEagerlyForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).ParkEagerly == true;
+
+    internal async Task SetParkEagerlyForModeIndexAsync(int modeIndex, bool eager)
+    {
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).ParkEagerly = eager ? true : null);
+        if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
+    }
+
     /// <summary>Fork (ParkControl section): minimum processor state in percent; 100 = frequency scaling off; null = Windows decides.</summary>
     internal int? MinProcessorStateForModeIndex(int modeIndex) =>
         ProcessorPolicySettings.IsValidPercent(SavedTuningMode(modeIndex).MinProcessorStatePercent) ? SavedTuningMode(modeIndex).MinProcessorStatePercent : null;
@@ -107,6 +129,12 @@ public partial class MainViewModel
             int? minState = ProcessorPolicySettings.IsValidPercent(profile.MinProcessorStatePercent) ? profile.MinProcessorStatePercent : null;
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MinStateEfficientCores, minState);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MinStatePerformanceCores, minState);
+            int? maxUnparked = ProcessorPolicySettings.IsValidPercent(profile.MaxUnparkedCoresPercent) ? profile.MaxUnparkedCoresPercent : null;
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MaxUnparkedCoresEfficient, maxUnparked);
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MaxUnparkedCoresPerformance, maxUnparked);
+            bool eager = profile.ParkEagerly == true;
+            foreach (var (setting, value) in ProcessorPolicySettings.EagerParking)
+                ApplyHeldPlanSetting(mode, setting, eager ? value : null);
         }
         catch (Exception ex)
         {

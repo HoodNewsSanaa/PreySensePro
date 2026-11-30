@@ -259,6 +259,9 @@ public partial class MainViewModel
     {
         ProcessorPolicySettings.UnparkedCoresEfficient, ProcessorPolicySettings.UnparkedCoresPerformance,
         ProcessorPolicySettings.MinStateEfficientCores, ProcessorPolicySettings.MinStatePerformanceCores,
+        ProcessorPolicySettings.MaxUnparkedCoresEfficient, ProcessorPolicySettings.MaxUnparkedCoresPerformance,
+        ProcessorPolicySettings.ParkingIncreasePolicy, ProcessorPolicySettings.ParkingDecreasePolicy,
+        ProcessorPolicySettings.ParkingIncreaseTime, ProcessorPolicySettings.ParkingDecreaseTime,
     };
 
     /// <summary>Stops the idle check (mode without Dynamic Boost, or PreySense closing).</summary>

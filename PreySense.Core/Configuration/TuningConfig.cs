@@ -465,6 +465,17 @@ namespace PreySense.Core.Configuration
         /// <summary>Fork (Dynamic Boost): minutes without input before the idle plan; null = 5.</summary>
         [JsonPropertyOrder(32)]
         public int? IdleMinutes { get; set; }
+
+        /// <summary>Fork (ParkControl section): at most this percent of each core class unparked; null leaves Windows' value.</summary>
+        [JsonPropertyOrder(33)]
+        public int? MaxUnparkedCoresPercent { get; set; }
+
+        /// <summary>
+        /// Fork (ParkControl section): true parks cores eagerly (unpark one at a time after sustained load, park all
+        /// that can be parked quickly); null leaves Windows' parking speed.
+        /// </summary>
+        [JsonPropertyOrder(34)]
+        public bool? ParkEagerly { get; set; }
     }
 
     /// <summary>Fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>
