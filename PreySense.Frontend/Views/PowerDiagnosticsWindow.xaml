@@ -37,6 +37,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="Power source" Style="{StaticResource SettingLabelStyle}" Margin="0,3"/>
                         <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ValueSource" Text="—" Style="{StaticResource SettingLabelStyle}" Margin="0,3" HorizontalAlignment="Right" FontWeight="SemiBold"/>
@@ -48,6 +49,9 @@
                         <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ValueRest" Text="—" Style="{StaticResource SettingLabelStyle}" Margin="0,3" HorizontalAlignment="Right" FontWeight="SemiBold"/>
                         <TextBlock Grid.Row="4" Text="RTX power state" Style="{StaticResource SettingLabelStyle}" Margin="0,3"/>
                         <TextBlock Grid.Row="4" Grid.Column="1" x:Name="ValueRtx" Text="—" Style="{StaticResource SettingLabelStyle}" Margin="0,3" HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                        <!-- Fork (test): Intel's whole-platform counter, near-live if the board reports into it. -->
+                        <TextBlock Grid.Row="5" Text="Platform power (Psys, test)" Style="{StaticResource SettingLabelStyle}" Margin="0,3"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ValuePlatform" Text="—" Style="{StaticResource SettingLabelStyle}" Margin="0,3" HorizontalAlignment="Right" FontWeight="SemiBold"/>
                     </Grid>
                 </Border>
 

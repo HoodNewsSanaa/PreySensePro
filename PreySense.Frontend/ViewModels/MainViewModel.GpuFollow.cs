@@ -156,12 +156,10 @@ public partial class MainViewModel
         if (pairs is null) return;
 
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        var onTarget = new HashSet<int>(pairs.Where(p => nvidia.Contains(p.Luid) == toRtx).Select(p => p.Pid));
         var stragglers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // exe path → name
         var byHand = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); // can't be restarted from here
-        foreach (var (pid, luid) in pairs)
+        foreach (int pid in StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia)))
         {
-            if (nvidia.Contains(luid) == toRtx || onTarget.Contains(pid)) continue; // on the right GPU
             string? path = null;
             string processName = "";
             try
@@ -203,6 +201,20 @@ public partial class MainViewModel
             ? LocalizationService.Format("Apps restarted on {0}.", gpuName)
             : LocalizationService.Format("Close these from their tray icon to move them: {0}.", string.Join(", ", notRestarted));
         SetDiagnosticFromAnyThread(byHandText.Length > 0 ? result + " " + byHandText : result);
+    }
+
+    /// <summary>
+    /// Processes on the wrong GPU. Moving to the RTX: those only on Intel. Moving off it: every process with work
+    /// or video memory on the RTX (<paramref name="onRtx"/>, the RTX guard's own test), also when it's on Intel
+    /// too: with Intel driving the screen, an app drawing on the RTX always has its frames copied to Intel as well.
+    /// </summary>
+    internal static IEnumerable<int> StragglerPids(IEnumerable<(int Pid, string Luid)> pairs, ISet<string> nvidia,
+        bool toRtx, ISet<int>? onRtx)
+    {
+        if (!toRtx) return onRtx ?? (IEnumerable<int>)Array.Empty<int>();
+        var list = pairs.ToList();
+        var onTarget = new HashSet<int>(list.Where(p => nvidia.Contains(p.Luid)).Select(p => p.Pid));
+        return list.Where(p => !onTarget.Contains(p.Pid)).Select(p => p.Pid).Distinct();
     }
 
     /// <summary>

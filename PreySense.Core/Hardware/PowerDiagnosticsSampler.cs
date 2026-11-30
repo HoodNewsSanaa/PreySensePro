@@ -17,7 +17,8 @@ public sealed record PowerDiagnosticsSnapshot(
     bool PackageCStatesSupported,
     int? DiscreteGpuPowerState,
     bool? DiscreteGpuDisabled,
-    double? BatteryRemainingWh = null)
+    double? BatteryRemainingWh = null,
+    double? PlatformWatts = null)
 {
     /// <summary>Battery drain not explained by the CPU package (screen, RTX, SSD, Wi-Fi, board, losses).</summary>
     public double? RestOfSystemWatts => BatteryDischargeWatts is double battery && CpuPackageWatts is double cpu
@@ -30,13 +31,15 @@ public readonly record struct PackageCStateResidency(string Name, double? Percen
 /// <summary>
 /// Fork: reads battery drain, CPU package power, package C-state residency and the RTX
 /// power state. Nothing here wakes the RTX: its state comes from Windows' cached device power data.
-/// Intended to be sampled about once a second, and only while the diagnostics window is open.
+/// Intended to be sampled about once a second, and only while the diagnostics window or battery widget is open.
 /// </summary>
 public sealed class PowerDiagnosticsSampler
 {
     private const uint MsrTsc = 0x010;
     private const uint MsrRaplPowerUnit = 0x606;
     private const uint MsrPackageEnergy = 0x611;
+    /// <summary>Intel's platform (Psys) energy counter: the whole laptop, if the board reports into it.</summary>
+    private const uint MsrPlatformEnergy = 0x64D;
 
     /// <summary>Package C-state residency counters (they count at the TSC rate on these CPUs).</summary>
     private static readonly (string Name, uint Msr)[] PackageCStateMsrs =
@@ -57,12 +60,12 @@ public sealed class PowerDiagnosticsSampler
     private readonly ICpuDriverBackend? _backend;
     private readonly bool _cStatesSupported;
     private double? _energyUnitJoules;
-    private ulong _lastEnergy;
-    private long _lastEnergyTicks;
-    private bool _haveEnergy;
     private ulong _lastTsc;
     private readonly ulong[] _lastCState = new ulong[PackageCStateMsrs.Length];
     private bool _haveCStates;
+    private readonly BatteryDriver _batteryDriver = new();
+    private readonly EnergyCounter _platformEnergy = new();
+    private readonly EnergyCounter _packageEnergy = new();
 
     public PowerDiagnosticsSampler(ICpuDriverBackend? backend)
     {
@@ -75,9 +78,12 @@ public sealed class PowerDiagnosticsSampler
     public PowerDiagnosticsSnapshot Sample()
     {
         var (onAc, percent) = ReadSystemPowerStatus();
-        var (discharge, charge, wmiOnline, remainingWh) = ReadBatteryStatus();
-        onAc ??= wmiOnline;
-        double? package = ReadPackageWatts();
+        var (discharge, charge, batteryOnline, remainingWh) = ReadBatteryFromDriver() ?? ReadBatteryStatus();
+        onAc ??= batteryOnline;
+        double? package = ReadEnergyWatts(MsrPackageEnergy, _packageEnergy);
+        // Psys: only on the Intel models whose counters are known (an MSR a CPU lacks can crash it). Many boards
+        // leave it unconnected, so it reads 0 there (shown as unavailable).
+        double? platform = _cStatesSupported ? ReadEnergyWatts(MsrPlatformEnergy, _platformEnergy) : null;
         var cStates = ReadPackageCStates();
         int? gpuState = null;
         bool? gpuDisabled = null;
@@ -88,7 +94,7 @@ public sealed class PowerDiagnosticsSampler
             if (gpuState is null) gpuDisabled = PreySense.Helpers.DeviceHelper.IsDisplayDeviceDisabled("VEN_10DE");
         }
         catch { }
-        return new(onAc, percent, discharge, charge, package, cStates, _cStatesSupported, gpuState, gpuDisabled, remainingWh);
+        return new(onAc, percent, discharge, charge, package, cStates, _cStatesSupported, gpuState, gpuDisabled, remainingWh, platform is > 0.05 ? platform : null);
     }
 
     /// <summary>Human-readable name for a CM_POWER_DATA device state (1 = D0 … 4 = D3).</summary>
@@ -101,7 +107,15 @@ public sealed class PowerDiagnosticsSampler
         _ => disabled == true ? "Disabled" : "Not found",
     };
 
-    private double? ReadPackageWatts()
+    /// <summary>One RAPL energy counter's previous reading.</summary>
+    private sealed class EnergyCounter
+    {
+        public ulong Last;
+        public long LastTicks;
+        public bool Have;
+    }
+
+    private double? ReadEnergyWatts(uint msr, EnergyCounter counter)
     {
         if (_backend is null) return null;
         try
@@ -111,19 +125,19 @@ public sealed class PowerDiagnosticsSampler
                 if (!_backend.ReadMsr(MsrRaplPowerUnit, out ulong units)) return null;
                 _energyUnitJoules = 1.0 / (1UL << (int)((units >> 8) & 0x1F));
             }
-            if (!_backend.ReadMsr(MsrPackageEnergy, out ulong raw)) return null;
+            if (!_backend.ReadMsr(msr, out ulong raw)) return null;
             ulong energy = raw & 0xFFFFFFFF;
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             double? watts = null;
-            if (_haveEnergy)
+            if (counter.Have)
             {
-                double seconds = (now - _lastEnergyTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
-                ulong delta = energy >= _lastEnergy ? energy - _lastEnergy : energy + (1UL << 32) - _lastEnergy;
+                double seconds = (now - counter.LastTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
+                ulong delta = energy >= counter.Last ? energy - counter.Last : energy + (1UL << 32) - counter.Last;
                 if (seconds > 0.05) watts = delta * _energyUnitJoules.Value / seconds;
             }
-            _lastEnergy = energy;
-            _lastEnergyTicks = now;
-            _haveEnergy = true;
+            counter.Last = energy;
+            counter.LastTicks = now;
+            counter.Have = true;
             return watts is >= 0 and < 500 ? watts : null;
         }
         catch { return null; }
@@ -172,6 +186,21 @@ public sealed class PowerDiagnosticsSampler
             return family == 6 && SupportedModels.Contains(model);
         }
         catch { return false; }
+    }
+
+    /// <summary>The battery driver's own latest reading (about once a second); null to fall back to WMI.</summary>
+    private (double? Discharge, double? Charge, bool? Online, double? RemainingWh)? ReadBatteryFromDriver()
+    {
+        if (_batteryDriver.Query() is not BatteryDriverStatus status) return null;
+        return Watts(status);
+    }
+
+    internal static (double? Discharge, double? Charge, bool? Online, double? RemainingWh) Watts(BatteryDriverStatus status)
+    {
+        double? discharge = status.RateMilliwatts is int down && down < 0 ? -down / 1000.0 : status.RateMilliwatts is null ? null : 0;
+        double? charge = status.RateMilliwatts is int up && up > 0 ? up / 1000.0 : status.RateMilliwatts is null ? null : 0;
+        double? remaining = status.CapacityMilliwattHours is > 0 and double mwh ? mwh / 1000.0 : null;
+        return (discharge, charge, status.OnAcPower, remaining);
     }
 
     private static (double? Discharge, double? Charge, bool? Online, double? RemainingWh) ReadBatteryStatus()

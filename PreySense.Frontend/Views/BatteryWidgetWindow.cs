@@ -16,14 +16,14 @@ namespace PreySense.Frontend.Views
     /// <summary>
     /// Fork (temporary): a small always-on-top battery readout. Shows the drain now and averaged over
     /// the last 30 seconds, battery percent and estimated time left, CPU package power and whether the RTX is
-    /// awake. Reads every 2 seconds while open, nothing while closed; reading never wakes the RTX.
+    /// awake. Reads every second while open (the battery driver's own rate), nothing while closed; reading never wakes the RTX.
     /// Drag to move; double-click or right-click to close.
     /// </summary>
     public sealed class BatteryWidgetWindow : Window
     {
         private static BatteryWidgetWindow? _current;
 
-        private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+        private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
         private readonly Queue<(DateTime Time, double Watts)> _history = new();
         private readonly TextBlock _line1 = Line(15, FontWeights.SemiBold);
         private readonly TextBlock _line2 = Line(12, FontWeights.Normal);

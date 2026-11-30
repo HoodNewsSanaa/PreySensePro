@@ -118,7 +118,8 @@ namespace PreySense.Core.Configuration
 
         /// <summary>
         /// Fork: selecting Battery Max switches the GPU mode to Optimus, keeps apps on the integrated GPU (RTX guard,
-        /// preferred GPU Integrated graphics) whatever the mode's own settings say, and offers to restart apps on the RTX.
+        /// preferred GPU Integrated graphics) whatever the mode's own settings say, offers to restart apps on the RTX, and
+        /// sets the screen's lowest refresh rate once any GPU switch has settled.
         /// </summary>
         public bool BatteryMaxIntelOnly { get; set; } = true;
 

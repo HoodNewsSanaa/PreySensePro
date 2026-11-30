@@ -49,6 +49,8 @@ namespace PreySense.Core.Services
         bool SetFanMode(byte cpuMode, byte gpuMode);
         bool SetFanSpeeds(byte cpuPercentage, byte gpuPercentage);
         void InvalidateFanTargets() { }
+        /// <summary>Fork: the fans' measured speeds (rpm), or null when they can't be read.</summary>
+        (int CpuRpm, int GpuRpm)? ReadFanRpms() => null;
 
         // Battery Control
         int GetBatteryChargeLimit();

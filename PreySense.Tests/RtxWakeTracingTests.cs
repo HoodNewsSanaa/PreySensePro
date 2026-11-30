@@ -134,6 +134,57 @@ public class RtxWakeTracingTests
     }
 
     [TestMethod]
+    public void AppsStillOnTheRtx_CountEvenWhenTheyAlsoShowOnIntel()
+    {
+        var nvidia = new HashSet<string> { "rtx" };
+        // Brave draws on the RTX and presents through Intel; Notepad is only on Intel.
+        var pairs = new List<(int, string)> { (10, "rtx"), (10, "intel"), (20, "intel") };
+
+        CollectionAssert.AreEquivalent(new[] { 10 },
+            MainViewModel.StragglerPids(pairs, nvidia, toRtx: false, onRtx: new HashSet<int> { 10 }).ToList());
+        Assert.IsEmpty(MainViewModel.StragglerPids(pairs, nvidia, toRtx: false, onRtx: null).ToList());
+        CollectionAssert.AreEquivalent(new[] { 20 },
+            MainViewModel.StragglerPids(pairs, nvidia, toRtx: true, onRtx: null).ToList());
+    }
+
+    [TestMethod]
+    public void FansTheCurveHasOff_AreSentAgainOnlyWhenTheyreSpinning()
+    {
+        Assert.IsTrue(MainViewModel.FanIgnoredOffRequest(0, 0, 1800, 0), "1800 rpm at 0%: the firmware took over.");
+        Assert.IsTrue(MainViewModel.FanIgnoredOffRequest(0, 0, 0, 1900));
+        Assert.IsFalse(MainViewModel.FanIgnoredOffRequest(0, 0, 0, 0));
+        Assert.IsFalse(MainViewModel.FanIgnoredOffRequest(0, 0, 500, 0), "a stray reading while spinning down");
+        Assert.IsFalse(MainViewModel.FanIgnoredOffRequest(30, 0, 2400, 0), "the CPU fan is meant to run");
+    }
+
+    [TestMethod]
+    public void BatteryDriverReadings_BecomeWatts()
+    {
+        var discharging = PreySense.Core.Hardware.BatteryDriver.FromStatus(powerState: 0x2, capacity: 56_500, rate: -12_813);
+        Assert.AreEqual(false, discharging.OnAcPower);
+        var (drain, charge, online, remaining) = PreySense.Core.Hardware.PowerDiagnosticsSampler.Watts(discharging);
+        Assert.AreEqual(12.813, drain!.Value, 1e-9);
+        Assert.AreEqual(0.0, charge);
+        Assert.AreEqual(false, online);
+        Assert.AreEqual(56.5, remaining!.Value, 1e-9);
+
+        var charging = PreySense.Core.Hardware.BatteryDriver.FromStatus(powerState: 0x1 | 0x4, capacity: 30_000, rate: 45_000);
+        (drain, charge, online, _) = PreySense.Core.Hardware.PowerDiagnosticsSampler.Watts(charging);
+        Assert.AreEqual(0.0, drain);
+        Assert.AreEqual(45.0, charge!.Value, 1e-9);
+        Assert.AreEqual(true, online);
+
+        // The driver's "unknown" markers aren't readings.
+        var unknown = PreySense.Core.Hardware.BatteryDriver.FromStatus(0x1, 0xFFFFFFFF, unchecked((int)0x80000000));
+        Assert.IsNull(unknown.RateMilliwatts);
+        Assert.IsNull(unknown.CapacityMilliwattHours);
+        (drain, charge, _, remaining) = PreySense.Core.Hardware.PowerDiagnosticsSampler.Watts(unknown);
+        Assert.IsNull(drain);
+        Assert.IsNull(charge);
+        Assert.IsNull(remaining);
+    }
+
+    [TestMethod]
     public void BatteryMax_SwitchesToOptimusOnlyWhenTheScreenCouldBeOnTheRtx()
     {
         Assert.AreEqual(MainViewModel.BatteryMaxGpuStep.None, MainViewModel.BatteryMaxGpuStepFor(false, 0));
@@ -145,6 +196,10 @@ public class RtxWakeTracingTests
         Assert.IsTrue(config.General.BatteryMaxIntelOnly, "On by default.");
         Assert.IsTrue(MainViewModel.BatteryMaxOnIntel(config, PreySense.Mode.ProfileManager.BatteryMax));
         Assert.IsFalse(MainViewModel.BatteryMaxOnIntel(config, 0x06), "Eco keeps its own settings.");
+        Assert.AreEqual(60, MainViewModel.LowestRefreshRate(new[] { 240, 60, 0, 120 }));
+        Assert.IsNull(MainViewModel.LowestRefreshRate(null));
+        Assert.IsNull(MainViewModel.LowestRefreshRate(new[] { 0 }));
+
         config.General.BatteryMaxIntelOnly = false;
         Assert.IsFalse(MainViewModel.BatteryMaxOnIntel(config, PreySense.Mode.ProfileManager.BatteryMax));
     }

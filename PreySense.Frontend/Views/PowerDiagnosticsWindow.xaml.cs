@@ -76,6 +76,9 @@ namespace PreySense.Frontend.Views
                     : "—";
             ValuePackage.Text = s.CpuPackageWatts is double cpu ? Watts(cpu) : "—";
             ValueRest.Text = s.OnAcPower != true && s.RestOfSystemWatts is double rest ? Watts(rest) : "—";
+            ValuePlatform.Text = s.PlatformWatts is double platform
+                ? Watts(platform)
+                : LocalizationService.Translate("Not reported");
             ValueRtx.Text = LocalizationService.Translate(
                 PowerDiagnosticsSampler.DescribeGpuState(s.DiscreteGpuPowerState, s.DiscreteGpuDisabled));
 

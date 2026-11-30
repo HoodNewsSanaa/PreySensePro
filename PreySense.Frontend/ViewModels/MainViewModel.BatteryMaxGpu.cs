@@ -13,7 +13,8 @@ namespace PreySense.Frontend.ViewModels;
 /// Fork: "Battery Max on Intel only". Selecting Battery Max puts everything on the integrated GPU in one go: the
 /// GPU mode is switched to Optimus if the screen could be on the RTX (Advanced Optimus or Auto), the RTX guard runs
 /// and NVIDIA's preferred GPU is Integrated graphics whatever the mode's own settings say, and once the switch has
-/// settled PreySense offers to restart the apps still on the RTX. On by default; Settings turns it off.
+/// settled PreySense offers to restart the apps still on the RTX and sets the screen's lowest refresh rate. On by
+/// default; Settings turns it off.
 /// </summary>
 public partial class MainViewModel
 {
@@ -38,7 +39,7 @@ public partial class MainViewModel
         }
         OnPropertyChanged(nameof(IsBatteryMaxIntelOnlyEnabled));
         DiagnosticMessage = enabled
-            ? "Battery Max will switch to Optimus and keep everything on the integrated GPU."
+            ? "Battery Max will switch to Optimus, keep everything on the integrated GPU and use the lowest refresh rate."
             : "Battery Max will use its own GPU settings.";
         if (ActivePowerMode == ProfileManager.BatteryMax)
         {
@@ -77,7 +78,9 @@ public partial class MainViewModel
 
     /// <summary>
     /// Called once Battery Max is confirmed, before its extras are queued. Reads only PreySense's own settings
-    /// (never NVIDIA's API, which would wake the RTX) to decide whether the GPU mode has to change.
+    /// (never NVIDIA's API, which would wake the RTX) to decide whether the GPU mode has to change. The screen's
+    /// lowest refresh rate is set last, once any switch has settled: moving the screen to another GPU can change
+    /// which rates it offers, and changing the rate next to a display switch is asking for trouble.
     /// </summary>
     private void StartBatteryMaxGpuSwitch(byte mode)
     {
@@ -88,32 +91,57 @@ public partial class MainViewModel
         catch { return; }
         var step = BatteryMaxGpuStepFor(IsBiosDiscreteGpuActive, preference);
         if (step == BatteryMaxGpuStep.NeedsRestart)
-        {
             DiagnosticMessage = "Battery Max can't move the screen to the integrated GPU while dGPU Only is set: select Auto and restart.";
-            return;
-        }
-        if (step == BatteryMaxGpuStep.None)
-        {
-            // Already Optimus: the guard takes it from here; offer to restart what's still holding the RTX.
-            OfferToMoveOffRtxSoon();
-            return;
-        }
+        else if (step == BatteryMaxGpuStep.None)
+            OfferToMoveOffRtxSoon(); // already Optimus: the guard takes it from here
 
-        _gpuSwitchQueued = true;
-        AppLogger.Log("[Battery Max] Switching the GPU mode to Optimus.");
+        bool switching = step == BatteryMaxGpuStep.SwitchToOptimus;
+        if (switching)
+        {
+            _gpuSwitchQueued = true;
+            AppLogger.Log("[Battery Max] Switching the GPU mode to Optimus.");
+        }
         _ = Task.Run(async () =>
         {
             try
             {
-                // Let the mode switch itself finish first; the extras wait for this switch meanwhile.
+                // Let the mode switch itself finish first; the extras wait for a queued switch meanwhile.
                 await Task.Delay(TimeSpan.FromSeconds(1));
                 if (_disposed || ActivePowerMode != ProfileManager.BatteryMax) return;
-                // Optimus moves the screen to Intel; once it has settled, OnGpuModeSwitched re-applies what follows
-                // the screen and offers to restart the apps still on the RTX.
-                await _dispatcher.InvokeAsync(() => SetGpuMuxModeAsync((int)DdsDisplayMode.Optimus)).Task.Unwrap();
+                if (switching)
+                {
+                    // Optimus moves the screen to Intel; once it has settled, OnGpuModeSwitched re-applies what
+                    // follows the screen and offers to restart the apps still on the RTX.
+                    try { await _dispatcher.InvokeAsync(() => SetGpuMuxModeAsync((int)DdsDisplayMode.Optimus)).Task.Unwrap(); }
+                    finally { _gpuSwitchQueued = false; }
+                }
+                await WaitForGpuSwitchToSettleAsync();
+                if (_disposed || ActivePowerMode != ProfileManager.BatteryMax) return;
+                await SetLowestRefreshRateAsync();
             }
-            catch (Exception ex) { AppLogger.Error("[Battery Max] GPU switch failed: " + ex.Message); }
+            catch (Exception ex) { AppLogger.Error("[Battery Max] GPU switch or refresh rate failed: " + ex.Message); }
             finally { _gpuSwitchQueued = false; }
         });
+    }
+
+    /// <summary>The screen's lowest refresh rate, read now (the list depends on which GPU drives it).</summary>
+    private async Task SetLowestRefreshRateAsync()
+    {
+        var rates = await Task.Run(() => _hw.GetSupportedRefreshRates());
+        int? lowest = LowestRefreshRate(rates);
+        if (lowest is not int hz) return;
+        await _dispatcher.InvokeAsync(() =>
+        {
+            ApplyRefreshRateOptions(rates, CurrentRefreshRate);
+            return SetRefreshRateAsync(hz);
+        }).Task.Unwrap();
+    }
+
+    internal static int? LowestRefreshRate(System.Collections.Generic.IEnumerable<int>? rates)
+    {
+        int? lowest = null;
+        foreach (int rate in rates ?? Array.Empty<int>())
+            if (rate > 0 && (lowest is null || rate < lowest)) lowest = rate;
+        return lowest;
     }
 }

@@ -201,6 +201,8 @@ public partial class MainViewModel
         _sentMaxFanMode = false;
         _fanWriteFailed = false;
         _autoFanModeApplied = false;
+        _fanOffResends = 0;
+        _fanOffCheckAt = 0;
         _fanControllerState = FanControllerState.Inactive;
         // Keep override ownership until hardware successfully returns to Auto.
     }
@@ -285,10 +287,15 @@ public partial class MainViewModel
             var (cpu, gpu, _) = _fanFollower.Evaluate(
                 telemetry.CpuTemp, gpuTemp, _runningFanProfile.Stages);
             _fanControllerState = FanControllerState.Following;
-            if (_sentCpuFan == cpu && _sentGpuFan == gpu) return;
+            if (_sentCpuFan == cpu && _sentGpuFan == gpu)
+            {
+                if (cpu == 0 || gpu == 0) CheckFansStayedOffLocked(cpu, gpu);
+                return;
+            }
             _fanOverrideActive = true;
             if (_hw.SetFanSpeeds((byte)cpu, (byte)gpu))
             {
+                _fanTargetSentAt = Environment.TickCount64;
                 _sentCpuFan = cpu; _sentGpuFan = gpu;
                 _fanOverrideActive = true;
                 _autoFanModeApplied = _sentMaxFanMode = false;
@@ -296,6 +303,48 @@ public partial class MainViewModel
             else FanWriteFailed();
         }
     }
+    // ── Fans that should be off (fork) ───────────────────────────────────────
+
+    /// <summary>How long after a 0% request the fans have to spin down, and how often PreySense checks they did.</summary>
+    internal static readonly TimeSpan FanOffCheckInterval = TimeSpan.FromSeconds(30);
+    /// <summary>After this many re-sends in a row the firmware is ignoring 0%: check only every few minutes.</summary>
+    private const int FanOffResendsBeforeBackoff = 3;
+    private static readonly TimeSpan FanOffBackoffInterval = TimeSpan.FromMinutes(5);
+
+    private long _fanTargetSentAt;
+    private long _fanOffCheckAt;
+    private int _fanOffResends;
+
+    /// <summary>
+    /// The firmware takes the fans back by itself at times (after Modern Standby, which tells apps nothing, or a
+    /// firmware mode change), and PreySense only writes when its target changes: with the curve at 0% the fans then
+    /// ran at the firmware's own speed until the next temperature step. While a fan should be off, its measured
+    /// speed is checked every 30 seconds; if it's spinning, the curve is sent again.
+    /// </summary>
+    private void CheckFansStayedOffLocked(int cpu, int gpu)
+    {
+        long now = Environment.TickCount64;
+        if (now - _fanTargetSentAt < (long)FanOffCheckInterval.TotalMilliseconds || now < _fanOffCheckAt) return;
+        var interval = _fanOffResends >= FanOffResendsBeforeBackoff ? FanOffBackoffInterval : FanOffCheckInterval;
+        _fanOffCheckAt = now + (long)interval.TotalMilliseconds;
+        if (_hw.ReadFanRpms() is not { } rpms) return;
+        var (cpuRpm, gpuRpm) = rpms;
+        if (!FanIgnoredOffRequest(cpu, gpu, cpuRpm, gpuRpm))
+        {
+            _fanOffResends = 0;
+            return;
+        }
+        _fanOffResends++;
+        AppLogger.Error($"[Fans] Fans running ({cpuRpm}/{gpuRpm} rpm) while the curve has them off; sending the curve again ({_fanOffResends}).");
+        _hw.InvalidateFanTargets(); // re-selects custom fan control too, in case the firmware went back to its own
+        if (_hw.SetFanSpeeds((byte)cpu, (byte)gpu)) _fanTargetSentAt = now;
+        else FanWriteFailed();
+    }
+
+    /// <summary>A fan the curve has at 0% is measurably spinning (beyond a stray reading).</summary>
+    internal static bool FanIgnoredOffRequest(int cpuDuty, int gpuDuty, int cpuRpm, int gpuRpm) =>
+        (cpuDuty == 0 && cpuRpm >= 1000) || (gpuDuty == 0 && gpuRpm >= 1000);
+
     private void FanWriteFailed()
     {
         _fanWriteFailed = true;

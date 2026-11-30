@@ -141,7 +141,7 @@
         },
         "BatteryMaxIntelOnly": {
           "type": "boolean",
-          "description": "Fork: selecting Battery Max switches to Optimus, keeps every app on the integrated GPU and offers to restart apps still on the RTX.",
+          "description": "Fork: selecting Battery Max switches to Optimus, keeps every app on the integrated GPU, offers to restart apps still on the RTX and sets the lowest refresh rate.",
           "title": "Battery Max on Intel only"
         }
       },

@@ -198,6 +198,12 @@ namespace PreySense.Frontend.Services
 
         public void InvalidateFanTargets() => _wmi.InvalidateFanTargets();
 
+        public (int CpuRpm, int GpuRpm)? ReadFanRpms()
+        {
+            int cpu = _wmi.CpuFanRpm, gpu = _wmi.GpuFanRpm;
+            return cpu < 0 && gpu < 0 ? null : (cpu, gpu);
+        }
+
         public int GetBatteryChargeLimit()
         {
             return BatteryControl.GetBatteryLimit();

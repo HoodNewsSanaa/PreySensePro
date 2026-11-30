@@ -125,7 +125,7 @@ in Mode settings. Its fan curve starts as a custom curve that keeps the fans off
 RTX 68 °C when awake), runs them at the slowest speed until it is back down to 58 °C, and ramps up to 3600 rpm by
 94 °C. Silicon is fine at 70 °C (the CPU throttles itself near 100 °C); the trade-off is a warmer keyboard and
 underside. Reset or Auto in the fan curve window gives Eco's firmware curve instead. In every custom curve, fans
-now stop only 12 °C below the temperature that started them, so they don't start and stop every minute. Factory defaults are shared with Eco. It can be picked as the battery or
+now stop only 12 °C below the temperature that started them, so they don't start and stop every minute. The firmware sometimes takes the fans back by itself (after Modern Standby, which tells apps nothing, or a firmware mode change) and runs them at its own speed, about 1800 rpm, even when cool. So while the curve has a fan off, PreySense checks its measured speed every 30 seconds and sends the curve again if it's spinning; if the firmware keeps overriding it three times in a row, it checks only every 5 minutes. Factory defaults are shared with Eco. It can be picked as the battery or
 AC mode, but isn't part of the Turbo-key cycle. If the firmware changes mode by itself (Mode key), PreySense
 follows it and Battery Max is left. Moving between Eco and Battery Max doesn't change the firmware's mode, so
 PreySense writes the CPU limits itself: the mode's own, or Eco's factory limits when it has none.
@@ -135,13 +135,17 @@ GPU in one go. PreySense checks its own record of the GPU mode (never NVIDIA's A
 Advanced Optimus or Auto it switches to Optimus, and the mode's NVIDIA and PCIe settings wait until that switch
 has settled. Battery Max then runs the RTX guard and sets NVIDIA's preferred GPU to Integrated graphics whatever
 its own Mode settings say, and PreySense offers to restart the apps still on the RTX so they move to Intel (they
-close and reopen, so save your work first). With firmware dGPU Only it can't switch without a restart, so it says
+close and reopen, so save your work first). Last, once any GPU switch has settled, it sets the screen's lowest refresh
+rate, read again at that point because the rates on offer can change with the GPU driving the screen; it isn't put
+back when you leave Battery Max (Auto Refresh Rate, if on, sets it when the power source changes). With firmware dGPU Only it can't switch without a restart, so it says
 so instead. Leaving Battery Max keeps Optimus; pick another GPU mode yourself if you want it back. Turn the switch
 off to have Battery Max use its own GPU settings again.
 
 **Battery widget** (Settings, temporary): a small always-on-top readout of battery drain (now and 30-second
 average), battery percent, estimated time left, CPU package power and whether the RTX is awake. It reads every
-2 seconds while shown and never wakes the RTX. Drag to move; double-click or right-click to close.
+second while shown and never wakes the RTX. Battery drain comes straight from Windows' battery driver, which has
+the firmware's latest reading about once a second; Windows' usual battery status (WMI) only refreshes when something
+asks the driver, so it could lag 2 to 20 seconds. WMI is still used if the driver can't be read. Drag to move; double-click or right-click to close.
 
 **Move apps off the RTX** (Settings): lists the apps using the RTX and, after you confirm, restarts it so they
 move to the integrated GPU (like Legion Toolkit's "deactivate GPU"). Most apps carry on; games and some apps may
@@ -153,7 +157,8 @@ stays on its current mode. PreySense never restarts the RTX by itself, and no lo
 **Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to black out every screen (on OLED the pixels are off, so it saves power and avoids burn-in): the laptop stays awake, apps, downloads and audio keep running, and any key, touchpad or mouse input brings the screen back without a sign-in. Settings → "Keep awake with black screen" sets how long the laptop and its black screen are kept from sleeping (5 to 60 minutes); "Windows decides" leaves it to your power settings, and the hold ends as soon as the screen comes back. A real display-off request isn't used because on Modern Standby laptops it puts the laptop to sleep.
 
 **Power Diagnostics** (Settings → Power Diagnostics): battery drain, CPU package power, the rest of the system
-(battery minus CPU), the RTX's power state, and how much of each second the CPU package spends in C2/C3/C6/C8/C10.
+(battery minus CPU), the RTX's power state, Intel's whole-platform power counter (Psys, a test line: near-live if
+the board reports into it, "Not reported" when it doesn't), and how much of each second the CPU package spends in C2/C3/C6/C8/C10.
 It reads once a second only while the window is open. The C-state counters are read only on Intel CPUs known to
 have them (12th gen through Core Ultra 200).
 
