@@ -177,6 +177,24 @@ public class RtxWakeTracingTests
     }
 
     [TestMethod]
+    public void ScreenGpu_ComesFromWindowsBeforeTheSavedMode()
+    {
+        // Switched to NVIDIA GPU only with NVIDIA's widget while PreySense last saved Auto (1): the screen decides.
+        Assert.IsTrue(MainViewModel.ScreenOnRtx(desktopOnNvidia: true, gpuModePreference: 1));
+        Assert.IsFalse(MainViewModel.ScreenOnRtx(desktopOnNvidia: false, gpuModePreference: 2));
+        // Windows can't tell: the saved mode.
+        Assert.IsTrue(MainViewModel.ScreenOnRtx(desktopOnNvidia: null, gpuModePreference: 2));
+        Assert.IsFalse(MainViewModel.ScreenOnRtx(desktopOnNvidia: null, gpuModePreference: 0));
+
+        // A move outside PreySense is followed; the first look, no change, or PreySense's own switch are not.
+        Assert.IsTrue(MainViewModel.ScreenMovedWithoutPreySense(before: false, now: true, preySenseSwitching: false));
+        Assert.IsTrue(MainViewModel.ScreenMovedWithoutPreySense(before: true, now: false, preySenseSwitching: false));
+        Assert.IsFalse(MainViewModel.ScreenMovedWithoutPreySense(before: null, now: true, preySenseSwitching: false));
+        Assert.IsFalse(MainViewModel.ScreenMovedWithoutPreySense(before: true, now: true, preySenseSwitching: false));
+        Assert.IsFalse(MainViewModel.ScreenMovedWithoutPreySense(before: false, now: true, preySenseSwitching: true));
+    }
+
+    [TestMethod]
     public void BatteryDriverReadings_BecomeWatts()
     {
         var discharging = PreySense.Core.Hardware.BatteryDriver.FromStatus(powerState: 0x2, capacity: 56_500, rate: -12_813);

@@ -28,9 +28,43 @@ public partial class MainViewModel
     /// <summary>True when the GPU tile puts the screen on the RTX (Advanced Optimus or BIOS dGPU Only).</summary>
     private bool ScreenOnRtxSelected()
     {
-        try { return IsBiosDiscreteGpuActive || ConfigurationService.Instance.GetCurrent().Session.GpuModePreference == 2; }
+        try
+        {
+            if (IsBiosDiscreteGpuActive) return true;
+            // Fork: the screen itself first. The saved GPU mode goes stale when the mode is switched with NVIDIA's
+            // own tools (or by Auto); PreySense then kept apps on Intel while the RTX drove the screen, and every
+            // frame those apps drew had to be copied across (laggy scrolling in NVIDIA GPU only mode).
+            return ScreenOnRtx(PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA"),
+                ConfigurationService.Instance.GetCurrent().Session.GpuModePreference);
+        }
         catch { return false; }
     }
+
+    /// <summary>Where the screen is: what Windows reports when it can tell, else the GPU mode PreySense last set.</summary>
+    internal static bool ScreenOnRtx(bool? desktopOnNvidia, int gpuModePreference) =>
+        desktopOnNvidia ?? gpuModePreference == 2;
+
+    /// <summary>Which GPU drove the screen at the last display change (null before the first look).</summary>
+    private bool? _lastScreenOnRtx;
+
+    /// <summary>
+    /// Fork: called on every display change. When the screen has moved to the other GPU without PreySense switching
+    /// it (NVIDIA's widget or app, Auto), does what a switch made in PreySense does: re-applies what follows the
+    /// screen and offers to restart the apps left drawing on the other GPU.
+    /// </summary>
+    private void NoticeScreenGpuChange()
+    {
+        bool? now = PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA");
+        if (now is null) return;
+        bool? before = _lastScreenOnRtx;
+        _lastScreenOnRtx = now;
+        if (!ScreenMovedWithoutPreySense(before, now.Value, Volatile.Read(ref _gpuSwitchInProgress) != 0)) return;
+        AppLogger.Error($"[GPU follow] The screen moved to {(now.Value ? "the RTX" : "Intel")} outside PreySense; following it.");
+        OnGpuModeSwitched();
+    }
+
+    internal static bool ScreenMovedWithoutPreySense(bool? before, bool now, bool preySenseSwitching) =>
+        before is bool was && was != now && !preySenseSwitching;
 
     /// <summary>
     /// Set while a switch that puts the screen on the RTX is under way, so everything that follows the screen is

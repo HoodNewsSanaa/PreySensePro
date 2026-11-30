@@ -242,6 +242,8 @@ namespace PreySense.Frontend.ViewModels
         private async Task InitializeHardwareDiscoveryAsync()
         {
             int revision = Volatile.Read(ref _gpuDisplayRevision);
+            // Fork: where the screen starts, so a switch made outside PreySense is noticed from the first one.
+            try { _lastScreenOnRtx = PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA"); } catch { }
             var gpuTask = Task.Run(() =>
             {
                 using var gpuLease = HardwareOperationGate.TryEnterTelemetry();

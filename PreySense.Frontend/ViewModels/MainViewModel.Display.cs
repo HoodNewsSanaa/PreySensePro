@@ -95,7 +95,14 @@ namespace PreySense.Frontend.ViewModels
 
         public async Task RefreshDisplayAndDdsStateAsync()
         {
-            if (_disposed || Volatile.Read(ref _gpuSwitchInProgress) != 0) return;
+            if (_disposed) return;
+            // Fork: follow a switch made outside PreySense (and remember where the screen is after PreySense's own).
+            if (_hw is PreySense.Frontend.Services.ProductionHardwareService)
+            {
+                try { NoticeScreenGpuChange(); }
+                catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
+            }
+            if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return;
 
             int revision = Volatile.Read(ref _gpuDisplayRevision);
 
