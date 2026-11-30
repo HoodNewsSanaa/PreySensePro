@@ -1,7 +1,7 @@
 # Keeps this fork up to date with the original PreySense and publishes a build.
 #
-# Daily (and on demand / on every push to igpu-only):
-#   1. merge new commits from hammadzaigham/PreySense main into igpu-only
+# Daily (and on demand / on every push to preysense-pro):
+#   1. merge new commits from hammadzaigham/PreySense main into preysense-pro
 #   2. build and run PreySense's test suite on Windows
 #   3. publish a Release with PreySense.exe (tag igpu-<version>-<run>)
 # If the merge conflicts or the build/tests fail, nothing is published and an issue is opened.
@@ -16,7 +16,7 @@ on:
     - cron: "17 9 * * *"
   workflow_dispatch:
   push:
-    branches: [igpu-only]
+    branches: [preysense-pro]
     paths-ignore:
       - "**/*.md"
 
@@ -31,7 +31,7 @@ concurrency:
 env:
   UPSTREAM_URL: https://github.com/hammadzaigham/PreySense.git
   UPSTREAM_BRANCH: main
-  FORK_BRANCH: igpu-only
+  FORK_BRANCH: preysense-pro
 
 jobs:
   sync:
@@ -40,7 +40,7 @@ jobs:
       merged: ${{ steps.merge.outputs.merged }}
       upstream_sha: ${{ steps.merge.outputs.upstream_sha }}
     steps:
-      - name: Checkout igpu-only
+      - name: Checkout preysense-pro
         uses: actions/checkout@v4
         with:
           ref: ${{ env.FORK_BRANCH }}
@@ -77,7 +77,7 @@ jobs:
     if: needs.sync.outputs.merged == 'true' || github.event_name != 'schedule'
     runs-on: windows-latest
     steps:
-      - name: Checkout igpu-only
+      - name: Checkout preysense-pro
         uses: actions/checkout@v4
         with:
           ref: ${{ env.FORK_BRANCH }}
@@ -126,7 +126,7 @@ jobs:
           @"
           PreySense $version from [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) (upstream ``${{ needs.sync.outputs.upstream_sha }}``) with battery and RTX power additions.
 
-          See [IGPU_ONLY.md](https://github.com/${{ github.repository }}/blob/igpu-only/IGPU_ONLY.md) for what this fork adds.
+          See [IGPU_ONLY.md](https://github.com/${{ github.repository }}/blob/preysense-pro/IGPU_ONLY.md) for what this fork adds.
           Built and tested automatically by GitHub Actions. Not code-signed: Windows SmartScreen may warn on first run.
 
           To update: quit PreySense from the tray, replace PreySense.exe with this one, start it again as administrator.
