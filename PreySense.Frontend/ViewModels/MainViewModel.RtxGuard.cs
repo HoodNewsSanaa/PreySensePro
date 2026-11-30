@@ -343,8 +343,8 @@ public partial class MainViewModel
             var pids = RtxGuard.ProcessesOnAdapters(_rtxLuids);
             if (pids is null || pids.Count == 0) return;
             LearnRtxAdapterForTracer(_rtxLuids);
-            // Store apps can't be restarted by PreySense, so only programs are tracked for the restart offer.
-            TrackRtxHolders(MoveAppsToIntegrated(pids).Where(app => !RtxGuard.IsPackagedAppId(app)).ToList(), DateTime.UtcNow);
+            // Fork: Store apps and Windows' own apps are tracked too: they restart from their Start menu entry.
+            TrackRtxHolders(MoveAppsToIntegrated(pids), DateTime.UtcNow);
             // No automatic RTX restart: restarting the RTX on this laptop can break the screen's brightness control
             // until Windows restarts. Apps are set to Power saving above and move at their next start; the RTX can
             // still be restarted by hand from Settings (Move apps off the RTX).
@@ -462,7 +462,7 @@ public partial class MainViewModel
     {
         try
         {
-            string name = Path.GetFileNameWithoutExtension(path);
+            string name = ShortAppName(path);
             string message = PreySense.Frontend.Services.LocalizationService.Format(
                 "{0} has kept the RTX awake for over a minute. Restart it so it moves to the integrated GPU? It will close and open again, so save your work first.",
                 name);
@@ -482,6 +482,7 @@ public partial class MainViewModel
     /// <returns>The apps found (program paths), whether or not their setting changed.</returns>
     private List<string> MoveAppsToIntegrated(IEnumerable<int> pids)
     {
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var paths = new List<string>();
         foreach (int pid in pids)
         {
@@ -490,16 +491,22 @@ public partial class MainViewModel
                 using var process = Process.GetProcessById(pid);
                 if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
                 if (process.MainModule?.FileName is not string path) continue;
-                // Fork: a Store app (Phone Link, …) is moved under its app ID; its WindowsApps folder changes with
-                // each update, so a path-based choice would stop applying after the next one.
-                if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)
-                    && RtxGuard.PackagedAppId(process) is string appId) paths.Add(appId);
-                else paths.Add(path);
+                paths.Add(AppEntryFor(process, path, windowsDir));
             }
             catch { }
         }
         return MoveAppPathsToIntegrated(paths);
     }
+
+    /// <summary>
+    /// Fork: what an app is moved under. A Store app (Phone Link, …) or one of Windows' own packaged apps (Settings,
+    /// Photos, …) goes under its app ID: Windows keeps their graphics choice there, and a Store app's WindowsApps
+    /// folder changes with each update. Every other program goes under its path.
+    /// </summary>
+    internal static string AppEntryFor(Process process, string path, string windowsDir) =>
+        (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
+        && RtxGuard.PackagedAppId(process) is string appId ? appId : path;
 
     private List<string> MoveAppPathsToIntegrated(IEnumerable<string> paths)
     {
@@ -573,24 +580,67 @@ public partial class MainViewModel
         processName.Equals("SearchHost", StringComparison.OrdinalIgnoreCase) ||
         processName.Equals("TextInputHost", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Apps that can be moved: user programs only (not Windows' own, NVIDIA's or PreySense).</summary>
+    /// <summary>
+    /// Fork: Windows' own programs that are never moved: the desktop, taskbar, Start, sign-in and the background
+    /// pieces every app shares. Restarting them would take the desktop or other apps down with them.
+    /// </summary>
+    private static readonly HashSet<string> ProtectedWindowsPrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dwm", "csrss", "smss", "wininit", "winlogon", "services", "lsass", "svchost", "fontdrvhost", "sihost",
+        "ctfmon", "explorer", "ApplicationFrameHost", "ShellExperienceHost", "StartMenuExperienceHost", "ShellHost",
+        "SearchHost", "SearchApp", "TextInputHost", "LockApp", "LogonUI", "RuntimeBroker", "dllhost", "conhost",
+        "taskhostw", "audiodg", "WmiPrvSE", "consent", "smartscreen", "backgroundTaskHost", "WUDFHost", "spoolsv",
+        "SearchIndexer", "SearchProtocolHost", "SearchFilterHost", "MsMpEng", "SecurityHealthService",
+        "SecurityHealthSystray", "SecurityHealthHost", "rundll32", "dasHost", "UserOOBEBroker", "SystemSettingsBroker",
+        "CompPkgSrv", "WidgetService", "CrossDeviceResume", "LsaIso", "Registry", "MemCompression",
+        "SgrmBroker", "NisSrv", "PreySense",
+    };
+
+    /// <summary>Fork: Windows' own packaged shell pieces (app ID prefixes) that are never moved.</summary>
+    private static readonly string[] ProtectedWindowsPackages =
+    {
+        "MicrosoftWindows.Client.CBS_", "MicrosoftWindows.Client.Core_", "MicrosoftWindows.Client.FileExp_",
+        "MicrosoftWindows.Client.LKG_", "MicrosoftWindows.Client.AIX_", "MicrosoftWindows.LKG.",
+        "Microsoft.Windows.ShellExperienceHost_", "Microsoft.Windows.StartMenuExperienceHost_", "Microsoft.Windows.Search_",
+        "Microsoft.Windows.CloudExperienceHost_", "Microsoft.Windows.ContentDeliveryManager_", "Microsoft.LockApp_",
+        "Microsoft.Windows.AssignedAccessLockApp_", "Microsoft.Windows.XGpuEjectDialog_", "Microsoft.Windows.CapturePicker_",
+        "Microsoft.Windows.PinningConfirmationDialog_", "Microsoft.Windows.PeopleExperienceHost_",
+        "Microsoft.Windows.OOBENetworkCaptivePortal_", "Microsoft.Windows.OOBENetworkConnectionFlow_",
+        "Microsoft.AAD.BrokerPlugin_", "Microsoft.Win32WebViewHost_", "Microsoft.CredDialogHost_", "Microsoft.ECApp_",
+        "Microsoft.AsyncTextService_", "Microsoft.Windows.Apprep.ChxApp_", "Microsoft.Windows.CallingShellApp_",
+        "Microsoft.Windows.PrintQueueActionCenter_", "Microsoft.Windows.ParentalControls_",
+    };
+
+    /// <summary>
+    /// Apps that can be moved: user programs and Windows' own apps (Settings, Photos, Task Manager, …), but not the
+    /// Windows pieces the desktop runs on, NVIDIA's programs or PreySense.
+    /// </summary>
     internal static bool IsMovableApp(string? path, string windowsDir)
     {
-        // Store apps come as app IDs: all but NVIDIA's own and Windows' built-in shell apps can be moved.
+        // Store apps and Windows' packaged apps come as app IDs: all but NVIDIA's own and the shell's can be moved.
         if (RtxGuard.IsPackagedAppId(path))
             return !path!.StartsWith("NVIDIACorp.", StringComparison.OrdinalIgnoreCase)
-                && !path.StartsWith("MicrosoftWindows.", StringComparison.OrdinalIgnoreCase);
+                && !ProtectedWindowsPackages.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)) return false;
-        if (path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase)) return false;
         if (path.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)) return false;
-        if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)) return false;
-        return !string.Equals(Path.GetFileName(path), "PreySense.exe", StringComparison.OrdinalIgnoreCase);
+        if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)) return false; // moved by app ID
+        if (ProtectedWindowsPrograms.Contains(Path.GetFileNameWithoutExtension(path))) return false;
+        if (path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
+        {
+            string inWindows = path[windowsDir.Length..];
+            // The shell's packaged pieces (Start, search, lock screen) and drivers' programs (NVIDIA's container).
+            if (inWindows.StartsWith("SystemApps\\", StringComparison.OrdinalIgnoreCase)) return false;
+            if (inWindows.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
     }
 
     /// <summary>Running programs (other than the caught ones) whose file is inside a caught app's install folder.</summary>
     private static List<string> RunningHelpersOf(IReadOnlyCollection<string> caught, string windowsDir)
     {
+        // Fork: Windows' own folders hold unrelated programs, so a Windows app (Task Manager) takes no helpers along.
         var folders = caught.Select(InstallFolderFor).Where(f => f is not null).Select(f => f!)
+            .Where(f => !f.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var helpers = new List<string>();
         if (folders.Count == 0) return helpers;

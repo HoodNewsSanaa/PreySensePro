@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using PreySense.Core.Configuration;
 using PreySense.Core.Hardware;
@@ -163,9 +164,10 @@ public partial class MainViewModel
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
             var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
-            // Fork: deep link power saving makes the RTX slow to wake and costs frame time while it drives the
-            // screen, so Windows' own setting is used then (and right before a switch to the RTX).
-            int? level = forceWindowsSetting || ScreenOnRtxNow() ? null : ProfileForMode(tuning, mode).PcieLinkPowerSaving;
+            // Fork: link power saving puts the RTX's link to sleep between frames, which stutters scrolling and typing
+            // while it drives the screen. So it's turned off then (and right before a switch to the RTX), not left to
+            // the plan's value: that can itself be a battery mode's saving left behind.
+            int? level = forceWindowsSetting || ScreenOnRtxNow() ? PcieLinkPowerSaving.Off : ProfileForMode(tuning, mode).PcieLinkPowerSaving;
             if (PcieLinkPowerSaving.IsValid(level))
             {
                 int? originalAc = tuning.OriginalPcieLinkPowerSavingAc, originalDc = tuning.OriginalPcieLinkPowerSavingDc;
@@ -242,9 +244,11 @@ public partial class MainViewModel
             var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
             var profile = ProfileForMode(tuning, mode);
             ApplyHeldCpuMaxState(mode, CpuMaxProcessorState.PerformanceCores, "P-cores", profile.CpuMaxStatePercent,
+                CpuCapsOfModes(tuning, efficientCores: false),
                 tuning.LastAppliedCpuMaxStatePercent, tuning.OriginalCpuMaxStatePercentAc, tuning.OriginalCpuMaxStatePercentDc,
                 (t, last, ac, dc) => { t.LastAppliedCpuMaxStatePercent = last; t.OriginalCpuMaxStatePercentAc = ac; t.OriginalCpuMaxStatePercentDc = dc; });
             ApplyHeldCpuMaxState(mode, CpuMaxProcessorState.EfficientCores, "E-cores", profile.CpuMaxStateEfficientPercent,
+                CpuCapsOfModes(tuning, efficientCores: true),
                 tuning.LastAppliedCpuMaxStateEfficientPercent, tuning.OriginalCpuMaxStateEfficientPercentAc, tuning.OriginalCpuMaxStateEfficientPercentDc,
                 (t, last, ac, dc) => { t.LastAppliedCpuMaxStateEfficientPercent = last; t.OriginalCpuMaxStateEfficientPercentAc = ac; t.OriginalCpuMaxStateEfficientPercentDc = dc; });
         }
@@ -254,16 +258,37 @@ public partial class MainViewModel
         }
     }
 
-    private void ApplyHeldCpuMaxState(byte mode, PowerPlanSetting setting, string label, int? wanted,
+    /// <summary>Fork: the caps (below 100%) the modes set for one core class.</summary>
+    internal static HashSet<int> CpuCapsOfModes(TuningConfig tuning, bool efficientCores)
+    {
+        var caps = new HashSet<int>();
+        foreach (byte m in new byte[] { 0x00, 0x01, 0x04, 0x05, 0x06, 0x10 })
+        {
+            var p = ProfileForMode(tuning, m);
+            if ((efficientCores ? p.CpuMaxStateEfficientPercent : p.CpuMaxStatePercent) is int c
+                && CpuMaxProcessorState.IsValid(c) && c < 100) caps.Add(c);
+        }
+        return caps;
+    }
+
+    /// <summary>
+    /// Fork: a plan value that equals one of the modes' own caps was left behind by PreySense (saved as "Windows'
+    /// value" after a cap wasn't undone, or written to a plan that was switched away from), so 100% stands in for it.
+    /// Other values below 100 (such as 99% to keep turbo off) are the user's own and are kept.
+    /// </summary>
+    internal static int? WindowsCpuMaxState(int? value, ISet<int> modeCaps) =>
+        value is int v && v < 100 && modeCaps.Contains(v) ? 100 : value;
+
+    private void ApplyHeldCpuMaxState(byte mode, PowerPlanSetting setting, string label, int? wanted, ISet<int> modeCaps,
         int? lastApplied, int? originalAc, int? originalDc, Action<TuningConfig, int?, int?, int?> save)
     {
+        var read = CpuMaxStateReader ?? CpuMaxProcessorState.Read;
         if (CpuMaxProcessorState.IsValid(wanted))
         {
             if (lastApplied is null)
             {
-                var read = CpuMaxStateReader ?? CpuMaxProcessorState.Read;
-                originalAc = read(setting, false);
-                originalDc = read(setting, true);
+                originalAc = WindowsCpuMaxState(read(setting, false), modeCaps);
+                originalDc = WindowsCpuMaxState(read(setting, true), modeCaps);
             }
             if ((CpuMaxStateWriter ?? CpuMaxProcessorState.Apply)(setting, wanted!.Value))
             {
@@ -277,11 +302,22 @@ public partial class MainViewModel
         }
         else if (lastApplied is not null)
         {
-            if ((CpuMaxStateRestorer ?? CpuMaxProcessorState.Restore)(setting, originalAc, originalDc))
+            if ((CpuMaxStateRestorer ?? CpuMaxProcessorState.Restore)(setting,
+                    WindowsCpuMaxState(originalAc, modeCaps), WindowsCpuMaxState(originalDc, modeCaps)))
             {
                 TuningStore.Update(cfg => save(cfg.Tuning, null, null, null));
                 AppLogger.Log($"[CPU state] {GetModeTitle(mode)}: Windows' {label} max processor state restored.");
             }
+        }
+        else
+        {
+            // Fork: nothing held, but the active plan can still carry a mode's cap from before (a cap that wasn't
+            // undone, or one copied along with the plan). A mode that leaves the setting alone clears it.
+            int? ac = read(setting, false), dc = read(setting, true);
+            int? fixedAc = WindowsCpuMaxState(ac, modeCaps), fixedDc = WindowsCpuMaxState(dc, modeCaps);
+            if ((fixedAc != ac || fixedDc != dc)
+                && (CpuMaxStateRestorer ?? CpuMaxProcessorState.Restore)(setting, fixedAc, fixedDc))
+                AppLogger.Error($"[CPU state] {GetModeTitle(mode)}: cleared a {label} cap left in the power plan ({ac}% AC, {dc}% battery).");
         }
     }
 

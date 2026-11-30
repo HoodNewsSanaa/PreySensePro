@@ -137,6 +137,8 @@ public partial class MainViewModel
     internal static string ShortAppName(string entry)
     {
         if (entry.Contains('\\')) return System.IO.Path.GetFileNameWithoutExtension(entry);
+        // Fork: Windows' Settings app has an internal package name.
+        if (entry.StartsWith("windows.immersivecontrolpanel_", StringComparison.OrdinalIgnoreCase)) return "Settings";
         string package = entry.Split('!')[0];
         int underscore = package.IndexOf('_');
         if (underscore > 0) package = package[..underscore];

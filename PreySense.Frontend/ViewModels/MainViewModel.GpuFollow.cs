@@ -236,6 +236,7 @@ public partial class MainViewModel
         foreach (int pid in StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia)))
         {
             string? path = null;
+            string? entry = null;
             string processName = "";
             try
             {
@@ -243,10 +244,13 @@ public partial class MainViewModel
                 if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
                 processName = process.ProcessName;
                 path = process.MainModule?.FileName;
+                if (path is not null) entry = AppEntryFor(process, path, windowsDir);
             }
             catch { }
-            if (IsMovableApp(path, windowsDir))
-                stragglers[path!] = Path.GetFileNameWithoutExtension(path!);
+            // Fork: Store apps and Windows' own apps (Settings, …) come as app IDs and restart from the Start menu.
+            if (IsMovableApp(entry, windowsDir))
+                stragglers[entry!] = RtxGuard.IsPackagedAppId(entry) && processName.Length > 0
+                    ? processName : Path.GetFileNameWithoutExtension(entry!);
             else if (ByHandName(path, processName, toRtx) is { } name)
                 byHand.Add(name);
         }
@@ -328,9 +332,13 @@ public partial class MainViewModel
         });
     }
 
-    /// <summary>Closes every window of the app, waits for it to exit, then starts it again as the signed-in user.</summary>
+    /// <summary>
+    /// Closes every window of the app, waits for it to exit, then starts it again as the signed-in user. Takes a
+    /// program path, or (fork) the app ID of a Store app or one of Windows' own apps.
+    /// </summary>
     private static bool RestartApp(string exePath)
     {
+        if (RtxGuard.IsPackagedAppId(exePath)) return RestartPackagedApp(exePath);
         string name = Path.GetFileNameWithoutExtension(exePath);
         List<Process> processes = Process.GetProcessesByName(name).Where(p =>
         {
@@ -338,26 +346,71 @@ public partial class MainViewModel
             catch { return false; }
         }).ToList();
         if (processes.Count == 0) return RtxGuard.LaunchAsUser(exePath);
+        if (!CloseAndWait(processes, endWindowless: false)) return false; // still running (tray)
+        Thread.Sleep(500);
+        return RtxGuard.LaunchAsUser(exePath);
+    }
+
+    /// <summary>
+    /// Fork: restarts a Store app or one of Windows' own apps (Settings, …) by its app ID. Classic Windows Store
+    /// apps draw inside Windows' frame host and have no window of their own to close; they are built to be ended at
+    /// any time (Windows does so to suspended apps), so those are ended. Started again from their Start menu entry.
+    /// </summary>
+    private static bool RestartPackagedApp(string appId)
+    {
+        int sessionId = Process.GetCurrentProcess().SessionId;
+        var processes = new List<Process>();
+        foreach (var process in Process.GetProcesses())
+        {
+            bool match = false;
+            try
+            {
+                match = process.SessionId == sessionId && process.Id != Environment.ProcessId
+                    && string.Equals(RtxGuard.PackagedAppId(process), appId, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { }
+            if (match) processes.Add(process);
+            else process.Dispose();
+        }
+        if (processes.Count > 0 && !CloseAndWait(processes, endWindowless: true)) return false;
+        Thread.Sleep(500);
+        return RtxGuard.LaunchAsUser("shell:AppsFolder\\" + appId);
+    }
+
+    /// <summary>Posts Close to the processes' visible windows (ending those without one if asked) and waits up to 15 s.</summary>
+    private static bool CloseAndWait(List<Process> processes, bool endWindowless)
+    {
         var pids = new HashSet<uint>(processes.Select(p => (uint)p.Id));
+        var withWindow = new HashSet<uint>();
         EnumWindows((hwnd, _) =>
         {
             GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pids.Contains(pid) && IsWindowVisible(hwnd)) PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+            if (pids.Contains(pid) && IsWindowVisible(hwnd))
+            {
+                withWindow.Add(pid);
+                PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+            }
             return true;
         }, IntPtr.Zero);
+        if (endWindowless)
+            foreach (var p in processes.Where(p => !withWindow.Contains((uint)p.Id)))
+                try { p.Kill(); } catch { }
         DateTime deadline = DateTime.UtcNow.AddSeconds(15);
         foreach (var p in processes)
         {
             try
             {
                 var left = deadline - DateTime.UtcNow;
-                if (left <= TimeSpan.Zero || !p.WaitForExit((int)left.TotalMilliseconds)) return false; // still running (tray)
+                if (left <= TimeSpan.Zero || !p.WaitForExit((int)left.TotalMilliseconds))
+                {
+                    foreach (var rest in processes) rest.Dispose();
+                    return false;
+                }
             }
             catch { }
             finally { p.Dispose(); }
         }
-        Thread.Sleep(500);
-        return RtxGuard.LaunchAsUser(exePath);
+        return true;
     }
 
     private Task<bool> AskOnUiAsync(string message, string confirm)

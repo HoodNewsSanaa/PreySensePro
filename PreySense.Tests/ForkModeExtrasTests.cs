@@ -289,6 +289,42 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void CpuMaxState_ClearsAModeCapLeftInThePlan()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseCpuStuck-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config =>
+            {
+                config.Tuning.Eco.CpuMaxStatePercent = 30;
+                config.Tuning.Eco.CpuMaxStateEfficientPercent = 30;
+            });
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            var p = PreySense.Mode.CpuMaxProcessorState.PerformanceCores;
+            var writes = new List<(string Name, int Percent)>();
+            var restores = new List<(string Name, int? Ac, int? Dc)>();
+            // Eco's 30% is still in the plan, though nothing is held; the E-cores carry the user's own 99%.
+            vm.CpuMaxStateReader = (setting, dc) => setting == p ? 30 : 99;
+            vm.CpuMaxStateWriter = (setting, percent) => { writes.Add((setting.Name, percent)); return true; };
+            vm.CpuMaxStateRestorer = (setting, ac, dc) => { restores.Add((setting.Name, ac, dc)); return true; };
+
+            vm.ApplyCpuMaxStateForMode(4); // Performance leaves it alone: the leftover cap is cleared, 99% kept
+            Assert.IsEmpty(writes);
+            Assert.AreEqual((p.Name, (int?)100, (int?)100), restores.Single());
+
+            vm.ApplyCpuMaxStateForMode(6); // Eco: the leftover 30% isn't saved as Windows' value
+            var tuning = store.GetCurrent().Tuning;
+            Assert.AreEqual(100, tuning.OriginalCpuMaxStatePercentAc);
+            Assert.AreEqual(100, tuning.OriginalCpuMaxStatePercentDc);
+            Assert.AreEqual(99, tuning.OriginalCpuMaxStateEfficientPercentAc);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
     public void PreferredGpu_WaitsForTheRtxSkipsRepeatsAndRestoresNvidiaValues()
     {
         string folder = Path.Combine(Path.GetTempPath(), "PreySensePreferredGpu-" + Guid.NewGuid().ToString("N"));
@@ -733,6 +769,19 @@ public class ForkModeExtrasTests
         const string win = @"C:\Windows\";
         Assert.IsTrue(MainViewModel.IsMovableApp(@"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe", win));
         Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\System32\dwm.exe", win));
+        // Windows' own apps move too; the pieces the desktop runs on don't.
+        Assert.IsTrue(MainViewModel.IsMovableApp(@"C:\Windows\System32\Taskmgr.exe", win));
+        Assert.IsTrue(MainViewModel.IsMovableApp("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", win));
+        Assert.IsTrue(MainViewModel.IsMovableApp("Microsoft.Windows.Photos_8wekyb3d8bbwe!App", win));
+        Assert.IsTrue(MainViewModel.IsMovableApp("MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy!Widgets", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\explorer.exe", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\System32\svchost.exe", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\System32\ApplicationFrameHost.exe", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Windows\System32\DriverStore\FileRepository\nv.inf_amd64\Display.NvContainer\NVDisplay.Container.exe", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp("Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy!App", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp("Microsoft.LockApp_cw5n1h2txyewy!WindowsDefaultLockScreen", win));
+        Assert.AreEqual("Settings", MainViewModel.ShortAppName("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"));
         Assert.AreEqual(@"C:\Program Files (x86)\Steam\", MainViewModel.InstallFolderFor(@"C:\Program Files (x86)\Steam\steam.exe"));
         Assert.IsTrue(@"C:\Program Files (x86)\Steam\bin\cef\cef.win7x64\steamwebhelper.exe"
             .StartsWith(MainViewModel.InstallFolderFor(@"C:\Program Files (x86)\Steam\steam.exe")!, StringComparison.OrdinalIgnoreCase));
