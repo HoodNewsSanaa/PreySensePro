@@ -60,6 +60,15 @@ namespace PreySense.Rgb
         private bool _forceHwDispatch;
         private bool _hasLastFrame;
         private readonly Color[] _lastFrame = new Color[4];
+
+        /// <summary>True when two frames light every zone the same (compares ARGB, not color names).</summary>
+        internal static bool SameFrame(Color[] a, Color[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i].ToArgb() != b[i].ToArgb()) return false;
+            return true;
+        }
         private static readonly Color[] IdleOffFrame =
         {
             Color.Black, Color.Black, Color.Black, Color.Black
@@ -289,6 +298,10 @@ namespace PreySense.Rgb
             double step = 0;
             int frameCount = 0;
             long lastHwDispatch = 0;
+            // Fork: the last frame actually written, so an unchanged one isn't sent to the keyboard again.
+            var sentFrame = new Color[4];
+            byte sentBrightness = 0;
+            bool haveSent = false;
             Color[] frame = new Color[4];
 
             try
@@ -443,8 +456,15 @@ namespace PreySense.Rgb
                         long now = Stopwatch.GetTimestamp();
                         if (forceHw || lastHwDispatch == 0 || Stopwatch.GetElapsedTime(lastHwDispatch, now).TotalMilliseconds >= hwThrottleMs)
                         {
+                            bool unchanged = haveSent && brightness == sentBrightness && SameFrame(frame, sentFrame);
+                            if (forceHw || lastHwDispatch == 0 || !unchanged)
+                            {
+                                _wmi.SetZoneColors(frame, brightness);
+                                Array.Copy(frame, sentFrame, Math.Min(frame.Length, sentFrame.Length));
+                                sentBrightness = brightness;
+                                haveSent = true;
+                            }
                             lastHwDispatch = now;
-                            _wmi.SetZoneColors(frame, brightness);
                         }
 
                         int delayMs = frameUpdated != null ? frameIntervalMs : hwThrottleMs;

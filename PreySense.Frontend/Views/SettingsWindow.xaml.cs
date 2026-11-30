@@ -104,7 +104,7 @@ namespace PreySense.Frontend.Views
                     return;
                 }
                 string question = Services.LocalizationService.Format(
-                    "These apps are using the RTX: {0}. PreySense will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. Afterwards, switching the GPU mode and the screen brightness keys may not work until Windows restarts. Continue?",
+                    "These apps are using the RTX: {0}. PreySense Pro will restart the RTX so they move to the integrated GPU. Most apps carry on; games and some apps may close, so save your work first. Afterwards, switching the GPU mode and the screen brightness keys may not work until Windows restarts. Continue?",
                     string.Join(", ", apps));
                 if (!ShowMoveOffRtxMessage(question, showCancel: true)) return;
                 string result = await vm.MoveAppsOffDiscreteGpuAsync();
@@ -122,7 +122,7 @@ namespace PreySense.Frontend.Views
             var dialog = new CustomModalDialog
             {
                 Owner = owner,
-                Title = "PreySense — " + Services.LocalizationService.Translate(title),
+                Title = "PreySense Pro — " + Services.LocalizationService.Translate(title),
                 HeaderSubtitle = " — " + Services.LocalizationService.Translate(title),
                 Message = Services.LocalizationService.Translate(message),
                 ConfirmText = Services.LocalizationService.Translate(showCancel ? confirm : "OK"),

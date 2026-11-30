@@ -44,7 +44,7 @@ namespace PreySense.Frontend.Views
 
         private BatteryWidgetWindow()
         {
-            Title = "PreySense battery";
+            Title = "PreySense Pro battery";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -110,7 +110,7 @@ namespace PreySense.Frontend.Views
                 var snapshot = await Task.Run(() =>
                 {
                     _sampler ??= new PowerDiagnosticsSampler(CpuDriverRuntime.Backend);
-                    return _sampler.Sample();
+                    return _sampler.Sample(includeDetail: false);
                 });
                 if (!_closed) Render(snapshot, snapshot.BatteryRemainingWh);
             }

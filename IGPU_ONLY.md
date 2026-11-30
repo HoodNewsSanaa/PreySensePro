@@ -1,6 +1,8 @@
-# PreySense fork: battery and RTX power additions
+# PreySense Pro: battery and RTX power additions
 
-This fork is [PreySense](https://github.com/hammadzaigham/PreySense) with battery-life and RTX power additions.
+PreySense Pro is [PreySense](https://github.com/hammadzaigham/PreySense) with battery-life and RTX power additions. The app
+shows the name PreySense Pro; its file is still `PreySense.exe` and its settings `preysense.json`, so updates, saved
+settings and the startup tasks carry over.
 Everything else is the original app, merged automatically from upstream every day.
 
 **Download:** the latest [Release](../../releases/latest) (`PreySense.exe`). It replaces the original exe; your settings carry over.
@@ -125,7 +127,7 @@ in Mode settings. Its fan curve starts as a custom curve that keeps the fans off
 RTX 68 °C when awake), runs them at the slowest speed until it is back down to 58 °C, and ramps up to 3600 rpm by
 94 °C. Silicon is fine at 70 °C (the CPU throttles itself near 100 °C); the trade-off is a warmer keyboard and
 underside. Reset or Auto in the fan curve window gives Eco's firmware curve instead. In every custom curve, fans
-now stop only 12 °C below the temperature that started them, so they don't start and stop every minute. The firmware sometimes takes the fans back by itself (after Modern Standby, which tells apps nothing, or a firmware mode change) and runs them at its own speed, about 1800 rpm, even when cool. So while the curve has a fan off, PreySense checks its measured speed every 30 seconds and sends the curve again if it's spinning; if the firmware keeps overriding it three times in a row, it checks only every 5 minutes. Factory defaults are shared with Eco. It can be picked as the battery or
+now stop only 12 °C below the temperature that started them, so they don't start and stop every minute. The firmware sometimes takes the fans back by itself (after Modern Standby, which tells apps nothing, or a firmware mode change) and runs them at its own speed, about 1800 rpm, even when cool. So while the curve has a fan off, PreySense checks its measured speed every 2 minutes and sends the curve again if it's spinning; if the firmware keeps overriding it three times in a row, it checks only every 5 minutes. Factory defaults are shared with Eco. It can be picked as the battery or
 AC mode, but isn't part of the Turbo-key cycle. If the firmware changes mode by itself (Mode key), PreySense
 follows it and Battery Max is left. Moving between Eco and Battery Max doesn't change the firmware's mode, so
 PreySense writes the CPU limits itself: the mode's own, or Eco's factory limits when it has none.
@@ -161,6 +163,18 @@ stays on its current mode. PreySense never restarts the RTX by itself, and no lo
 the board reports into it, "Not reported" when it doesn't), and how much of each second the CPU package spends in C2/C3/C6/C8/C10.
 It reads once a second only while the window is open. The C-state counters are read only on Intel CPUs known to
 have them (12th gen through Core Ultra 200).
+
+**Background energy use** (window hidden in the tray). With only the fan curve asking, temperatures are read every
+2 seconds instead of every second, and the RTX's temperature at most every 10 seconds: each read is three NVIDIA driver
+calls, and a call every second kept resetting the RTX's idle timer. With Sleep in Background the RTX guard looks
+every 5 seconds instead of 2 (the wake trace still sees programs as they open the RTX, and delivers its events every
+5 seconds). The RTX clock cap, while waiting for an asleep RTX, checks every 30 seconds instead of 5. Software keyboard
+effects don't rewrite a frame that hasn't changed, and the battery widget skips the C-state and Psys counters it doesn't
+show. Event-based watchers (keyboard hook, Acer key events, HID, window events) cost nothing while idle.
+
+**Windows power mode**: every mode switch PreySense makes also sets Windows' power mode (Settings → System → Power):
+Eco, Quiet and Battery Max use Best power efficiency, Balanced uses Balanced, Performance and Turbo use Best
+performance. So moving from Battery Max to Performance puts Windows back on Best performance.
 
 **Updates** (Settings → Updates → Check now, and automatically once at startup): checks this fork's releases.
 When a newer build is out it offers to install it: PreySense downloads `PreySense.exe` from the release, installs it

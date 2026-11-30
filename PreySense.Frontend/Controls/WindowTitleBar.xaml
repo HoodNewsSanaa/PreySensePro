@@ -12,7 +12,7 @@
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
             <Image Source="pack://application:,,,/appicon.ico" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"/>
-            <TextBlock Text="PreySense" Style="{DynamicResource WindowTitleTextStyle}"/>
+            <TextBlock Text="PreySense Pro" Style="{DynamicResource WindowTitleTextStyle}"/>
             <TextBlock x:Name="TitleText" Style="{DynamicResource WindowSubtitleTextStyle}"/>
             <TextBlock x:Name="SubtitleText" Style="{DynamicResource WindowSubtitleTextStyle}"/>
         </StackPanel>

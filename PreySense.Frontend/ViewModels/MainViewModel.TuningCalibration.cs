@@ -184,7 +184,7 @@ public partial class MainViewModel
             {
                 SetTuningEnabledState(false);
                 try { TuningStore.Update(cfg => cfg.General.HardwareTuningEnabled = false); } catch { }
-                DiagnosticMessage = "Tuning stays off — PreySense is shutting down.";
+                DiagnosticMessage = "Tuning stays off — PreySense Pro is shutting down.";
                 return;
             }
             gateHeld = true;

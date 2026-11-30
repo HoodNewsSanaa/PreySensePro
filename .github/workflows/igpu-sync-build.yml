@@ -121,15 +121,15 @@ jobs:
           [xml]$props = Get-Content Directory.Build.props
           $version = $props.Project.PropertyGroup.Version
           "tag=igpu-$version-$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT
-          "name=PreySense $version fork (build $env:GITHUB_RUN_NUMBER)" >> $env:GITHUB_OUTPUT
+          "name=PreySense Pro $version (build $env:GITHUB_RUN_NUMBER)" >> $env:GITHUB_OUTPUT
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           @"
-          PreySense $version from [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) (upstream ``${{ needs.sync.outputs.upstream_sha }}``) with battery and RTX power additions.
+          PreySense Pro: PreySense $version from [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) (upstream ``${{ needs.sync.outputs.upstream_sha }}``) with battery and RTX power additions.
 
           See [IGPU_ONLY.md](https://github.com/${{ github.repository }}/blob/preysense-pro/IGPU_ONLY.md) for what this fork adds.
           Built and tested automatically by GitHub Actions. Not code-signed: Windows SmartScreen may warn on first run.
 
-          To update: quit PreySense from the tray, replace PreySense.exe with this one, start it again as administrator.
+          To update: quit PreySense Pro from the tray, replace PreySense.exe with this one, start it again as administrator.
           "@ | Set-Content release_notes.md
 
       - name: Create release

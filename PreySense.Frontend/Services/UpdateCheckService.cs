@@ -23,7 +23,7 @@ namespace PreySense.Frontend.Services
             {
                 Timeout = TimeSpan.FromSeconds(8)
             };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("PreySense");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("PreySense Pro");
             return client;
         }
 
@@ -73,9 +73,9 @@ namespace PreySense.Frontend.Services
                     var dialog = new Views.CustomModalDialog
                     {
                         Owner = owner,
-                        Title = "PreySense — Update Available",
+                        Title = "PreySense Pro — Update Available",
                         HeaderSubtitle = " — Update Available",
-                        Message = LocalizationService.Format("Version {0} of PreySense is available.", latestTag),
+                        Message = LocalizationService.Format("Version {0} of PreySense Pro is available.", latestTag),
                         ConfirmText = "Download",
                         CancelText = LocalizationService.Translate("Skip this version"),
                         ShowCancelButton = true

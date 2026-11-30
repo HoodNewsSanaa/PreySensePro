@@ -263,7 +263,7 @@ public partial class MainViewModel
         CancelPendingModeSwitch();
         if (!await TryEnterModeSwitchGateAsync())
         {
-            DiagnosticMessage = "Tuning stays off — PreySense is shutting down.";
+            DiagnosticMessage = "Tuning stays off — PreySense Pro is shutting down.";
             return false;
         }
         IsBusy = true;

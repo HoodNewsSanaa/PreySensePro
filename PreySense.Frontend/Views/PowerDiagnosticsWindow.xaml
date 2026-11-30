@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         mc:Ignorable="d"
-        Title="PreySense &#x2022; Power Diagnostics"
+        Title="PreySense Pro &#x2022; Power Diagnostics"
         Width="420"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
@@ -75,7 +75,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock x:Name="CStateUnavailable" Visibility="Collapsed" TextWrapping="Wrap" Style="{StaticResource SettingLabelStyle}"
-                            Text="Package C-state counters are not available on this CPU or without the PreySense driver."/>
+                            Text="Package C-state counters are not available on this CPU or without the PreySense Pro driver."/>
                     </StackPanel>
                 </Border>
 

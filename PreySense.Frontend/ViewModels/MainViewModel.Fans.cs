@@ -306,7 +306,7 @@ public partial class MainViewModel
     // ── Fans that should be off (fork) ───────────────────────────────────────
 
     /// <summary>How long after a 0% request the fans have to spin down, and how often PreySense checks they did.</summary>
-    internal static readonly TimeSpan FanOffCheckInterval = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan FanOffCheckInterval = TimeSpan.FromMinutes(2);
     /// <summary>After this many re-sends in a row the firmware is ignoring 0%: check only every few minutes.</summary>
     private const int FanOffResendsBeforeBackoff = 3;
     private static readonly TimeSpan FanOffBackoffInterval = TimeSpan.FromMinutes(5);
@@ -319,7 +319,7 @@ public partial class MainViewModel
     /// The firmware takes the fans back by itself at times (after Modern Standby, which tells apps nothing, or a
     /// firmware mode change), and PreySense only writes when its target changes: with the curve at 0% the fans then
     /// ran at the firmware's own speed until the next temperature step. While a fan should be off, its measured
-    /// speed is checked every 30 seconds; if it's spinning, the curve is sent again.
+    /// speed is checked every 2 minutes (a backup: it's rare); if it's spinning, the curve is sent again.
     /// </summary>
     private void CheckFansStayedOffLocked(int cpu, int gpu)
     {

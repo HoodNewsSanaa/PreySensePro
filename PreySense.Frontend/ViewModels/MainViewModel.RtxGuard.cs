@@ -19,6 +19,11 @@ namespace PreySense.Frontend.ViewModels;
 public partial class MainViewModel
 {
     private static readonly TimeSpan RtxGuardInterval = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// Fork: while PreySense sleeps in the background the guard looks every 5 seconds. The wake trace still sees
+    /// every program that opens or wakes the RTX as it happens; the tick only has to notice the RTX awake.
+    /// </summary>
+    private static readonly TimeSpan RtxGuardBackgroundInterval = TimeSpan.FromSeconds(5);
     private static readonly object _rtxGuardGate = new();
     private Timer? _rtxGuardTimer;
     private bool _rtxGuardActive;
@@ -187,7 +192,8 @@ public partial class MainViewModel
         if (WatcherWanted)
         {
             _rtxGuardTimer ??= new Timer(_ => RtxGuardTick(), null, Timeout.Infinite, Timeout.Infinite);
-            _rtxGuardTimer.Change(RtxGuardInterval, RtxGuardInterval);
+            var interval = _backgroundAsleep ? RtxGuardBackgroundInterval : RtxGuardInterval;
+            _rtxGuardTimer.Change(interval, interval);
             StartWakeTracer();
         }
         else

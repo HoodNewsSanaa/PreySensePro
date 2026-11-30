@@ -297,7 +297,7 @@ public partial class MainViewModel
                     Owner = owner,
                     Topmost = owner is null,
                     WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
-                    Title = "PreySense — " + LocalizationService.Translate("Move apps"),
+                    Title = "PreySense Pro — " + LocalizationService.Translate("Move apps"),
                     HeaderSubtitle = " — " + LocalizationService.Translate("Move apps"),
                     Message = message,
                     ConfirmText = LocalizationService.Translate(confirm),

@@ -325,13 +325,13 @@ namespace PreySense.Frontend.ViewModels
             await SetBiosGpuModeAsync(
                 PreySense.Helpers.AcerWmi.GpuMux.Discrete,
                 "Would you like to switch to dGPU Only mode and restart now?",
-                "PreySense • Hardware Discrete GPU",
+                "PreySense Pro • Hardware Discrete GPU",
                 " • Hardware Display MUX");
         }
 
         private Task RestoreBiosAutomaticAsync() => SetBiosGpuModeAsync(
             AcerWmi.GpuMux.Automatic, "Would you like to switch to Auto and restart now?",
-            "PreySense • Auto", " • Auto");
+            "PreySense Pro • Auto", " • Auto");
 
         private async Task SetBiosGpuModeAsync(int muxMode, string message, string title, string subtitle)
         {

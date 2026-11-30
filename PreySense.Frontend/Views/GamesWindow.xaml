@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         xmlns:services="clr-namespace:PreySense.Frontend.Services"
-        Title="PreySense • Games" Width="500" SizeToContent="Height" MaxHeight="850"
+        Title="PreySense Pro • Games" Width="500" SizeToContent="Height" MaxHeight="850"
         WindowStartupLocation="CenterOwner" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource AppFontFamily}" ResizeMode="NoResize">
     <Border Style="{DynamicResource AppWindowShellStyle}">

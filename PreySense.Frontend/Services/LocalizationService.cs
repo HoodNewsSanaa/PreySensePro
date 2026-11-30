@@ -12,7 +12,7 @@ namespace PreySense.Frontend.Services;
 
 public static class LocalizationService
 {
-    private static readonly string[] TitlePrefixes = ["PreySense • ", "PreySense — ", " • ", " — "];
+    private static readonly string[] TitlePrefixes = ["PreySense Pro • ", "PreySense Pro — ", "PreySense • ", "PreySense — ", " • ", " — "];
     private static readonly ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, string>> Originals = new();
 
     public static string CurrentLanguage { get; private set; } = "en-US";

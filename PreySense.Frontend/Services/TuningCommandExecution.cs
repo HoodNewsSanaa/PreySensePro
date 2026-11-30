@@ -29,9 +29,9 @@ internal static class TuningCommandExecution
             Console.WriteLine("  --gpu-power-limit W       GPU runtime power limit");
             Console.WriteLine("  --clear-gpu-power-limit   Clear any active GPU runtime power limit");
             Console.WriteLine("  --minimized, --tray       Start the desktop app minimized to tray");
-            Console.WriteLine("  --version                 Show PreySense version");
+            Console.WriteLine("  --version                 Show PreySense Pro version");
             Console.WriteLine("  -h, -?, --help            Show this help message");
-            Console.WriteLine("Run --tune from an elevated terminal with the PreySense desktop app closed.");
+            Console.WriteLine("Run --tune from an elevated terminal with the PreySense Pro desktop app closed.");
             return 0;
         }
 
@@ -41,7 +41,7 @@ internal static class TuningCommandExecution
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? typeof(TuningCommandExecution).Assembly.GetName().Version?.ToString()
                 ?? "unknown";
-            Console.WriteLine($"PreySense {version}");
+            Console.WriteLine($"PreySense Pro {version}");
             return 0;
         }
 
@@ -54,7 +54,7 @@ internal static class TuningCommandExecution
         using var mutex = new Mutex(true, mutexName, out bool ownsMutex);
         if (!ownsMutex)
         {
-            Console.Error.WriteLine("Close the PreySense desktop app or wait for the other tuning command to finish.");
+            Console.Error.WriteLine("Close the PreySense Pro desktop app or wait for the other tuning command to finish.");
             return 3;
         }
 

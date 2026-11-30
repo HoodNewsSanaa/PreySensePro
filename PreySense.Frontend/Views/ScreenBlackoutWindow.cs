@@ -33,7 +33,7 @@ namespace PreySense.Frontend.Views
             Topmost = true;
             Background = Brushes.Black;
             Cursor = Cursors.None;
-            Title = "PreySense screen off";
+            Title = "PreySense Pro screen off";
             _inputWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = InputPollInterval };
             _inputWatch.Tick += (_, _) => { if (InputSinceShow()) Close(); };
             SourceInitialized += (_, _) => CoverAllScreens();

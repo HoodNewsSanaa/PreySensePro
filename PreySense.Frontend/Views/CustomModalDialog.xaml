@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         mc:Ignorable="d"
-        Title="PreySense"
+        Title="PreySense Pro"
         Width="440"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"

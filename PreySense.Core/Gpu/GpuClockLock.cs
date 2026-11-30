@@ -17,6 +17,11 @@ namespace PreySense.Gpu
         public const int MinimumMhz = 600;
         public const int MaximumMhz = 3500;
         private static readonly TimeSpan PendingCheckInterval = TimeSpan.FromSeconds(5);
+        /// <summary>
+        /// Fork: while the RTX sleeps the cap can't be sent and isn't needed, so its state is checked every 30 seconds
+        /// instead of every 5 (this could run for hours with the RTX guard keeping it asleep).
+        /// </summary>
+        private static readonly TimeSpan AsleepCheckInterval = TimeSpan.FromSeconds(30);
 
         private static readonly object Gate = new();
         private static int _desiredMhz;     // 0 = no cap wanted
@@ -94,7 +99,7 @@ namespace PreySense.Gpu
                 // Disabled in Device Manager: nothing to watch; MarkDriverRestarted sends it when the RTX comes back.
                 // Asleep: check Windows' cached state every few seconds without waking it.
                 if (disabled) StopTimerLocked();
-                else StartTimerLocked();
+                else StartTimerLocked(AsleepCheckInterval);
                 return false;
             }
 
@@ -133,10 +138,12 @@ namespace PreySense.Gpu
             lock (Gate) TryApplyLocked();
         }
 
-        private static void StartTimerLocked()
+        private static void StartTimerLocked() => StartTimerLocked(PendingCheckInterval);
+
+        private static void StartTimerLocked(TimeSpan interval)
         {
             _timer ??= new Timer(_ => OnTimer(), null, Timeout.Infinite, Timeout.Infinite);
-            _timer.Change(PendingCheckInterval, PendingCheckInterval);
+            _timer.Change(interval, interval);
         }
 
         private static void StopTimerLocked()

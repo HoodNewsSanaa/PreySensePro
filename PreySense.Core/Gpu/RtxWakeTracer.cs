@@ -334,7 +334,7 @@ public sealed class RtxWakeTracer : IDisposable
         BufferSize = 8,
         MinimumBuffers = 2,
         MaximumBuffers = 4,
-        FlushTimer = 1, // deliver within a second
+        FlushTimer = 5, // deliver within 5 seconds: well inside the 15-second match window, 5x fewer wake-ups
     };
 
     // ── P/Invoke ─────────────────────────────────────────────────────────────

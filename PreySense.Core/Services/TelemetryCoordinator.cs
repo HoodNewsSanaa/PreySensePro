@@ -216,6 +216,11 @@ public static class TelemetryCoordinator
     private const double StaleSnapshotSeconds = 4.0;
     private const double MaxThermalStalenessSeconds = 3.0;
     private const double MinDemandPollIntervalSeconds = 1.0;
+    /// <summary>
+    /// Fork: with only the fan curve asking (window hidden, no overlay), temperatures are read every 2 seconds
+    /// instead of every second. The curve has several degrees of hysteresis, so it reacts just the same.
+    /// </summary>
+    private const double FanOnlyPollIntervalMs = 2000;
 
     private static Func<TelemetrySnapshot>? _customFullSampler;
     private static Func<TelemetrySnapshot>? _customFanOnlySampler;
@@ -356,7 +361,11 @@ public static class TelemetryCoordinator
             bool needsHardware = (RequestedMetrics & TelemetryMetrics.Hardware) != TelemetryMetrics.None &&
                 (_metricSampler != null || _customFullSampler != null || _customFanOnlySampler != null);
             if (!_overlayActive && !needsHardware) { MasterTimer.Stop(); return; }
-            if (Volatile.Read(ref _cycleInProgress) == 0 && !MasterTimer.Enabled) MasterTimer.Start();
+            if (Volatile.Read(ref _cycleInProgress) == 0 && !MasterTimer.Enabled)
+            {
+                MasterTimer.Interval = HasFanOnlyDemand ? FanOnlyPollIntervalMs : 1000;
+                MasterTimer.Start();
+            }
         }
     }
 

@@ -87,10 +87,26 @@ namespace PreySense.Frontend.Services
             if (DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") != 1)
             {
                 NvmlHelper.Shutdown();
+                _fanOnlyGpuReadAt = 0;
                 return default;
+            }
+            // Fork: with only the fan curve asking (window hidden), the RTX's temperature is read at most every
+            // 10 seconds. Each read is three NVIDIA driver calls, and a call every second or two kept resetting the
+            // RTX's idle timer, so an RTX that woke briefly stayed awake.
+            if (TelemetryCoordinator.HasFanOnlyDemand && (metrics & TelemetryMetrics.Gpu) == TelemetryMetrics.GpuTemperature)
+            {
+                long now = Environment.TickCount64;
+                if (_fanOnlyGpuReadAt != 0 && now - _fanOnlyGpuReadAt < FanOnlyGpuReadIntervalMs) return _fanOnlyGpu;
+                _fanOnlyGpu = Gpu.ReadMetrics(metrics);
+                _fanOnlyGpuReadAt = now;
+                return _fanOnlyGpu;
             }
             return Gpu.ReadMetrics(metrics);
         }
+
+        private const long FanOnlyGpuReadIntervalMs = 10_000;
+        private NvidiaGpuControl.Metrics _fanOnlyGpu;
+        private long _fanOnlyGpuReadAt;
 
         CpuClockSnapshot ITelemetrySources.ReadCpuClockSnapshot(TelemetryMetrics requested) => ReadDriverClocks(requested);
 

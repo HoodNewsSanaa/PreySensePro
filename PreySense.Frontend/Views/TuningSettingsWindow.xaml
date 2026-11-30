@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         mc:Ignorable="d"
-        Title="PreySense &#x2022; Tuning Settings"
+        Title="PreySense Pro &#x2022; Tuning Settings"
         Width="460"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"

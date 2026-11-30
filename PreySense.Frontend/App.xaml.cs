@@ -76,7 +76,7 @@ namespace PreySense.Frontend
             if (_failureReported) return;
             _failureReported = true;
             string report = Services.StartupDiagnostics.CreateReport(exception);
-            try { MessageBox.Show(report, "PreySense could not start", MessageBoxButton.OK, MessageBoxImage.Error); }
+            try { MessageBox.Show(report, "PreySense Pro could not start", MessageBoxButton.OK, MessageBoxImage.Error); }
             catch { /* Logging must still work when Windows cannot display a dialog. */ }
         }
 

@@ -158,6 +158,16 @@ public class RtxWakeTracingTests
     }
 
     [TestMethod]
+    public void LightingFrames_AreComparedByColorNotName()
+    {
+        var a = new[] { System.Drawing.Color.Red, System.Drawing.Color.FromArgb(0, 0, 255), System.Drawing.Color.Black, System.Drawing.Color.White };
+        var b = new[] { System.Drawing.Color.FromArgb(255, 0, 0), System.Drawing.Color.Blue, System.Drawing.Color.FromArgb(0, 0, 0), System.Drawing.Color.FromArgb(255, 255, 255) };
+        Assert.IsTrue(PreySense.Rgb.CustomLightingEffectsEngine.SameFrame(a, b));
+        b[2] = System.Drawing.Color.FromArgb(1, 0, 0);
+        Assert.IsFalse(PreySense.Rgb.CustomLightingEffectsEngine.SameFrame(a, b));
+    }
+
+    [TestMethod]
     public void BatteryDriverReadings_BecomeWatts()
     {
         var discharging = PreySense.Core.Hardware.BatteryDriver.FromStatus(powerState: 0x2, capacity: 56_500, rate: -12_813);

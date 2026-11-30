@@ -6,7 +6,7 @@
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         xmlns:services="clr-namespace:PreySense.Frontend.Services"
         mc:Ignorable="d"
-        Title="PreySense • Settings"
+        Title="PreySense Pro • Settings"
         Width="480"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"

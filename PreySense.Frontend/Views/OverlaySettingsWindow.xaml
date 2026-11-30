@@ -6,7 +6,7 @@
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
         xmlns:services="clr-namespace:PreySense.Frontend.Services"
         mc:Ignorable="d"
-        Title="PreySense • Overlay Settings"
+        Title="PreySense Pro • Overlay Settings"
         Width="520"
         MinWidth="460"
         SizeToContent="Height"

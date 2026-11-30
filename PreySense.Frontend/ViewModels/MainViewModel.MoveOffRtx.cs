@@ -42,7 +42,7 @@ public partial class MainViewModel
                 return ("The RTX is driving a screen right now, so it can't be restarted. Switch the display to the integrated GPU first.", Array.Empty<string>());
             var apps = await Task.Run(() => _hw.GetDiscreteGpuAppNames());
             if (apps is null)
-                return ("PreySense couldn't read which apps use the RTX. Try again in a moment.", Array.Empty<string>());
+                return ("PreySense Pro couldn't read which apps use the RTX. Try again in a moment.", Array.Empty<string>());
             var list = apps.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (list.Count == 0)
             {
@@ -57,7 +57,7 @@ public partial class MainViewModel
         catch (Exception ex)
         {
             AppLogger.Error("[Move off RTX] " + ex.Message);
-            return ("PreySense couldn't check the RTX: " + ex.Message, Array.Empty<string>());
+            return ("PreySense Pro couldn't check the RTX: " + ex.Message, Array.Empty<string>());
         }
     }
 

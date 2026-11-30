@@ -501,9 +501,9 @@ public class ForkModeExtrasTests
     {
         string sha = new string('b', 64);
         string good = $$"""
-            {"tag_name":"igpu-3.1.4-12","html_url":"https://github.com/HoodNewsSanaa/PreySenseiGPUMode/releases/tag/igpu-3.1.4-12",
+            {"tag_name":"igpu-3.1.4-12","html_url":"https://github.com/HoodNewsSanaa/PreySensePro/releases/tag/igpu-3.1.4-12",
              "assets":[{"name":"PreySense.exe","size":2885124,
-               "browser_download_url":"https://github.com/HoodNewsSanaa/PreySenseiGPUMode/releases/download/igpu-3.1.4-12/PreySense.exe",
+               "browser_download_url":"https://github.com/HoodNewsSanaa/PreySensePro/releases/download/igpu-3.1.4-12/PreySense.exe",
                "digest":"sha256:{{sha}}"}]}
             """;
         var release = PreySense.Frontend.Services.ForkUpdateService.ParseRelease(good);
@@ -512,7 +512,7 @@ public class ForkModeExtrasTests
         Assert.AreEqual(sha, release.Sha256);
 
         Assert.IsNull(PreySense.Frontend.Services.ForkUpdateService.ParseRelease(good.Replace("sha256:" + sha, "md5:abc")));
-        Assert.IsNull(PreySense.Frontend.Services.ForkUpdateService.ParseRelease(good.Replace("https://github.com/HoodNewsSanaa/PreySenseiGPUMode/releases/download", "http://evil.example")));
+        Assert.IsNull(PreySense.Frontend.Services.ForkUpdateService.ParseRelease(good.Replace("https://github.com/HoodNewsSanaa/PreySensePro/releases/download", "http://evil.example")));
         Assert.IsNull(PreySense.Frontend.Services.ForkUpdateService.ParseRelease(good.Replace("igpu-3.1.4-12\",\"html", "v3.1.4\",\"html")));
     }
 }

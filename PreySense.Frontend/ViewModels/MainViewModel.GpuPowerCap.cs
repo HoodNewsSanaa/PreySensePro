@@ -19,7 +19,7 @@ public partial class MainViewModel
                 return string.Empty;
             int watts = (int)Math.Round(GpuPowerCapState.HigherPriorityOverrideMilliwatts.Value / 1000.0);
             return LocalizationService.Format(
-                "Another power limit ({0} W) is currently overriding PreySense's GPU power limit.",
+                "Another power limit ({0} W) is currently overriding PreySense Pro's GPU power limit.",
                 watts);
         }
     }

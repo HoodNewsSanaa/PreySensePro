@@ -75,7 +75,8 @@ public sealed class PowerDiagnosticsSampler
 
     public bool PackageCStatesSupported => _cStatesSupported;
 
-    public PowerDiagnosticsSnapshot Sample()
+    /// <param name="includeDetail">False skips the package C-state and Psys counters (the battery widget shows neither).</param>
+    public PowerDiagnosticsSnapshot Sample(bool includeDetail = true)
     {
         var (onAc, percent) = ReadSystemPowerStatus();
         var (discharge, charge, batteryOnline, remainingWh) = ReadBatteryFromDriver() ?? ReadBatteryStatus();
@@ -83,8 +84,8 @@ public sealed class PowerDiagnosticsSampler
         double? package = ReadEnergyWatts(MsrPackageEnergy, _packageEnergy);
         // Psys: only on the Intel models whose counters are known (an MSR a CPU lacks can crash it). Many boards
         // leave it unconnected, so it reads 0 there (shown as unavailable).
-        double? platform = _cStatesSupported ? ReadEnergyWatts(MsrPlatformEnergy, _platformEnergy) : null;
-        var cStates = ReadPackageCStates();
+        double? platform = includeDetail && _cStatesSupported ? ReadEnergyWatts(MsrPlatformEnergy, _platformEnergy) : null;
+        var cStates = includeDetail ? ReadPackageCStates() : Array.Empty<PackageCStateResidency>();
         int? gpuState = null;
         bool? gpuDisabled = null;
         try

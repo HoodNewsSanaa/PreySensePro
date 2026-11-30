@@ -24,7 +24,7 @@ namespace PreySense.Frontend.Services
     /// </summary>
     public static class ForkUpdateService
     {
-        public const string Repository = "HoodNewsSanaa/PreySenseiGPUMode";
+        public const string Repository = "HoodNewsSanaa/PreySensePro";
         private const string LatestReleaseApi = "https://api.github.com/repos/" + Repository + "/releases/latest";
         private const string ReleasesPage = "https://github.com/" + Repository + "/releases";
         private const string AssetName = "PreySense.exe";
@@ -132,7 +132,7 @@ namespace PreySense.Frontend.Services
         {
             if (CurrentBuild == 0)
             {
-                await InformAsync(LocalizationService.Translate("This copy of PreySense wasn't built by the fork's release workflow, so it can't update itself."));
+                await InformAsync(LocalizationService.Translate("This copy of PreySense Pro wasn't built by the fork's release workflow, so it can't update itself."));
                 return;
             }
             try
@@ -140,7 +140,7 @@ namespace PreySense.Frontend.Services
                 var release = await FetchLatestAsync();
                 if (release is null || !IsNewer(release, CurrentVersion, CurrentBuild))
                 {
-                    await InformAsync(LocalizationService.Format("PreySense is up to date (build {0}).", CurrentBuild));
+                    await InformAsync(LocalizationService.Format("PreySense Pro is up to date (build {0}).", CurrentBuild));
                     return;
                 }
                 _pending = release;
@@ -165,7 +165,7 @@ namespace PreySense.Frontend.Services
             {
                 _prompted = true;
                 bool install = await OnUiAsync(() => Ask(
-                    LocalizationService.Format("A new PreySense build {0} is available (you have build {1}). Update now? PreySense will restart.",
+                    LocalizationService.Format("A new PreySense Pro build {0} is available (you have build {1}). Update now? PreySense Pro will restart.",
                         release.Build, CurrentBuild),
                     LocalizationService.Translate("Update"),
                     LocalizationService.Translate("Later")));
@@ -194,7 +194,7 @@ namespace PreySense.Frontend.Services
         private static async Task<string?> DownloadAndSwapAsync(ForkRelease release)
         {
             string? current = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(current) || !File.Exists(current)) return "PreySense couldn't find its own exe.";
+            if (string.IsNullOrEmpty(current) || !File.Exists(current)) return "PreySense Pro couldn't find its own exe.";
             string folder = Path.GetDirectoryName(current)!;
             string staged = Path.Combine(folder, "PreySense.update.tmp");
             string backup = Path.Combine(folder, BackupName);
@@ -297,7 +297,7 @@ namespace PreySense.Frontend.Services
             var dialog = new Views.CustomModalDialog
             {
                 Owner = owner,
-                Title = "PreySense — Update Available",
+                Title = "PreySense Pro — Update Available",
                 HeaderSubtitle = " — Update Available",
                 Message = message,
                 ConfirmText = confirm,
@@ -313,7 +313,7 @@ namespace PreySense.Frontend.Services
             new Views.CustomModalDialog
             {
                 Owner = owner,
-                Title = "PreySense — Update",
+                Title = "PreySense Pro — Update",
                 HeaderSubtitle = " — Update",
                 Message = message,
                 ConfirmText = "OK",

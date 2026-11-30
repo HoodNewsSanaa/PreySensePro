@@ -168,7 +168,7 @@ internal static partial class UiText
         ["Would you like to switch to dGPU Only mode and restart now?"] = "切换到仅独显模式并立即重启？",
         ["Would you like to switch to Auto and restart now?"] = "切换到自动模式并立即重启？",
         ["Apply & Restart Now"] = "应用并立即重启",
-        ["Version {0} of PreySense is available."] = "PreySense {0} 已发布。",
+        ["Version {0} of PreySense Pro is available."] = "PreySense Pro {0} 已发布。",
         ["Download"] = "下载",
         ["Later"] = "稍后",
         [" — Update Available"] = " — 有可用更新",

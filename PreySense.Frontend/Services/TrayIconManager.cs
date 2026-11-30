@@ -221,7 +221,7 @@ namespace PreySense.Frontend.Services
                 uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
                 uCallbackMessage = WM_TRAY_CALLBACK,
                 hIcon = _hIcon,
-                szTip = "PreySense"
+                szTip = "PreySense Pro"
             };
 
             _isCreated = Shell_NotifyIcon(NIM_ADD, ref _nid);
@@ -351,7 +351,7 @@ namespace PreySense.Frontend.Services
             IntPtr hMenu = CreatePopupMenu();
             if (hMenu == IntPtr.Zero) return;
 
-            AppendMenu(hMenu, MF_STRING, CMD_OPEN, "PreySense");
+            AppendMenu(hMenu, MF_STRING, CMD_OPEN, "PreySense Pro");
             AppendMenu(hMenu, MF_SEPARATOR, 0, string.Empty);
             AppendMenu(hMenu, MF_STRING, CMD_QUIT, LocalizationService.Translate("Quit"));
 

@@ -55,8 +55,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsSleepInBackgroundEnabled));
         if (!enabled) SetBackgroundSleep(false);
         DiagnosticMessage = enabled
-            ? "PreySense will sleep while its window is hidden or minimized."
-            : "PreySense will keep running normally in the background.";
+            ? "PreySense Pro will sleep while its window is hidden or minimized."
+            : "PreySense Pro will keep running normally in the background.";
     }
 
     /// <summary>
@@ -80,6 +80,9 @@ public partial class MainViewModel
             // Off the UI thread: Shutdown waits for any NVML call in progress, which can take a moment.
             _ = System.Threading.Tasks.Task.Run(() => { try { PreySense.Gpu.NvmlHelper.Shutdown(); } catch { } });
         }
+        // The RTX guard looks less often while asleep in the background.
+        if (_rtxGuardTimer is not null)
+            lock (_rtxGuardGate) { if (WatcherWanted) UpdateWatcherTimerLocked(); }
         AppLogger.Log(asleep ? "[Background sleep] Sleeping." : "[Background sleep] Awake.");
     }
 
