@@ -184,6 +184,11 @@ public class ForkModeExtrasTests
             vm.EfficiencyModeSetter = on => calls.Add(on);
 
             Assert.IsTrue(vm.IsSleepInBackgroundEnabled); // on by default
+            vm.SetBackgroundSleep(true); // still restoring startup settings: stays awake
+            Assert.IsFalse(vm.IsBackgroundAsleep);
+            Assert.AreEqual(0, calls.Count);
+            vm.FinishStartupWork(); // the window is still hidden: sleeps now
+            Assert.IsTrue(vm.IsBackgroundAsleep);
             vm.SetBackgroundSleep(true);
             vm.SetBackgroundSleep(true); // no repeat
             Assert.IsTrue(vm.IsBackgroundAsleep);

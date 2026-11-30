@@ -52,6 +52,19 @@ public class StartupTaskRegistrationTests
     }
 
     [TestMethod]
+    public void OldBelowNormalPriorityTask_IsReRegisteredAtNormalPriority()
+    {
+        var doc = XDocument.Parse(BuildLogonTaskXml(_exe, User));
+        Assert.AreEqual("4", doc.Descendants(Ns + "Priority").Single().Value);
+        doc.Descendants(Ns + "Priority").Single().Remove(); // Task Scheduler drops the default 7
+        Assert.IsFalse(MatchesTaskXml(doc.ToString(), _exe, User));
+        var fake = new Scheduler { Xml = doc.ToString() };
+        Assert.IsTrue(Create(fake).ReconcileExisting());
+        Assert.AreEqual(1, fake.Creates);
+        Assert.IsTrue(MatchesTaskXml(BuildLogonTaskXml(_exe, User), _exe, User));
+    }
+
+    [TestMethod]
     public void AnotherUsersTask_IsNotReportedEnabledOrTakenOver()
     {
         var fake = new Scheduler { Xml = BuildLogonTaskXml(_exe, "S-1-5-21-9-9-9-1002") };
@@ -117,6 +130,7 @@ public class StartupTaskRegistrationTests
                   <StopOnIdleEnd>false</StopOnIdleEnd>
                   <RestartOnIdle>false</RestartOnIdle>
                 </IdleSettings>
+                <Priority>4</Priority>
               </Settings>
               <Triggers><LogonTrigger /></Triggers>
               <Actions Context="Author">

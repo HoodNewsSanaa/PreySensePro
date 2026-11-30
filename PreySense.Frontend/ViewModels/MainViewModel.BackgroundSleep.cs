@@ -14,6 +14,19 @@ namespace PreySense.Frontend.ViewModels;
 public partial class MainViewModel
 {
     private bool _backgroundAsleep;
+    private bool _startupWorkDone;
+    private bool _lastWindowAway;
+
+    /// <summary>Longest the startup restore may hold off efficiency mode, if a step hangs.</summary>
+    internal static readonly TimeSpan StartupSleepHoldLimit = TimeSpan.FromSeconds(30);
+
+    /// <summary>Startup settings are applied: from now on a hidden window lets PreySense sleep. UI thread.</summary>
+    internal void FinishStartupWork()
+    {
+        if (_startupWorkDone) return;
+        _startupWorkDone = true;
+        SetBackgroundSleep(_lastWindowAway);
+    }
 
     /// <summary>Test seam: applies or removes efficiency mode for this process.</summary>
     internal Action<bool>? EfficiencyModeSetter { get; set; }
@@ -52,7 +65,9 @@ public partial class MainViewModel
     /// </summary>
     internal void SetBackgroundSleep(bool windowAway)
     {
-        bool asleep = windowAway && !_disposed && IsSleepInBackgroundEnabled;
+        _lastWindowAway = windowAway;
+        // PreySense starts hidden at logon; efficiency mode would slow down restoring the mode, tuning and lighting.
+        bool asleep = windowAway && _startupWorkDone && !_disposed && IsSleepInBackgroundEnabled;
         if (asleep == _backgroundAsleep) return;
         _backgroundAsleep = asleep;
 

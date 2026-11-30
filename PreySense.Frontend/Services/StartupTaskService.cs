@@ -19,6 +19,12 @@ namespace PreySense.Frontend.Services
         public static bool SetStartupEnabled(bool enable) => Registration.SetEnabled(enable);
         public static bool ReconcileExistingTask() => Registration.ReconcileExisting();
 
+        /// <summary>
+        /// Fork: normal priority. Task Scheduler's default (7) starts PreySense with below-normal CPU and low disk
+        /// priority, which made it slow to restore the mode and lighting while Windows was still busy after logon.
+        /// </summary>
+        internal const int StartupTaskPriority = 4;
+
         public static string BuildLogonTaskXml(string exePath, string userId)
         {
             string command = SecurityElement.Escape(exePath) ?? exePath;
@@ -53,7 +59,7 @@ namespace PreySense.Frontend.Services
                     <Enabled>true</Enabled>
                     <Hidden>false</Hidden>
                     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                    <Priority>7</Priority>
+                    <Priority>{StartupTaskPriority}</Priority>
                   </Settings>
                   <Triggers>
                     <LogonTrigger>
@@ -215,6 +221,7 @@ namespace PreySense.Frontend.Services
                     ValueOrDefault(settings, ns + "StopIfGoingOnBatteries") == "false" &&
                     ValueOrDefault(settings, ns + "StartWhenAvailable", "true") == "true" &&
                     ValueOrDefault(settings, ns + "ExecutionTimeLimit", "PT0S") == "PT0S" &&
+                    ValueOrDefault(settings, ns + "Priority", "7") == StartupTaskPriority.ToString() &&
                     ValueOrDefault(settings, ns + "MultipleInstancesPolicy", "IgnoreNew") == "IgnoreNew" &&
                     ValueOrDefault(settings, ns + "RunOnlyIfIdle", "false") == "false" &&
                     ValueOrDefault(settings, ns + "RunOnlyIfNetworkAvailable", "false") == "false" &&

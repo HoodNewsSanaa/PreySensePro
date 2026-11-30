@@ -161,12 +161,25 @@ namespace PreySense.Frontend.ViewModels
 
         private async Task InitializeSessionAsync()
         {
+            // Fork: efficiency mode waits until the startup restore is done; a failed startup ends the wait too.
+            try { await InitializeSessionCoreAsync(); }
+            catch
+            {
+                try { await _dispatcher.InvokeAsync(FinishStartupWork); } catch { }
+                throw;
+            }
+        }
+
+        private async Task InitializeSessionCoreAsync()
+        {
             await _applicationReady.Task;
             if (_disposed) return;
             await RestoreSessionSettingsAsync("startup");
             if (_disposed) return;
-            _ = EnsureDiscreteGpuEnabledAsync("startup");
-            _ = ApplyStartupLightingAsync();
+            var gpuStartup = EnsureDiscreteGpuEnabledAsync("startup");
+            var lightingStartup = ApplyStartupLightingAsync();
+            _ = Task.WhenAll(gpuStartup, lightingStartup).WaitAsync(StartupSleepHoldLimit).ContinueWith(
+                _ => _dispatcher.InvokeAsync(FinishStartupWork), TaskScheduler.Default);
             await _dispatcher.InvokeAsync(InitializeGameMode);
             if (_disposed)
                 return;
