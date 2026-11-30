@@ -160,6 +160,18 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(15)]
         public bool RtxGuardDisabledAudio { get; set; }
 
+        /// <summary>Fork: the power plan that was active before a mode switched plans, to switch back to.</summary>
+        [JsonPropertyOrder(15)]
+        public string? OriginalPowerPlan { get; set; }
+
+        /// <summary>Fork: the power plan PreySense last switched to.</summary>
+        [JsonPropertyOrder(15)]
+        public string? LastAppliedPowerPlan { get; set; }
+
+        /// <summary>Fork: the "PreySense Highest Performance" plan PreySense made, if any.</summary>
+        [JsonPropertyOrder(15)]
+        public string? PreySensePowerPlan { get; set; }
+
         /// <summary>Driver-read factory profiles, saved only after all five modes were captured.</summary>
         [JsonPropertyOrder(14)]
         public Dictionary<string, ModeTuningConfig> FactoryDefaults { get; set; } = new();
@@ -239,6 +251,9 @@ namespace PreySense.Core.Configuration
             RtxGuardVulkanHidden = RtxGuardVulkanHidden,
             RtxGuardVulkanOriginal = RtxGuardVulkanOriginal,
             RtxGuardDisabledAudio = RtxGuardDisabledAudio,
+            OriginalPowerPlan = OriginalPowerPlan,
+            LastAppliedPowerPlan = LastAppliedPowerPlan,
+            PreySensePowerPlan = PreySensePowerPlan,
             FactoryDefaults = FactoryDefaults?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value?.Clone()!)!,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
@@ -409,7 +424,8 @@ namespace PreySense.Core.Configuration
 
         /// <summary>
         /// Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to (while
-        /// Intel drives the screen), so they start again on the integrated GPU.
+        /// Intel drives the screen), so they start again on the integrated GPU. False never moves apps between the
+        /// GPUs in this mode (no prompt, no restarts); null asks first.
         /// </summary>
         [JsonPropertyOrder(26)]
         public bool? AutoMoveAppsOffRtx { get; set; }
@@ -420,6 +436,35 @@ namespace PreySense.Core.Configuration
         /// </summary>
         [JsonPropertyOrder(27)]
         public bool? KeepAllCoresUnparked { get; set; }
+
+        /// <summary>
+        /// Fork: the Windows power plan (its GUID) this mode switches to; null leaves the plan alone. Windows'
+        /// own plan is saved and switched back to for modes that set none.
+        /// </summary>
+        [JsonPropertyOrder(28)]
+        public string? PowerPlan { get; set; }
+
+        /// <summary>
+        /// Fork (ParkControl section): minimum unparked cores in percent for both core classes; null leaves Windows'
+        /// value. Older configs used <see cref="KeepAllCoresUnparked"/> = true, read as 100.
+        /// </summary>
+        [JsonPropertyOrder(29)]
+        public int? UnparkedCoresPercent { get; set; }
+
+        /// <summary>Fork (ParkControl section): minimum processor state in percent; 100 turns frequency scaling off. Null leaves Windows' value.</summary>
+        [JsonPropertyOrder(30)]
+        public int? MinProcessorStatePercent { get; set; }
+
+        /// <summary>
+        /// Fork (ParkControl section, Dynamic Boost): the power plan (GUID) to switch to after <see cref="IdleMinutes"/>
+        /// without keyboard, mouse or touch input; the mode's own plan comes back on the next input. Null = off.
+        /// </summary>
+        [JsonPropertyOrder(31)]
+        public string? IdlePowerPlan { get; set; }
+
+        /// <summary>Fork (Dynamic Boost): minutes without input before the idle plan; null = 5.</summary>
+        [JsonPropertyOrder(32)]
+        public int? IdleMinutes { get; set; }
     }
 
     /// <summary>Fork: a power plan value PreySense holds, and Windows' AC/DC values from before.</summary>

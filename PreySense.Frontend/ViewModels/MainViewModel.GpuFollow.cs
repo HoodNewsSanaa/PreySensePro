@@ -161,12 +161,25 @@ public partial class MainViewModel
         });
     }
 
-    internal bool AutoMoveAppsOffRtxForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).AutoMoveAppsOffRtx == true;
+    /// <summary>How a mode moves apps between the GPUs: <see cref="AppMoveAsk"/>, <see cref="AppMoveAuto"/> or <see cref="AppMoveNever"/>.</summary>
+    internal const int AppMoveAsk = 0, AppMoveAuto = 1, AppMoveNever = 2;
 
-    internal void SetAutoMoveAppsOffRtxForModeIndex(int modeIndex, bool enabled)
+    internal int AppMoveForModeIndex(int modeIndex) => AppMoveFrom(SavedTuningMode(modeIndex).AutoMoveAppsOffRtx);
+
+    private static int AppMoveFrom(bool? setting) => setting switch { true => AppMoveAuto, false => AppMoveNever, _ => AppMoveAsk };
+
+    internal void SetAppMoveForModeIndex(int modeIndex, int choice)
     {
         byte mode = ModeIndexToByte(modeIndex);
-        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).AutoMoveAppsOffRtx = enabled ? true : null);
+        bool? value = choice switch { AppMoveAuto => true, AppMoveNever => false, _ => null };
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).AutoMoveAppsOffRtx = value);
+    }
+
+    /// <summary>Fork: true when the mode is set to never move apps between the GPUs (no prompt, no restarts).</summary>
+    private bool NeverMoveAppsFor(byte mode)
+    {
+        try { return ProfileForMode((TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning, mode).AutoMoveAppsOffRtx == false; }
+        catch { return false; }
     }
 
     /// <summary>Fork: true when the mode restarts the apps still on the RTX without asking when it's switched to.</summary>
@@ -207,6 +220,11 @@ public partial class MainViewModel
     /// prompt (each is closed as with its own close button, so an app with unsaved work can still keep itself open).</param>
     private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true)
     {
+        if (NeverMoveAppsFor(ActivePowerMode))
+        {
+            AppLogger.Log($"[GPU follow] {GetModeTitle(ActivePowerMode)} is set not to move apps between the GPUs.");
+            return;
+        }
         var nvidia = RtxGuard.NvidiaAdapterLuids();
         if (nvidia.Count == 0) return;
         var pairs = RtxGuard.ProcessesByAdapter();

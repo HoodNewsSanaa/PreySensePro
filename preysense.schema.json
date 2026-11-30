@@ -102,12 +102,37 @@
               "AutoMoveAppsOffRtx": {
                 "type": ["boolean", "null"],
                 "title": "Move apps off the RTX automatically",
-                "description": "Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to while Intel drives the screen."
+                "description": "Fork: true restarts the apps still on the RTX, without asking, each time this mode is switched to while Intel drives the screen. False never moves apps between the GPUs in this mode (no prompt, no restarts); null asks first."
               },
               "KeepAllCoresUnparked": {
                 "type": ["boolean", "null"],
                 "title": "Keep all cores unparked",
                 "description": "Fork: true sets Windows' core parking minimum cores to 100% for both core classes in this mode; Windows' values are written back for other modes."
+              },
+              "PowerPlan": {
+                "type": ["string", "null"],
+                "title": "Windows power plan",
+                "description": "Fork: GUID of the Windows power plan this mode switches to (for example Bitsum Highest Performance when ParkControl is installed); null leaves the plan alone. Windows' own plan is switched back to for modes that set none."
+              },
+              "UnparkedCoresPercent": {
+                "type": ["integer", "null"], "minimum": 0, "maximum": 100,
+                "title": "Core parking (minimum unparked cores, %)",
+                "description": "Fork (ParkControl section): Windows' core parking minimum cores for both core classes in this mode; 100 keeps every core unparked. Null leaves Windows' value."
+              },
+              "MinProcessorStatePercent": {
+                "type": ["integer", "null"], "minimum": 0, "maximum": 100,
+                "title": "Minimum processor state (%)",
+                "description": "Fork (ParkControl section): 100 turns frequency scaling off. Null leaves Windows' value."
+              },
+              "IdlePowerPlan": {
+                "type": ["string", "null"],
+                "title": "Dynamic Boost: plan when idle",
+                "description": "Fork (ParkControl section): GUID of the power plan used after IdleMinutes without input; the mode's plan comes back on the next input. Null turns Dynamic Boost off."
+              },
+              "IdleMinutes": {
+                "type": ["integer", "null"], "minimum": 1, "maximum": 120,
+                "title": "Dynamic Boost: idle after (minutes)",
+                "description": "Fork: minutes without keyboard, mouse or touch input before the idle plan. Null means 5."
               },
               "GpuPowerCapWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
               "ApplyCpuBoost": { "type": "boolean", "default": false },

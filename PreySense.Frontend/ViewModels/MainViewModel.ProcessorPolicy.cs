@@ -42,12 +42,40 @@ public partial class MainViewModel
         if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
     }
 
-    internal bool KeepAllCoresUnparkedForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).KeepAllCoresUnparked == true;
+    internal bool KeepAllCoresUnparkedForModeIndex(int modeIndex) => UnparkedCoresForModeIndex(modeIndex) == ProcessorPolicySettings.AllCoresUnparked;
 
-    internal async Task SetKeepAllCoresUnparkedForModeIndexAsync(int modeIndex, bool keep)
+    internal async Task SetKeepAllCoresUnparkedForModeIndexAsync(int modeIndex, bool keep) =>
+        await SetUnparkedCoresForModeIndexAsync(modeIndex, keep ? ProcessorPolicySettings.AllCoresUnparked : null);
+
+    /// <summary>Fork (ParkControl section): minimum unparked cores in percent; null = Windows decides.</summary>
+    internal int? UnparkedCoresForModeIndex(int modeIndex) => UnparkedCoresFor(SavedTuningMode(modeIndex));
+
+    private static int? UnparkedCoresFor(ModeTuningConfig profile) =>
+        ProcessorPolicySettings.IsValidPercent(profile.UnparkedCoresPercent) ? profile.UnparkedCoresPercent
+        : profile.KeepAllCoresUnparked == true ? ProcessorPolicySettings.AllCoresUnparked : null;
+
+    internal async Task SetUnparkedCoresForModeIndexAsync(int modeIndex, int? percent)
     {
+        if (!ProcessorPolicySettings.IsValidPercent(percent)) percent = null;
         byte mode = ModeIndexToByte(modeIndex);
-        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).KeepAllCoresUnparked = keep ? true : null);
+        TuningStore.Update(cfg =>
+        {
+            var profile = ProfileForMode(cfg.Tuning, mode);
+            profile.UnparkedCoresPercent = percent;
+            profile.KeepAllCoresUnparked = null; // replaced by the percentage
+        });
+        if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
+    }
+
+    /// <summary>Fork (ParkControl section): minimum processor state in percent; 100 = frequency scaling off; null = Windows decides.</summary>
+    internal int? MinProcessorStateForModeIndex(int modeIndex) =>
+        ProcessorPolicySettings.IsValidPercent(SavedTuningMode(modeIndex).MinProcessorStatePercent) ? SavedTuningMode(modeIndex).MinProcessorStatePercent : null;
+
+    internal async Task SetMinProcessorStateForModeIndexAsync(int modeIndex, int? percent)
+    {
+        if (!ProcessorPolicySettings.IsValidPercent(percent)) percent = null;
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).MinProcessorStatePercent = percent);
         if (mode == ActivePowerMode) await Task.Run(() => ApplyProcessorPolicyForMode(mode));
     }
 
@@ -72,9 +100,13 @@ public partial class MainViewModel
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.EppEfficientCores, epp);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.LongThreadScheduling, scheduling);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.ShortThreadScheduling, scheduling);
-            int? unparked = profile.KeepAllCoresUnparked == true ? ProcessorPolicySettings.AllCoresUnparked : null;
+            if (_dynamicBoostIdle) return; // Dynamic Boost idle plan: it keeps its own core parking and frequency scaling
+            int? unparked = UnparkedCoresFor(profile);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.UnparkedCoresEfficient, unparked);
             ApplyHeldPlanSetting(mode, ProcessorPolicySettings.UnparkedCoresPerformance, unparked);
+            int? minState = ProcessorPolicySettings.IsValidPercent(profile.MinProcessorStatePercent) ? profile.MinProcessorStatePercent : null;
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MinStateEfficientCores, minState);
+            ApplyHeldPlanSetting(mode, ProcessorPolicySettings.MinStatePerformanceCores, minState);
         }
         catch (Exception ex)
         {

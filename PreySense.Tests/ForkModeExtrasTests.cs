@@ -396,6 +396,151 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void PowerPlan_SwitchesPerModeAndBackToWindowsPlan()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySensePlan-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var balanced = PreySense.Mode.WindowsPowerPlans.Balanced;
+            var bitsum = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config => config.Tuning.Eco.PowerPlan = bitsum.ToString("D"));
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            Guid? active = balanced;
+            vm.PowerPlanLister = () => new[]
+            {
+                new PreySense.Mode.WindowsPowerPlan(balanced, "Balanced"),
+                new PreySense.Mode.WindowsPowerPlan(bitsum, "Bitsum Highest Performance"),
+                new PreySense.Mode.WindowsPowerPlan(other, "Power saver"),
+            };
+            vm.ActivePowerPlanReader = () => active;
+            vm.PowerPlanActivator = id => { active = id; return true; };
+
+            Assert.AreEqual(bitsum, vm.PowerPlanForModeIndex(0)); // index 0 is Eco
+            vm.ApplyPowerPlanForMode(6); // Eco switches to Bitsum
+            Assert.AreEqual(bitsum, active);
+            Assert.AreEqual(balanced.ToString("D"), store.GetCurrent().Tuning.OriginalPowerPlan);
+
+            vm.ApplyPowerPlanForMode(4); // Performance sets no plan: back to Windows' plan
+            Assert.AreEqual(balanced, active);
+            Assert.IsNull(store.GetCurrent().Tuning.OriginalPowerPlan);
+
+            vm.ApplyPowerPlanForMode(6);
+            active = other;              // the user picks a plan themselves
+            vm.ApplyPowerPlanForMode(4); // ...and it stays
+            Assert.AreEqual(other, active);
+            Assert.IsNull(store.GetCurrent().Tuning.OriginalPowerPlan);
+
+            Assert.IsTrue(PreySense.Mode.WindowsPowerPlans.IsBitsumPlan("Bitsum Highest Performance"));
+            Assert.IsFalse(PreySense.Mode.WindowsPowerPlans.IsBitsumPlan("Balanced"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
+    public void DynamicBoost_UsesTheIdlePlanWithoutInputAndComesBackOnInput()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseBoost-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var balanced = PreySense.Mode.WindowsPowerPlans.Balanced;
+            var fast = Guid.NewGuid();
+            var saver = Guid.NewGuid();
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config =>
+            {
+                config.Tuning.Eco.PowerPlan = fast.ToString("D");
+                config.Tuning.Eco.IdlePowerPlan = saver.ToString("D");
+                config.Tuning.Eco.IdleMinutes = 2;
+            });
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            Guid? active = balanced;
+            TimeSpan? idleFor = TimeSpan.Zero;
+            vm.PowerPlanLister = () => new[]
+            {
+                new PreySense.Mode.WindowsPowerPlan(balanced, "Balanced"),
+                new PreySense.Mode.WindowsPowerPlan(fast, "PreySense Highest Performance"),
+                new PreySense.Mode.WindowsPowerPlan(saver, "Power saver"),
+            };
+            vm.ActivePowerPlanReader = () => active;
+            vm.PowerPlanActivator = id => { active = id; return true; };
+            vm.LastInputReader = () => idleFor;
+            bool displayKeptOn = false;
+            vm.DisplayKeptOnReader = () => displayKeptOn;
+
+            Assert.AreEqual(2, vm.IdleMinutesForModeIndex(0));
+            vm.ApplyPowerPlanForMode(6); // Eco, in use: the mode's plan
+            Assert.AreEqual(fast, active);
+
+            idleFor = TimeSpan.FromMinutes(1);
+            vm.DynamicBoostTick(); // not idle long enough yet
+            Assert.AreEqual(fast, active);
+
+            idleFor = TimeSpan.FromMinutes(3);
+            displayKeptOn = true;
+            vm.DynamicBoostTick(); // a game or video keeps the display on: still in use
+            Assert.AreEqual(fast, active);
+
+            displayKeptOn = false;
+            vm.DynamicBoostTick(); // idle: the idle plan
+            Assert.IsTrue(vm.DynamicBoostIdle);
+            Assert.AreEqual(saver, active);
+
+            idleFor = TimeSpan.FromSeconds(0.2);
+            vm.DynamicBoostTick(); // input again: the mode's plan
+            Assert.IsFalse(vm.DynamicBoostIdle);
+            Assert.AreEqual(fast, active);
+
+            vm.ApplyPowerPlanForMode(4); // Performance has neither: Windows' plan back, Dynamic Boost off
+            Assert.AreEqual(balanced, active);
+            Assert.IsFalse(vm.DynamicBoostIdle);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
+    public void CoreParkingPercent_AndMinimumProcessorState_AreHeldAndRestored()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseParkPct-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config =>
+            {
+                config.Tuning.Eco.KeepAllCoresUnparked = true; // older config: read as 100%
+                config.Tuning.Balanced.UnparkedCoresPercent = 25;
+                config.Tuning.Balanced.MinProcessorStatePercent = 100;
+            });
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            var writes = new List<(string Name, int Value)>();
+            var restores = new List<string>();
+            vm.PlanSettingReader = (setting, dc) => 5;
+            vm.PlanSettingWriter = (setting, value) => { writes.Add((setting.Name, value)); return true; };
+            vm.PlanSettingRestorer = (setting, ac, dc) => { restores.Add(setting.Name); return true; };
+
+            Assert.AreEqual(100, vm.UnparkedCoresForModeIndex(0)); // Eco, from the old on/off setting
+            Assert.AreEqual(25, vm.UnparkedCoresForModeIndex(2));  // index 2 is Balanced
+            Assert.AreEqual(100, vm.MinProcessorStateForModeIndex(2));
+
+            vm.ApplyProcessorPolicyForMode(1); // Balanced
+            Assert.IsTrue(writes.Count(w => w.Name.StartsWith("Core parking") && w.Value == 25) == 2);
+            Assert.IsTrue(writes.Count(w => w.Name.StartsWith("Minimum processor state") && w.Value == 100) == 2);
+
+            vm.ApplyProcessorPolicyForMode(4); // Performance leaves both alone: Windows' values back
+            Assert.HasCount(4, restores);
+            Assert.IsEmpty(store.GetCurrent().Tuning.HeldPlanSettings);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
     public void ProcessorPolicy_WritesBothCoreTypesAndRestoresWindowsValues()
     {
         string folder = Path.Combine(Path.GetTempPath(), "PreySensePolicy-" + Guid.NewGuid().ToString("N"));
@@ -485,12 +630,14 @@ public class ForkModeExtrasTests
             var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
             vm.TuningConfigurationStore = store;
 
-            Assert.IsFalse(vm.AutoMoveAppsOffRtxForModeIndex(5)); // off by default: PreySense asks first
-            vm.SetAutoMoveAppsOffRtxForModeIndex(5, true);         // Battery Max
-            Assert.IsTrue(vm.AutoMoveAppsOffRtxForModeIndex(5));
+            Assert.AreEqual(MainViewModel.AppMoveAsk, vm.AppMoveForModeIndex(5)); // by default PreySense asks first
+            vm.SetAppMoveForModeIndex(5, MainViewModel.AppMoveAuto);                // Battery Max
+            Assert.AreEqual(MainViewModel.AppMoveAuto, vm.AppMoveForModeIndex(5));
             Assert.IsTrue(store.GetCurrent().Tuning.BatteryMax.AutoMoveAppsOffRtx);
-            Assert.IsFalse(vm.AutoMoveAppsOffRtxForModeIndex(3));  // other modes keep asking
-            vm.SetAutoMoveAppsOffRtxForModeIndex(5, false);
+            Assert.AreEqual(MainViewModel.AppMoveAsk, vm.AppMoveForModeIndex(3));  // other modes keep asking
+            vm.SetAppMoveForModeIndex(3, MainViewModel.AppMoveNever);               // never move apps in this mode
+            Assert.AreEqual(MainViewModel.AppMoveNever, vm.AppMoveForModeIndex(3));
+            vm.SetAppMoveForModeIndex(5, MainViewModel.AppMoveAsk);
             Assert.IsNull(store.GetCurrent().Tuning.BatteryMax.AutoMoveAppsOffRtx);
         }
         finally { Directory.Delete(folder, true); }

@@ -210,6 +210,11 @@ public partial class MainViewModel
                 profile.RtxGuard = null;
                 profile.AutoMoveAppsOffRtx = null;
                 profile.KeepAllCoresUnparked = null;
+                profile.PowerPlan = null;
+                profile.UnparkedCoresPercent = null;
+                profile.MinProcessorStatePercent = null;
+                profile.IdlePowerPlan = null;
+                profile.IdleMinutes = null;
             }
         });
         RefreshFactoryTuningFlags();

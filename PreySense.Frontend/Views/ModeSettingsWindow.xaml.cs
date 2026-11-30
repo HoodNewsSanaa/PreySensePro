@@ -47,6 +47,12 @@ namespace PreySense.Frontend.Views
             DropdownModeEpp.SelectionChanged += ModeEppDropdown_Changed;
             DropdownModeScheduling.SelectionChanged += ModeSchedulingDropdown_Changed;
             DropdownModeCoreParking.SelectionChanged += ModeCoreParkingDropdown_Changed;
+            DropdownModePowerPlan.SelectionChanged += ModePowerPlanDropdown_Changed;
+            DropdownModeMinState.SelectionChanged += ModeMinStateDropdown_Changed;
+            DropdownModeIdlePlan.SelectionChanged += ModeIdlePlanDropdown_Changed;
+            DropdownModeIdleMinutes.SelectionChanged += ModeIdleMinutesDropdown_Changed;
+            _parkStatusTimer.Tick += async (_, _) => await RefreshParkControlStatusAsync();
+            Loaded += async (_, _) => { _parkStatusTimer.Start(); await RefreshParkControlStatusAsync(); };
             DropdownModeKeyboardLighting.SelectionChanged += ModeKeyboardLightingDropdown_Changed;
             DropdownModeRtxGuard.SelectionChanged += ModeRtxGuardDropdown_Changed;
             DropdownModeAutoMoveApps.SelectionChanged += ModeAutoMoveAppsDropdown_Changed;
@@ -62,6 +68,11 @@ namespace PreySense.Frontend.Views
                 DropdownModeEpp.SelectionChanged -= ModeEppDropdown_Changed;
                 DropdownModeScheduling.SelectionChanged -= ModeSchedulingDropdown_Changed;
                 DropdownModeCoreParking.SelectionChanged -= ModeCoreParkingDropdown_Changed;
+                DropdownModePowerPlan.SelectionChanged -= ModePowerPlanDropdown_Changed;
+                DropdownModeMinState.SelectionChanged -= ModeMinStateDropdown_Changed;
+                DropdownModeIdlePlan.SelectionChanged -= ModeIdlePlanDropdown_Changed;
+                DropdownModeIdleMinutes.SelectionChanged -= ModeIdleMinutesDropdown_Changed;
+                _parkStatusTimer.Stop();
                 DropdownModeKeyboardLighting.SelectionChanged -= ModeKeyboardLightingDropdown_Changed;
                 DropdownModeRtxGuard.SelectionChanged -= ModeRtxGuardDropdown_Changed;
                 DropdownModeAutoMoveApps.SelectionChanged -= ModeAutoMoveAppsDropdown_Changed;
@@ -712,25 +723,21 @@ namespace PreySense.Frontend.Views
             }
             DropdownModeRtxGuard.SelectedIndex = vm.RtxGuardForModeIndex(_selectedModeIndex) ? 1 : 0;
 
-            if (DropdownModeCoreParking.Items.Count == 0)
-            {
-                DropdownModeCoreParking.Items.Add(Services.LocalizationService.Translate("Windows decides"));
-                DropdownModeCoreParking.Items.Add(Services.LocalizationService.Translate("Keep all cores unparked"));
-            }
-            DropdownModeCoreParking.SelectedIndex = vm.KeepAllCoresUnparkedForModeIndex(_selectedModeIndex) ? 1 : 0;
+            LoadParkControl(vm);
 
             if (DropdownModeAutoMoveApps.Items.Count == 0)
             {
                 DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Ask first"));
                 DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Automatically: restart them on Intel"));
+                DropdownModeAutoMoveApps.Items.Add(Services.LocalizationService.Translate("Don't move apps"));
             }
-            DropdownModeAutoMoveApps.SelectedIndex = vm.AutoMoveAppsOffRtxForModeIndex(_selectedModeIndex) ? 1 : 0;
+            DropdownModeAutoMoveApps.SelectedIndex = vm.AppMoveForModeIndex(_selectedModeIndex);
         }
 
         private void ModeAutoMoveAppsDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             if (_isUpdatingUi || DataContext is not MainViewModel vm || DropdownModeAutoMoveApps.SelectedIndex < 0) return;
-            vm.SetAutoMoveAppsOffRtxForModeIndex(_selectedModeIndex, DropdownModeAutoMoveApps.SelectedIndex == 1);
+            vm.SetAppMoveForModeIndex(_selectedModeIndex, DropdownModeAutoMoveApps.SelectedIndex);
         }
 
         private void ModeRtxGuardDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -762,10 +769,195 @@ namespace PreySense.Frontend.Views
             await vm.SetCoreSchedulingForModeIndexAsync(_selectedModeIndex, policy);
         }
 
+        // ---- ParkControl section (per mode) ----------------------------------------------------------------------
+
+        /// <summary>What each power plan dropdown entry stands for.</summary>
+        private enum PowerPlanChoiceKind { WindowsDecides, Installed, AddTemplate, AddPreySensePlan }
+
+        private readonly record struct PowerPlanChoice(PowerPlanChoiceKind Kind, Guid? Id);
+
+        private readonly List<PowerPlanChoice> _powerPlanChoices = new();
+        private readonly List<PowerPlanChoice> _idlePlanChoices = new();
+
+        /// <summary>Core parking choices: null = Windows decides, then percent of cores kept unparked.</summary>
+        private static readonly int?[] CoreParkingChoices =
+            new int?[] { null }.Concat(PreySense.Mode.ProcessorPolicySettings.UnparkedCoresChoices.Select(p => (int?)p)).ToArray();
+
+        /// <summary>Frequency scaling choices: null = Windows decides, then the minimum processor state.</summary>
+        private static readonly int?[] MinStateChoices =
+            new int?[] { null }.Concat(PreySense.Mode.ProcessorPolicySettings.MinStateChoices.Select(p => (int?)p)).ToArray();
+
+        /// <summary>Refreshes the live ParkControl status line while this window is open.</summary>
+        private readonly System.Windows.Threading.DispatcherTimer _parkStatusTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+        private bool _parkStatusBusy;
+
+        /// <summary>Shows the active plan, parked cores and Dynamic Boost state, so you can see the settings working.</summary>
+        private async System.Threading.Tasks.Task RefreshParkControlStatusAsync()
+        {
+            if (_parkStatusBusy || DataContext is not MainViewModel vm || !IsLoaded) return;
+            _parkStatusBusy = true;
+            try
+            {
+                var snapshot = await System.Threading.Tasks.Task.Run(() => vm.ParkControlSnapshot());
+                string plan = snapshot.Plan ?? "?";
+                string cores = snapshot.Cores is { } c
+                    ? Services.LocalizationService.Format("{0} of {1} logical processors parked", c.Parked, c.Total)
+                    : Services.LocalizationService.Translate("parked cores unknown");
+                string boost = !snapshot.BoostRunning ? Services.LocalizationService.Translate("Dynamic Boost off")
+                    : snapshot.BoostIdle ? Services.LocalizationService.Translate("Dynamic Boost: idle plan")
+                    : Services.LocalizationService.Translate("Dynamic Boost: waiting for idle");
+                ParkControlStatus.Text = Services.LocalizationService.Format("Now: {0} · {1} · {2}", plan, cores, boost);
+            }
+            catch { }
+            finally { _parkStatusBusy = false; }
+        }
+
+        private void LoadParkControl(MainViewModel vm)
+        {
+            bool wasUpdating = _isUpdatingUi;
+            _isUpdatingUi = true;
+            try
+            {
+                if (DropdownModeCoreParking.Items.Count == 0)
+                    foreach (int? choice in CoreParkingChoices)
+                        DropdownModeCoreParking.Items.Add(choice switch
+                        {
+                            null => Services.LocalizationService.Translate("Windows decides"),
+                            100 => Services.LocalizationService.Translate("Keep all cores unparked"),
+                            int p => Services.LocalizationService.Format("At least {0}% of cores unparked", p)
+                        });
+                DropdownModeCoreParking.SelectedIndex = Math.Max(0, Array.IndexOf(CoreParkingChoices, vm.UnparkedCoresForModeIndex(_selectedModeIndex)));
+
+                if (DropdownModeMinState.Items.Count == 0)
+                    foreach (int? choice in MinStateChoices)
+                        DropdownModeMinState.Items.Add(choice switch
+                        {
+                            null => Services.LocalizationService.Translate("Windows decides"),
+                            100 => Services.LocalizationService.Translate("Off: cores never slow down (minimum 100%)"),
+                            int p => Services.LocalizationService.Format("On: minimum {0}%", p)
+                        });
+                DropdownModeMinState.SelectedIndex = Math.Max(0, Array.IndexOf(MinStateChoices, vm.MinProcessorStateForModeIndex(_selectedModeIndex)));
+
+                if (DropdownModeIdleMinutes.Items.Count == 0)
+                    foreach (int minutes in MainViewModel.IdleMinutesChoices)
+                        DropdownModeIdleMinutes.Items.Add(Services.LocalizationService.Format("{0} min", minutes));
+                DropdownModeIdleMinutes.SelectedIndex = Math.Max(0, Array.IndexOf(MainViewModel.IdleMinutesChoices, vm.IdleMinutesForModeIndex(_selectedModeIndex)));
+
+                var plans = vm.InstalledPowerPlans();
+                FillPlanDropdown(DropdownModePowerPlan, _powerPlanChoices, plans, vm.PowerPlanForModeIndex(_selectedModeIndex),
+                    Services.LocalizationService.Translate("Windows decides"));
+                FillPlanDropdown(DropdownModeIdlePlan, _idlePlanChoices, plans, vm.IdlePowerPlanForModeIndex(_selectedModeIndex),
+                    Services.LocalizationService.Translate("Off"));
+                DropdownModeIdleMinutes.IsEnabled = vm.IdlePowerPlanForModeIndex(_selectedModeIndex) is not null;
+            }
+            finally { _isUpdatingUi = wasUpdating; }
+        }
+
+        /// <summary>
+        /// The first entry (Windows decides / Off), every installed plan (PreySense's and Bitsum's first), then plans
+        /// that can be added: PreySense Highest Performance and Windows' hidden High/Ultimate performance plans.
+        /// </summary>
+        private static void FillPlanDropdown(SettingDropdownRow dropdown, List<PowerPlanChoice> choices,
+            IReadOnlyList<PreySense.Mode.WindowsPowerPlan> plans, Guid? selected, string firstEntry)
+        {
+            dropdown.Items.Clear();
+            choices.Clear();
+            void Add(string text, PowerPlanChoice choice)
+            {
+                dropdown.Items.Add(text);
+                choices.Add(choice);
+            }
+
+            Add(firstEntry, new(PowerPlanChoiceKind.WindowsDecides, null));
+            static int Rank(string name) => PreySense.Mode.WindowsPowerPlans.IsPreySensePlan(name) ? 0
+                : PreySense.Mode.WindowsPowerPlans.IsBitsumPlan(name) ? 1 : 2;
+            foreach (var plan in plans.OrderBy(p => Rank(p.Name)))
+                Add(plan.Name, new(PowerPlanChoiceKind.Installed, plan.Id));
+            if (!plans.Any(p => PreySense.Mode.WindowsPowerPlans.IsPreySensePlan(p.Name)))
+                Add(Services.LocalizationService.Translate("Add PreySense Highest Performance plan"),
+                    new(PowerPlanChoiceKind.AddPreySensePlan, null));
+            if (!plans.Any(p => p.Name.Contains("High performance", StringComparison.OrdinalIgnoreCase)))
+                Add(Services.LocalizationService.Translate("Add Windows' High performance plan"),
+                    new(PowerPlanChoiceKind.AddTemplate, PreySense.Mode.WindowsPowerPlans.HighPerformanceTemplate));
+            if (!plans.Any(p => p.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)))
+                Add(Services.LocalizationService.Translate("Add Windows' Ultimate performance plan"),
+                    new(PowerPlanChoiceKind.AddTemplate, PreySense.Mode.WindowsPowerPlans.UltimatePerformanceTemplate));
+
+            int index = selected is Guid id ? choices.FindIndex(c => c.Kind == PowerPlanChoiceKind.Installed && c.Id == id) : 0;
+            if (index < 0 && selected is Guid missing)
+            {
+                Add(Services.LocalizationService.Format("Not installed ({0})", missing.ToString("D")),
+                    new(PowerPlanChoiceKind.Installed, missing));
+                index = choices.Count - 1;
+            }
+            dropdown.SelectedIndex = Math.Max(0, index);
+        }
+
+        /// <summary>Turns a plan dropdown choice into a plan id, adding the plan first when needed. Null id + false = nothing to save.</summary>
+        private async System.Threading.Tasks.Task<(bool Ok, Guid? Id)> ResolvePlanChoiceAsync(MainViewModel vm, PowerPlanChoice choice)
+        {
+            switch (choice.Kind)
+            {
+                case PowerPlanChoiceKind.AddPreySensePlan:
+                {
+                    Guid? made = await System.Threading.Tasks.Task.Run(() => vm.EnsurePreySensePowerPlan());
+                    if (made is null)
+                        ParkControlNote.Text = Services.LocalizationService.Translate("Windows refused to add the plan.");
+                    return (made is not null, made);
+                }
+                case PowerPlanChoiceKind.AddTemplate:
+                {
+                    Guid? added = await System.Threading.Tasks.Task.Run(() => MainViewModel.AddPowerPlanFromTemplate(choice.Id!.Value));
+                    if (added is null)
+                        ParkControlNote.Text = Services.LocalizationService.Translate(
+                            "Windows doesn't offer that plan on this PC (common on laptops with Modern Standby).");
+                    return (added is not null, added);
+                }
+                default:
+                    return (true, choice.Id);
+            }
+        }
+
+        private async void ModePowerPlanDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModePowerPlan.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= _powerPlanChoices.Count) return;
+            var choice = _powerPlanChoices[index];
+            var (ok, id) = await ResolvePlanChoiceAsync(vm, choice);
+            if (ok) await vm.SetPowerPlanForModeIndexAsync(_selectedModeIndex, id);
+            if (choice.Kind != PowerPlanChoiceKind.Installed && choice.Kind != PowerPlanChoiceKind.WindowsDecides) LoadParkControl(vm);
+        }
+
+        private async void ModeIdlePlanDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModeIdlePlan.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= _idlePlanChoices.Count) return;
+            var choice = _idlePlanChoices[index];
+            var (ok, id) = await ResolvePlanChoiceAsync(vm, choice);
+            if (ok) await vm.SetIdlePowerPlanForModeIndexAsync(_selectedModeIndex, id);
+            DropdownModeIdleMinutes.IsEnabled = vm.IdlePowerPlanForModeIndex(_selectedModeIndex) is not null;
+            if (choice.Kind != PowerPlanChoiceKind.Installed && choice.Kind != PowerPlanChoiceKind.WindowsDecides) LoadParkControl(vm);
+        }
+
+        private async void ModeIdleMinutesDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModeIdleMinutes.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= MainViewModel.IdleMinutesChoices.Length) return;
+            await vm.SetIdleMinutesForModeIndexAsync(_selectedModeIndex, MainViewModel.IdleMinutesChoices[index]);
+        }
+
         private async void ModeCoreParkingDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (_isUpdatingUi || DataContext is not MainViewModel vm || DropdownModeCoreParking.SelectedIndex < 0) return;
-            await vm.SetKeepAllCoresUnparkedForModeIndexAsync(_selectedModeIndex, DropdownModeCoreParking.SelectedIndex == 1);
+            int index = DropdownModeCoreParking.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= CoreParkingChoices.Length) return;
+            await vm.SetUnparkedCoresForModeIndexAsync(_selectedModeIndex, CoreParkingChoices[index]);
+        }
+
+        private async void ModeMinStateDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int index = DropdownModeMinState.SelectedIndex;
+            if (_isUpdatingUi || DataContext is not MainViewModel vm || index < 0 || index >= MinStateChoices.Length) return;
+            await vm.SetMinProcessorStateForModeIndexAsync(_selectedModeIndex, MinStateChoices[index]);
         }
 
         private void ModeKeyboardLightingDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

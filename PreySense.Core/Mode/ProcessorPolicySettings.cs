@@ -40,6 +40,30 @@ namespace PreySense.Mode
 
         public const int AllCoresUnparked = 100;
 
+        /// <summary>Fork: core parking percentages offered per mode (ParkControl section); 100 keeps every core unparked.</summary>
+        public static readonly int[] UnparkedCoresChoices = { 0, 10, 25, 50, 75, 100 };
+
+        public static bool IsValidPercent(int? percent) => percent is >= 0 and <= 100;
+
+        /// <summary>
+        /// Fork: minimum processor state (PROCTHROTTLEMIN / PROCTHROTTLEMIN1), in percent. 100 turns frequency scaling
+        /// off: the cores never clock below their base frequency.
+        /// </summary>
+        public static readonly PowerPlanSetting MinStateEfficientCores = new(
+            SubgroupProcessor, new Guid("893dee8e-2bef-41e0-89c6-b55d0929964c"), "Minimum processor state (class 0)");
+
+        public static readonly PowerPlanSetting MinStatePerformanceCores = new(
+            SubgroupProcessor, new Guid("893dee8e-2bef-41e0-89c6-b55d0929964d"), "Minimum processor state (class 1)");
+
+        /// <summary>Minimum processor state percentages offered per mode; 100 = frequency scaling off.</summary>
+        public static readonly int[] MinStateChoices = { 5, 25, 50, 75, 100 };
+
+        /// <summary>Processor performance boost mode (PERFBOOSTMODE): 2 = aggressive.</summary>
+        public static readonly PowerPlanSetting BoostMode = new(
+            SubgroupProcessor, new Guid("be337238-0d82-4146-a960-4f3749d470c7"), "Processor boost mode");
+
+        public const int BoostModeAggressive = 2;
+
         public const int SchedulingEfficientOnly = 3;
         public const int SchedulingPreferEfficient = 4;
 

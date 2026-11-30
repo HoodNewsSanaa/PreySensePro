@@ -334,6 +334,7 @@ namespace PreySense.Frontend.ViewModels
             PersistSessionSettings(includeLighting: false);
             EnableDiscreteGpuForExit("quit");
             StopRtxGuardForExit();
+            StopDynamicBoost();
             DrainSessionPersistence();
             SetMainWindowTelemetryVisible(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.

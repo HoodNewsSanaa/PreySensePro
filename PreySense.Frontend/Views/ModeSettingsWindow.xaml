@@ -113,8 +113,6 @@
                                     AutomationProperties.AutomationId="ModeEpp"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeScheduling" Title="Core scheduling" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeCoreScheduling"/>
-                                <controls:SettingDropdownRow x:Name="DropdownModeCoreParking" Title="Core parking" DropdownMinWidth="220"
-                                    AutomationProperties.AutomationId="ModeCoreParking"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeKeyboardLighting" Title="Keyboard lighting" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeKeyboardLighting"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeRtxGuard" Title="RTX guard" DropdownMinWidth="220"
@@ -124,6 +122,34 @@
                                 <TextBlock x:Name="ModeExtrasNote" TextWrapping="Wrap" Margin="2,6,2,2"
                                     FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}"
                                     Text="Saved and applied right away. The CPU frequency cap is experimental: Windows or Intel software can still lower clocks further. A sleeping RTX gets its clock limit when it next wakes up."/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Fork: ParkControl-style power plan and core parking settings, per mode -->
+                        <Border x:Name="BorderParkControl" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:ThemedIcon Source="pack://application:,,,/PreySense;component/Resources/icons8-controls-32.png" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="ParkControl" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <controls:SettingDropdownRow x:Name="DropdownModePowerPlan" Title="Windows power plan" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModePowerPlan"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeCoreParking" Title="Core parking" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeCoreParking"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeMinState" Title="Frequency scaling" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeMinProcessorState"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeIdlePlan" Title="Dynamic Boost: plan when idle" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeIdlePowerPlan"/>
+                                <controls:SettingDropdownRow x:Name="DropdownModeIdleMinutes" Title="Dynamic Boost: idle after" DropdownMinWidth="220"
+                                    AutomationProperties.AutomationId="ModeIdleMinutes"/>
+                                <TextBlock x:Name="ParkControlStatus" TextWrapping="Wrap" Margin="2,6,2,0"
+                                    FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                    AutomationProperties.AutomationId="ParkControlStatus"/>
+                                <TextBlock x:Name="ParkControlNote" TextWrapping="Wrap" Margin="2,6,2,2"
+                                    FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                    Text="Everything here starts at Windows' own settings. Dynamic Boost switches to the idle plan after the chosen time without keyboard, mouse or touch input, and back to the mode's plan on the next input."/>
                             </StackPanel>
                         </Border>
 
