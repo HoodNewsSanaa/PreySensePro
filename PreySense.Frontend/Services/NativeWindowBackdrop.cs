@@ -12,10 +12,16 @@ internal static class NativeWindowBackdrop
     private const int NoBackdrop = 1, DesktopAcrylic = 3, RoundedCorners = 2;
     private const uint NoBorder = 0xFFFFFFFE;
 
+    /// <summary>
+    /// Fork: windows get a thin grey outline (COLORREF 0x00BBGGRR) so overlapping PreySense windows don't blend
+    /// into each other: dark grey on the dark and glass themes, a lighter grey on the light theme.
+    /// </summary>
+    internal static uint WindowBorderColor => ThemeManager.IsLightTheme ? 0x00B4B4B4u : 0x003C3C3Cu;
+
     internal static Color SolidBackground => ThemeManager.IsLightTheme
         ? Color.FromRgb(245, 246, 248) : Color.FromRgb(10, 10, 10);
 
-    internal static bool Apply(HwndSource source, bool acrylic)
+    internal static bool Apply(HwndSource source, bool acrylic, bool windowBorder = false)
     {
         if (source.IsDisposed || source.Handle == IntPtr.Zero) return false;
         IntPtr hwnd = source.Handle;
@@ -42,8 +48,8 @@ internal static class NativeWindowBackdrop
 
         int rounded = RoundedCorners;
         _ = DwmSetWindowAttribute(hwnd, CornerPreference, ref rounded, sizeof(int));
-        uint noBorder = NoBorder;
-        _ = DwmSetWindowAttribute(hwnd, BorderColor, ref noBorder, sizeof(uint));
+        uint border = windowBorder ? WindowBorderColor : NoBorder;
+        _ = DwmSetWindowAttribute(hwnd, BorderColor, ref border, sizeof(uint));
         return applied;
     }
 

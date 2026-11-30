@@ -20,6 +20,13 @@ namespace PreySense.Frontend.Services
         private readonly Action? _onPredatorRPressed;
         private readonly Action? _onModeKeyPressed;
         private readonly Action<int>? _onBrightnessDelta;
+        private readonly Action? _onPredatorLongPress;
+
+        /// <summary>Fork: holding the Predator key at least this long runs the long-press action instead.</summary>
+        internal const long PredatorLongPressMs = 700;
+
+        /// <summary>Fork: true when a Predator key press held from <paramref name="downTick"/> to <paramref name="upTick"/> is a long press.</summary>
+        internal static bool IsPredatorLongPress(long downTick, long upTick) => upTick - downTick >= PredatorLongPressMs;
         private readonly LowLevelKeyboardProc _proc;
         private IntPtr _hookId = IntPtr.Zero;
         private Thread? _hookThread;
@@ -41,13 +48,15 @@ namespace PreySense.Frontend.Services
             Action<int>? onPredatorNumberPressed = null,
             Action? onPredatorRPressed = null,
             Action? onModeKeyPressed = null,
-            Action<int>? onBrightnessDelta = null)
+            Action<int>? onBrightnessDelta = null,
+            Action? onPredatorLongPress = null)
         {
             _onPredatorSensePressed = onPredatorSensePressed ?? throw new ArgumentNullException(nameof(onPredatorSensePressed));
             _onPredatorNumberPressed = onPredatorNumberPressed;
             _onPredatorRPressed = onPredatorRPressed;
             _onModeKeyPressed = onModeKeyPressed;
             _onBrightnessDelta = onBrightnessDelta;
+            _onPredatorLongPress = onPredatorLongPress;
             _proc = HookCallback;
             _hookThread = new Thread(HookThreadMain)
             {
@@ -237,7 +246,15 @@ namespace PreySense.Frontend.Services
                         else if (isKeyUp)
                         {
                             if (!_predatorUsedInCombo && !_suppressPredatorReleaseAction)
-                                SafeInvoke(_onPredatorSensePressed);
+                            {
+                                long heldMs = now - _predatorDownTick;
+                                PreySense.AppLogger.Log($"[Predator key] held {heldMs} ms");
+                                // Fork: a long press switches the screen off; a tap opens/hides PreySense as before.
+                                if (_onPredatorLongPress != null && _isPredatorKeyPressed && IsPredatorLongPress(_predatorDownTick, now))
+                                    SafeInvoke(_onPredatorLongPress);
+                                else
+                                    SafeInvoke(_onPredatorSensePressed);
+                            }
                             _isPredatorKeyPressed = false;
                             _predatorUsedInCombo = false;
                             _predatorRComboDown = false;

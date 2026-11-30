@@ -164,7 +164,7 @@ public static class WindowSystemShadow
         // SetCurrentValue preserves resource expressions while removing any opaque local fill.
         if (glass) window.SetCurrentValue(Window.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
         else window.ClearValue(Window.BackgroundProperty);
-        if (!NativeWindowBackdrop.Apply(source, glass))
+        if (!NativeWindowBackdrop.Apply(source, glass, windowBorder: true))
             window.SetCurrentValue(Window.BackgroundProperty, new System.Windows.Media.SolidColorBrush(NativeWindowBackdrop.SolidBackground));
     }
 
