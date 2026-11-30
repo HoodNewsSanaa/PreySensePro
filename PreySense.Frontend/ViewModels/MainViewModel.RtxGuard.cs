@@ -226,11 +226,27 @@ public partial class MainViewModel
     /// </summary>
     internal bool ResumeNvidiaDisplayServiceForSwitch()
     {
-        if (!_rtxGuardActive) return false;
-        if (!RtxGuard.StartAndWait(RtxGuard.DisplayContainerService, TimeSpan.FromSeconds(15))) return false;
-        Thread.Sleep(1500); // let NVIDIA's API come up
+        var stopped = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning.RtxGuardStoppedServices;
+        if (!_rtxGuardActive && stopped is not { Count: > 0 }) return false;
+        // Fork: start every service the guard stopped, not only the Display Container. Newer builds stop the
+        // LocalSystem Container instead, which NVIDIA's display-switch API also needs: with it stopped, NvCplApiInit
+        // failed and the GPU mode could neither be read nor changed while a guarded mode was on.
+        var startAndWait = GuardServiceStartAndWait ?? RtxGuard.StartAndWait;
+        var started = ServicesToStartForSwitch(stopped).Where(name => startAndWait(name, TimeSpan.FromSeconds(15))).ToList();
+        if (started.Count == 0) return false;
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices?.RemoveAll(name =>
+            started.Contains(name, StringComparer.OrdinalIgnoreCase)));
+        if (GuardServiceStartAndWait is null) Thread.Sleep(3000); // let NVIDIA's API come up
         return true;
     }
+
+    /// <summary>Test seam for starting one NVIDIA service and waiting for it (true when it was started).</summary>
+    internal Func<string, TimeSpan, bool>? GuardServiceStartAndWait { get; set; }
+
+    /// <summary>The services to start before a GPU mode switch: the ones the guard stopped, and the Display Container.</summary>
+    internal static List<string> ServicesToStartForSwitch(IEnumerable<string>? stoppedByGuard) =>
+        (stoppedByGuard ?? Enumerable.Empty<string>()).Append(RtxGuard.DisplayContainerService)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>After a GPU mode switch: the guard stops the Display Container again if it is still on.</summary>
     internal void PauseNvidiaDisplayServiceAfterSwitch(bool resumed)

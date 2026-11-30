@@ -443,6 +443,32 @@ public class ForkModeExtrasTests
     }
 
     [TestMethod]
+    public void RtxGuard_StartsTheServicesItStoppedBeforeAGpuModeSwitch()
+    {
+        CollectionAssert.AreEqual(new[] { "NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem" },
+            MainViewModel.ServicesToStartForSwitch(new[] { "NvContainerLocalSystem" }));
+        CollectionAssert.AreEqual(new[] { "NVDisplay.ContainerLocalSystem" }, MainViewModel.ServicesToStartForSwitch(null));
+
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseRtxGuardSwitch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var store = new ConfigurationService(Path.Combine(folder, "preysense.json"));
+            store.Update(config => config.Tuning.RtxGuardStoppedServices = new() { "NvContainerLocalSystem" });
+            var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+            vm.TuningConfigurationStore = store;
+            var started = new List<string>();
+            // Only the stopped one actually needs starting (the Display Container is already running).
+            vm.GuardServiceStartAndWait = (name, _) => { started.Add(name); return name == "NvContainerLocalSystem"; };
+
+            Assert.IsTrue(vm.ResumeNvidiaDisplayServiceForSwitch());
+            CollectionAssert.AreEqual(new[] { "NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem" }, started);
+            Assert.IsEmpty(store.GetCurrent().Tuning.RtxGuardStoppedServices); // running again: no longer listed
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [TestMethod]
     public void RtxGuard_ParsesCountersAndPicksOnlyUserApps()
     {
         Assert.IsTrue(PreySense.Gpu.RtxGuard.TryParseCounterInstance(
