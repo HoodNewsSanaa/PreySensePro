@@ -120,8 +120,9 @@ namespace PreySense.Frontend
                         });
                     },
                     onBrightnessDelta: delta => vm.HandleFnBrightness(delta, "Keyboard"),
-                    // Fork: hold the Predator key to switch the screen off (not sleep); any input brings it back.
-                    onPredatorLongPress: () => _ = PreySense.Helpers.ScreenPower.TurnOffAfterSettleAsync());
+                    // Fork: hold the Predator key to black out the screens (OLED pixels off, no standby or
+                    // lock screen); any input brings them back.
+                    onPredatorLongPress: () => RunOnUi(Views.ScreenBlackoutWindow.ShowAfterSettle));
             }
             catch { }
 

@@ -105,7 +105,7 @@ move to the integrated GPU (like Legion Toolkit's "deactivate GPU"). Most apps c
 close. Set the mode's preferred GPU to Integrated graphics first, or apps may pick the RTX again. It isn't offered
 while the RTX drives a screen.
 
-**Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to switch the screen off without sleeping (useful on OLED): apps, downloads and audio keep running, and any key, touchpad or mouse input turns the screen back on.
+**Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to black out every screen (on OLED the pixels are off, so it saves power and avoids burn-in): the laptop stays awake, apps, downloads and audio keep running, and any key, touchpad or mouse input brings the screen back without a sign-in. A real display-off request isn't used because on Modern Standby laptops it puts the laptop to sleep.
 
 **Power Diagnostics** (Settings → Power Diagnostics): battery drain, CPU package power, the rest of the system
 (battery minus CPU), the RTX's power state, and how much of each second the CPU package spends in C2/C3/C6/C8/C10.

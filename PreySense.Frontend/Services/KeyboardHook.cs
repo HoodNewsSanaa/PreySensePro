@@ -249,7 +249,7 @@ namespace PreySense.Frontend.Services
                             {
                                 long heldMs = now - _predatorDownTick;
                                 PreySense.AppLogger.Log($"[Predator key] held {heldMs} ms");
-                                // Fork: a long press switches the screen off; a tap opens/hides PreySense as before.
+                                // Fork: a long press blacks out the screens; a tap opens/hides PreySense as before.
                                 if (_onPredatorLongPress != null && _isPredatorKeyPressed && IsPredatorLongPress(_predatorDownTick, now))
                                     SafeInvoke(_onPredatorLongPress);
                                 else
