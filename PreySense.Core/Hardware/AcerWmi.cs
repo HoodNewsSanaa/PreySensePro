@@ -11,8 +11,6 @@ namespace PreySense.Helpers
             public const string GamingFunction = "AcerGamingFunction";
             public const string ApgeAction = "APGeAction";
             public const string BatteryControl = "BatteryControl";
-            public const string MonitorBrightness = "WmiMonitorBrightness";
-            public const string MonitorBrightnessMethods = "WmiMonitorBrightnessMethods";
         }
 
         public static class GamingMethods
@@ -20,7 +18,6 @@ namespace PreySense.Helpers
             public const string GetMiscSetting = "GetGamingMiscSetting";
             public const string SetMiscSetting = "SetGamingMiscSetting";
             public const string GetSystemInfo = "GetGamingSysInfo";
-            public const string GetFanSpeed = "GetGamingFanSpeed";
             public const string SetFanSpeed = "SetGamingFanSpeed";
             public const string SetFanBehavior = "SetGamingFanBehavior";
             public const string SetProfile = "SetGamingProfile";
@@ -34,18 +31,7 @@ namespace PreySense.Helpers
 
         public static class BatteryMethods
         {
-            public const string GetHealthControlStatus = "GetBatteryHealthControlStatus";
             public const string SetHealthControl = "SetBatteryHealthControl";
-        }
-
-        public static class OperatingModes
-        {
-            public const byte Quiet = 0x00;
-            public const byte Silent = Quiet;
-            public const byte Balanced = 0x01;
-            public const byte Performance = 0x04;
-            public const byte Turbo = 0x05;
-            public const byte Eco = 0x06;
         }
 
         public static class GpuMux

@@ -24,7 +24,7 @@ public partial class FanCurveWindow : Window
     private byte _mode = 1;
     private bool _gpu, _loading, _applying;
     private FanCurveProfile _profile = new();
-    private readonly FanReferenceResolution _fanReference = FanReferenceResolver.BundledFallback;
+    private MainViewModel? _subscribedVm;
     private MainViewModel? Vm => DataContext as MainViewModel;
 
     public FanCurveWindow()
@@ -32,6 +32,12 @@ public partial class FanCurveWindow : Window
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height - 40;
         _fanTelemetry.SnapshotAvailable += OnFanWindowSnapshot;
+        DataContextChanged += (_, _) =>
+        {
+            if (_subscribedVm != null) _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+            _subscribedVm = Vm;
+            if (_subscribedVm != null) _subscribedVm.PropertyChanged += OnVmPropertyChanged;
+        };
         IsVisibleChanged += (_, _) =>
         {
             _fanTelemetryRevision++;
@@ -53,6 +59,11 @@ public partial class FanCurveWindow : Window
             _fanTelemetryRevision++;
             _fanTelemetry.Dispose();
             _fanTelemetry.SnapshotAvailable -= OnFanWindowSnapshot;
+            if (_subscribedVm != null)
+            {
+                _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+                _subscribedVm = null;
+            }
         };
         Curve.Edited += (_, _) => OnCurveEdited();
         Curve.SelectionChanged += (_, _) => SyncSelectedStage();
@@ -95,6 +106,7 @@ public partial class FanCurveWindow : Window
     {
         _profile.ControlMode = MaxOption.IsChecked == true ? FanControlMode.Max
             : CustomOption.IsChecked == true ? FanControlMode.Custom : FanControlMode.Auto;
+        _profile.UseSlider = Vm?.FanCustomUseSlider ?? _profile.UseSlider;
         _drafts[_mode] = _profile;
     }
 
@@ -106,6 +118,7 @@ public partial class FanCurveWindow : Window
         MaxOption.IsChecked = _profile.ControlMode == FanControlMode.Max;
         CustomOption.IsChecked = _profile.ControlMode == FanControlMode.Custom;
         Curve.SelectedIndex = -1;
+        SyncManualSlider();
         _loading = false;
         UpdateEditor();
         SyncCurve();
@@ -221,7 +234,7 @@ public partial class FanCurveWindow : Window
             RowTemp.IsEnabled = false;
             RowDuty.IsEnabled = false;
             RowTemp.Title = "Temp";
-            RowDuty.Title = LocalizationService.Format("{0} Cooling Boost", _gpu ? "GPU" : "CPU");
+            RowDuty.Title = LocalizationService.Format("{0} Fan Boost", _gpu ? "GPU" : "CPU");
             UpdateRpmEstimate();
             return;
         }
@@ -236,7 +249,7 @@ public partial class FanCurveWindow : Window
             ? _temperatureLabels[visible]
             : WpfFanCurveControl.MinCelsius;
         RowTemp.Title = $"{fan} Temp";
-        RowDuty.Title = LocalizationService.Format("{0} Cooling Boost", _gpu ? "GPU" : "CPU");
+        RowDuty.Title = LocalizationService.Format("{0} Fan Boost", _gpu ? "GPU" : "CPU");
         RowDuty.Minimum = 0;
         RowDuty.Maximum = 100;
         var (minTemp, maxTemp) = WpfFanCurveControl.TemperatureBounds(_temperatureLabels, visible);
@@ -250,6 +263,26 @@ public partial class FanCurveWindow : Window
         UpdateEditor();
     }
 
+    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.FanCpuMaxRpm) or nameof(MainViewModel.FanGpuMaxRpm))
+        {
+            UpdateRpmEstimate();
+            if (ManualDutySlider != null)
+                UpdateManualSliderLabels(Math.Clamp((int)Math.Round(ManualDutySlider.Value), 0, 100));
+        }
+        else if (e.PropertyName == nameof(MainViewModel.FanCustomUseSlider))
+        {
+            UpdateEditor();
+        }
+    }
+
+    private int ConfiguredMaxRpm() =>
+        _gpu ? (Vm?.FanGpuMaxRpm ?? _profile.GpuMaxRpm) : (Vm?.FanCpuMaxRpm ?? _profile.CpuMaxRpm);
+
+    internal static int EstimateRpm(int dutyPercent, int maxRpm) =>
+        (int)Math.Round(Math.Clamp(dutyPercent, 0, 100) / 100.0 * Math.Max(0, maxRpm));
+
     private void UpdateRpmEstimate()
     {
         if (!Modes.Contains(_mode) || SelectedStage is not FanStage stage)
@@ -257,13 +290,8 @@ public partial class FanCurveWindow : Window
             EstimatedRpmReading.Text = "—";
             return;
         }
-        int visible = Curve.SelectedIndex;
-        int temperature = _temperatureLabels[visible];
-        var estimate = _fanReference.EstimateAtTemperature(_mode, temperature, stage.DutyPercent(_gpu), _gpu);
-        // Selected-temperature reference only; do not display unrelated hotter stages.
-        int roundedRpm = (int)Math.Round(estimate.MinimumRpm / 100.0,
-            MidpointRounding.AwayFromZero) * 100;
-        EstimatedRpmReading.Text = $"{roundedRpm:N0}";
+        int estimated = EstimateRpm(stage.DutyPercent(_gpu), ConfiguredMaxRpm());
+        EstimatedRpmReading.Text = $"{estimated:N0}";
     }
 
     internal static void ApplyGraphDuties(FanStage[] stages, IReadOnlyList<int> stageIndices, int[] values, bool gpu)
@@ -323,10 +351,66 @@ public partial class FanCurveWindow : Window
     {
         if (CurveEditor == null) return;
         bool isCustom = CustomOption.IsChecked == true;
-        CurveEditor.IsEnabled = isCustom && !_applying;
-        CurveEditor.Opacity = isCustom ? 1.0 : 0.45;
+        bool useSlider = Vm?.FanCustomUseSlider ?? _profile.UseSlider;
+        if (CustomContent != null)
+            CustomContent.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+        if (SliderEditor != null)
+        {
+            SliderEditor.Visibility = isCustom && useSlider ? Visibility.Visible : Visibility.Collapsed;
+            SliderEditor.IsEnabled = isCustom && useSlider && !_applying;
+        }
+        CurveEditor.Visibility = isCustom && !useSlider ? Visibility.Visible : Visibility.Collapsed;
+        CurveEditor.IsEnabled = isCustom && !useSlider && !_applying;
         if (FooterPanel != null)
-            FooterPanel.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+            FooterPanel.Visibility = isCustom && !useSlider ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SyncManualSlider()
+    {
+        if (ManualDutySlider == null) return;
+        int duty = Math.Clamp(_gpu ? _profile.ManualGpuDutyPercent : _profile.ManualCpuDutyPercent, 0, 100);
+        ManualDutySlider.Value = duty;
+        UpdateManualSliderLabels(duty);
+    }
+
+    private void UpdateManualSliderLabels(int duty)
+    {
+        if (ManualSliderPercentText != null)
+            ManualSliderPercentText.Text = $"{duty}%";
+        if (ManualEstimatedRpmReading != null)
+        {
+            int estimated = EstimateRpm(duty, ConfiguredMaxRpm());
+            ManualEstimatedRpmReading.Text = $"{estimated:N0}";
+        }
+    }
+
+    private void ManualSlider_DraftValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        int duty = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        UpdateManualSliderLabels(duty);
+    }
+
+    private async void ManualSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        int duty = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        UpdateManualSliderLabels(duty);
+        if (_loading || _applying || CustomOption.IsChecked != true || Vm?.FanCustomUseSlider != true) return;
+        if (_gpu) _profile.ManualGpuDutyPercent = duty;
+        else _profile.ManualCpuDutyPercent = duty;
+        SaveDraft();
+        byte mode = _mode;
+        var draft = _profile;
+        var snapshot = draft.Copy();
+        try
+        {
+            await Vm.ApplyManualFanDutyAsync(mode, snapshot);
+            if (_drafts.TryGetValue(mode, out var current) && ReferenceEquals(current, draft)
+                && current.ControlMode == snapshot.ControlMode && current.UseSlider == snapshot.UseSlider
+                && current.ManualCpuDutyPercent == snapshot.ManualCpuDutyPercent
+                && current.ManualGpuDutyPercent == snapshot.ManualGpuDutyPercent)
+                _drafts.Remove(mode);
+        }
+        catch (Exception ex) { ReportFailure(ex); }
     }
 
     private void Profile_Changed(object sender, SelectionChangedEventArgs e)
@@ -344,6 +428,9 @@ public partial class FanCurveWindow : Window
         if (Curve == null) return;
         Curve.SelectedIndex = -1;
         _gpu = FanTabs.SelectedIndex == 1;
+        _loading = true;
+        SyncManualSlider();
+        _loading = false;
         SyncCurve();
     }
 

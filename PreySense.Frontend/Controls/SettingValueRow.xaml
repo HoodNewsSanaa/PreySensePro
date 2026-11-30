@@ -16,12 +16,32 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox x:Name="InnerValueBox"
                      IsEnabled="{Binding IsValueEnabled, ElementName=RootValueRow}"
                      Style="{DynamicResource CompactValueTextBoxStyle}"
                      AutomationProperties.AutomationId="{Binding ValueAutomationId, ElementName=RootValueRow}" />
-            <TextBlock Grid.Column="1"
+            <StackPanel x:Name="StepperPanel"
+                        Grid.Column="1"
+                        Margin="4,0,0,0"
+                        VerticalAlignment="Center"
+                        IsEnabled="{Binding IsValueEnabled, ElementName=RootValueRow}"
+                        Visibility="Collapsed">
+                <RepeatButton x:Name="BtnStepUp"
+                              Height="13"
+                              Content="&#x25B2;" FontSize="7"
+                              Click="StepUp_Click"
+                              Style="{DynamicResource StepperArrowButtonStyle}"
+                              BorderThickness="1,1,1,0" />
+                <RepeatButton x:Name="BtnStepDown"
+                              Height="13"
+                              Content="&#x25BC;" FontSize="7"
+                              Click="StepDown_Click"
+                              Style="{DynamicResource StepperArrowButtonStyle}"
+                              BorderThickness="1" />
+            </StackPanel>
+            <TextBlock Grid.Column="2"
                        Text="{Binding Unit, ElementName=RootValueRow}"
                        Margin="6,0,0,0"
                        VerticalAlignment="Center"

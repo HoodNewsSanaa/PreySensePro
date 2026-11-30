@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:PreySense.Frontend.Controls"
+        xmlns:services="clr-namespace:PreySense.Frontend.Services"
         mc:Ignorable="d"
         Title="PreySense &#x2022; Tuning"
         Width="500"
@@ -59,7 +60,7 @@
                 <ScrollViewer x:Name="TuningScroll" Grid.Row="1" VerticalAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="14,0,14,2">
 
-                        <Border x:Name="BorderCpuBoost" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8"
+                        <Border x:Name="BorderCpuBoost" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{StaticResource StandardSectionMargin}"
                                 Visibility="{Binding EnableCpuBoostTuningControl, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
@@ -84,7 +85,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Fork: per-mode PROCHOT override and CPU frequency cap -->
+                        <!-- Fork: per-mode extras -->
                         <Border x:Name="BorderModeExtras" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
                             <StackPanel>
                                 <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
@@ -93,8 +94,6 @@
                                         <TextBlock Text="Mode Extras" Style="{StaticResource OriginalSectionTitleStyle}"/>
                                     </StackPanel>
                                 </Grid>
-                                <controls:SettingDropdownRow x:Name="DropdownModeProchot" Title="PROCHOT for this mode" DropdownMinWidth="220"
-                                    AutomationProperties.AutomationId="ModeProchotOverride"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeCpuCap" Title="Max CPU frequency" DropdownMinWidth="220"
                                     AutomationProperties.AutomationId="ModeCpuFrequencyCap"/>
                                 <controls:SettingDropdownRow x:Name="DropdownModeGpuClock" Title="Max RTX clock" DropdownMinWidth="220"
@@ -124,7 +123,7 @@
                         </Border>
 
                         <!-- CPU POWER LIMITS -->
-                        <Border x:Name="BorderCpuLimits" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
+                        <Border x:Name="BorderCpuLimits" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{StaticResource StandardSectionMargin}">
                             <StackPanel>
                                 <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
                                     <Grid.ColumnDefinitions>
@@ -148,6 +147,8 @@
                                                               AllowEmpty="True"
                                                               Minimum="5"
                                                               Maximum="300"
+                                                              StepIncrement="5"
+                                                              ShowStepper="True"
                                                               Unit="W"
                                                               ValueAutomationId="ModePl1Value"
                                                               LostFocus="RowPl1_LostFocus"/>
@@ -157,6 +158,8 @@
                                                               AllowEmpty="True"
                                                               Minimum="5"
                                                               Maximum="300"
+                                                              StepIncrement="5"
+                                                              ShowStepper="True"
                                                               Unit="W"
                                                               ValueAutomationId="ModePl2Value"
                                                               LostFocus="RowPl2_LostFocus"/>
@@ -168,43 +171,9 @@
                                                 <TextBlock Text="Turbo Time Limit [Tau]" Style="{DynamicResource SettingLabelStyle}"/>
                                                 <TextBlock x:Name="LabelTau" Text="" Style="{DynamicResource SettingValueStyle}"/>
                                             </Grid>
-                                            <Slider x:Name="SliderTau" Minimum="0" Maximum="11" SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,4,0,0" ValueChanged="SliderTau_ValueChanged"/>
+                                            <Slider x:Name="SliderTau" Minimum="0" Maximum="11" SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" Margin="{StaticResource SliderTrackMargin}" services:SliderDebounce.DraftValueChanged="SliderTau_ValueChanged" ValueChanged="SliderTau_ValueChanged"/>
                                         </StackPanel>
                                     </Grid>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- GPU OVERCLOCKING -->
-                        <Border x:Name="BorderGpuOverclocking" Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8">
-                            <StackPanel>
-                                <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <controls:ThemedIcon Source="pack://application:,,,/PreySense;component/Resources/icons8-gauge-32.png"
-                                            Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="GPU Overclocking" Style="{StaticResource OriginalSectionTitleStyle}"/>
-                                    </StackPanel>
-                                    <controls:RectangularSwitch x:Name="SwitchGpuOverclocking" Grid.Column="1"
-                                        Width="56" Height="28"
-                                        AutomationProperties.AutomationId="EnableGpuOverclocking"
-                                        AutomationProperties.Name="Apply GPU clock offsets"
-                                        Checked="GpuOverclockingToggle_Changed" Unchecked="GpuOverclockingToggle_Changed"/>
-                                </Grid>
-                                <StackPanel x:Name="GpuOverclockingPanel" IsEnabled="False">
-                                    <controls:SettingSliderRow x:Name="RowGpuCoreClock" Title="Core Clock Offset"
-                                        ValueText="—" Minimum="0" Maximum="500" Margin="0,4,0,8"
-                                        SmallChange="5" LargeChange="5" TickFrequency="5" IsSnapToTickEnabled="True"
-                                        AutomationProperties.AutomationId="GpuCoreClockOffset"
-                                        ValueChanged="GpuClockOffset_ValueChanged"/>
-                                    <controls:SettingSliderRow x:Name="RowGpuMemoryClock" Title="Memory Clock Offset"
-                                        ValueText="—" Minimum="0" Maximum="0" Margin="0,4,0,8"
-                                        SmallChange="100" LargeChange="100" TickFrequency="100" IsSnapToTickEnabled="True"
-                                        AutomationProperties.AutomationId="GpuMemoryClockOffset"
-                                        ValueChanged="GpuClockOffset_ValueChanged"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -219,47 +188,33 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <controls:ThemedIcon Source="pack://application:,,,/PreySense;component/Resources/icons8-video-card-32.png" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="GPU Power Limits" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                        <TextBlock Text="GPU Power Limit" Style="{StaticResource OriginalSectionTitleStyle}"/>
                                     </StackPanel>
                                     <controls:RectangularSwitch x:Name="SwitchApplyGpuLimits" Grid.Column="1"
                                         Width="56" Height="28" VerticalAlignment="Center"
-                                        IsEnabled="{Binding IsGpuProfileTuningAvailable}"
                                         AutomationProperties.AutomationId="EnableGpuPowerLimits"
                                         AutomationProperties.Name="Apply GPU power limits"
                                         Checked="ApplyLimitsToggle_Changed" Unchecked="ApplyLimitsToggle_Changed"/>
                                 </Grid>
 
-                                <StackPanel x:Name="GpuLimitsPanel">
-                                    <controls:SettingValueRow x:Name="RowGpuPower"
-                                                              Title="Power Limit" UnavailableText="—"
-                                                              IsEnabled="False"
-                                                              AllowEmpty="True"
-                                                              Unit="W"
-                                                              Minimum="1"
-                                                              ValueAutomationId="ModeGpuPowerValue"
-                                                              LostFocus="RowGpuPower_LostFocus"/>
-
-                                    <StackPanel Margin="{StaticResource StandardRowMargin}">
-                                        <Grid>
-                                            <TextBlock Text="Delta" Style="{DynamicResource SettingLabelStyle}"/>
-                                            <TextBlock x:Name="LabelGpuDelta" Style="{DynamicResource SettingValueStyle}"/>
-                                        </Grid>
-                                        <Slider x:Name="SliderGpuDelta" Minimum="0" Maximum="255" SmallChange="5" LargeChange="5" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,4,0,0" AutomationProperties.AutomationId="ModeGpuDeltaValue" AutomationProperties.Name="GPU Delta" ValueChanged="GpuOffsets_ValueChanged"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="{StaticResource StandardRowMargin}">
-                                        <Grid>
-                                            <TextBlock Text="Dynamic Boost" Style="{DynamicResource SettingLabelStyle}"/>
-                                            <TextBlock x:Name="LabelGpuDynamicBoost" Style="{DynamicResource SettingValueStyle}"/>
-                                        </Grid>
-                                        <Slider x:Name="SliderGpuDynamicBoost" Minimum="0" Maximum="25" SmallChange="5" LargeChange="5" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,4,0,0" AutomationProperties.AutomationId="ModeGpuDynamicBoostValue" AutomationProperties.Name="GPU Dynamic Boost" ValueChanged="GpuOffsets_ValueChanged"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="{StaticResource StandardRowMargin}">
-                                        <Grid>
-                                            <TextBlock Text="Platform Power Limit Offset" Style="{DynamicResource SettingLabelStyle}"/>
-                                            <TextBlock x:Name="LabelPlatformPowerOffset" Style="{DynamicResource SettingValueStyle}"/>
-                                        </Grid>
-                                        <Slider x:Name="SliderPlatformPowerOffset" Minimum="0" Maximum="255" SmallChange="5" LargeChange="5" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,4,0,0" AutomationProperties.AutomationId="ModePlatformPowerOffsetValue" AutomationProperties.Name="Platform Power Limit Offset" ValueChanged="GpuOffsets_ValueChanged"/>
-                                    </StackPanel>
+                                <StackPanel x:Name="GpuCapPanel">
+                                    <controls:SettingSliderRow x:Name="RowGpuPowerCap" Title="GPU Power Limit"
+                                                               Minimum="5" Maximum="5" TickFrequency="5"
+                                                               SmallChange="5" LargeChange="5" IsSnapToTickEnabled="True"
+                                                               StepIncrement="5" ShowStepper="True"
+                                                               DraftValueChanged="GpuPowerCap_DraftValueChanged"
+                                                               ValueChanged="GpuPowerCap_ValueChanged"/>
+                                    <Border x:Name="GpuOverrideWarningBanner"
+                                            Visibility="{Binding HasHigherPriorityGpuOverride, Converter={StaticResource BoolToVis}}"
+                                            Background="{DynamicResource WarningSurfaceBrush}"
+                                            CornerRadius="6"
+                                            Padding="10,7"
+                                            Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding GpuOverrideWarningText}"
+                                                   FontSize="{DynamicResource FontSizeBody}"
+                                                   Foreground="{DynamicResource WarningTextBrush}"
+                                                   TextWrapping="Wrap"/>
+                                    </Border>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -269,7 +224,7 @@
 
                 <!-- PINNED FOOTER ACTION BUTTONS -->
                 <TextBlock Grid.Row="2" x:Name="TuningVerificationText" TextAlignment="Center" TextWrapping="Wrap" Margin="14,0,14,0" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}" Visibility="Collapsed"/>
-                <UniformGrid Grid.Row="3" Columns="3" Rows="1" Style="{StaticResource WindowFooterPanelStyle}" Margin="14,8,14,14">
+                <UniformGrid Grid.Row="3" Columns="3" Rows="1" Style="{StaticResource WindowFooterPanelStyle}">
                     <Button x:Name="BtnReset" Content="Reset" Style="{StaticResource WindowFooterButtonStyle}" Click="ResetButton_Click"/>
                     <Button x:Name="BtnApply" Content="Apply" Style="{StaticResource WindowFooterButtonStyle}" Click="ApplyButton_Click"/>
                     <Button x:Name="BtnSave" Content="Save" Style="{StaticResource WindowFooterButtonStyle}" Click="SaveButton_Click"/>

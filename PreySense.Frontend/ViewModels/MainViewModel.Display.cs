@@ -69,11 +69,16 @@ namespace PreySense.Frontend.ViewModels
                 _displaySettingsDebounceCts = new CancellationTokenSource();
                 var token = _displaySettingsDebounceCts.Token;
 
-                Task.Delay(300, token).ContinueWith(async t =>
+                _ = Task.Run(async () =>
                 {
-                    if (t.IsCanceled || _disposed) return;
-                    await RefreshDisplayAndDdsStateAsync();
-                }, TaskScheduler.Default);
+                    try
+                    {
+                        await Task.Delay(300, token).ConfigureAwait(false);
+                        if (token.IsCancellationRequested || _disposed) return;
+                        await RefreshDisplayAndDdsStateAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { }
+                });
             }
         }
 
@@ -96,24 +101,9 @@ namespace PreySense.Frontend.ViewModels
 
             var result = await Task.Run(() =>
             {
-                bool biosDiscrete = false;
-                try { biosDiscrete = _hw.IsBiosDiscreteGpuActive; } catch { }
-
-                DdsStatus? dds = null;
-                // Fork: NVIDIA's display-switch API wakes the RTX. An RTX that is asleep or switched off
-                // can't be driving the screen, so it isn't asked; the last known state stays on screen.
-                // Nor is it asked while the laptop screen is on Intel: the GPU mode only changes through PreySense
-                // (which reads it after each switch) or by the RTX taking over the screen, which shows up here as the
-                // screen moving to the NVIDIA adapter. Display changes happen often (dwm, refresh rate, brightness),
-                // and each read kept an awake RTX up for several more seconds or woke one that was dozing off.
-                bool? screenOnRtx = null;
-                if (_hw is PreySense.Frontend.Services.ProductionHardwareService) // the real screen; tests use fake hardware
-                    try { screenOnRtx = PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA"); } catch { }
-                if (!biosDiscrete && _hw.IsDdsAvailable && screenOnRtx != false && !IsRtxAsleepOrOff())
-                {
-                    try { dds = _hw.GetDdsStatus(); }
-                    catch (Exception ex) { AppLogger.Error($"GPU display status read failed: {ex.Message}"); }
-                }
+                // Fork: NVIDIA's display-switch API wakes the RTX, so it is only asked while the RTX may be driving
+                // the screen (see ReadGpuDisplayState); otherwise the last known state stays on screen.
+                var (biosDiscrete, dds) = ReadGpuDisplayState(onlyIfScreenOnRtx: true);
 
                 System.Collections.Generic.List<int>? supportedRates = null;
                 int currentRate = 0;
@@ -152,15 +142,15 @@ namespace PreySense.Frontend.ViewModels
                 revision != Volatile.Read(ref _gpuDisplayRevision))
                 return;
 
+            bool wasBiosDiscrete = IsBiosDiscreteGpuActive;
             IsBiosDiscreteGpuActive = result.biosDiscrete;
             if (IsBiosDiscreteGpuActive)
                 GpuMuxModeName = "dGPU Only";
 
-            if (result.dds != null)
+            if (result.dds != null || wasBiosDiscrete)
             {
                 ApplyDdsStatus(result.dds);
             }
-            NotifyGpuSelectionsChanged();
 
             if (result.supportedRates != null && result.supportedRates.Count > 0)
             {
@@ -279,7 +269,7 @@ namespace PreySense.Frontend.ViewModels
         public void ToggleAutoRefreshRate()
         {
             IsAutoRefreshRateEnabled = !IsAutoRefreshRateEnabled;
-            PersistSessionSettings();
+            QueuePersistSessionSettings();
             DiagnosticMessage = IsAutoRefreshRateEnabled
                 ? "Auto Refresh Rate: 60 Hz on battery, highest rate when plugged in"
                 : "Auto Refresh Rate: Disabled";

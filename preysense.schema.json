@@ -26,6 +26,10 @@
       "title": "Games",
       "properties": {
         "Enabled": { "type": "boolean", "default": false },
+        "ShowPerformanceModeControl": { "type": "boolean", "default": true },
+        "ShowCpuBoostControl": { "type": "boolean", "default": true },
+        "ShowCpuPowerLimitControl": { "type": "boolean", "default": true },
+        "ShowGpuPowerLimitControl": { "type": "boolean", "default": true },
         "Profiles": {
           "type": "array",
           "items": {
@@ -40,14 +44,6 @@
               "CpuPl2Watts": { "type": ["integer", "null"], "minimum": 5, "maximum": 300 },
               "TauSeconds": { "type": ["integer", "null"], "minimum": 0, "maximum": 449 },
               "ApplyGpuLimits": { "type": "boolean", "default": false },
-              "GpuDeltaWatts": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "multipleOf": 5 },
-              "GpuDynamicBoostWatts": { "type": ["integer", "null"], "minimum": 0, "maximum": 25, "multipleOf": 5 },
-              "PlatformPowerOffsetWatts": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "multipleOf": 5 },
-              "ProchotOffsetOverrideCelsius": {
-                "type": ["integer", "null"], "minimum": 0, "maximum": 63,
-                "title": "PROCHOT offset for this mode (°C)",
-                "description": "Fork: used instead of the global PROCHOT offset in this mode. Null uses the global setting."
-              },
               "CpuMaxFrequencyMhz": {
                 "type": ["integer", "null"], "minimum": 800, "maximum": 6500,
                 "title": "Max CPU frequency (MHz)",
@@ -103,7 +99,7 @@
                 "title": "RTX guard",
                 "description": "Fork: true stops NVIDIA's polling services in this mode and sets apps found on the RTX to Power saving in Windows' graphics settings."
               },
-              "GpuPowerWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
+              "GpuPowerCapWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999 },
               "ApplyCpuBoost": { "type": "boolean", "default": false },
               "CpuBoostMode": { "type": ["integer", "null"], "minimum": 0, "maximum": 6 }
             }
@@ -114,6 +110,7 @@
     "General": {
       "type": "object",
       "properties": {
+        "SkippedUpdateVersion": { "type": ["string", "null"] },
         "Language": {
           "type": "string",
           "description": "Supported UI language code (e.g., en-US, zh-CN, hi-IN, es-ES, fr-FR, tr-TR).",
@@ -123,17 +120,7 @@
           "type": ["string", "null"],
           "enum": ["Dark", "Light", "Glass", null],
           "title": "Theme",
-          "description": "Glass uses Windows 11 Desktop Acrylic with translucent controls. Null retains a legacy light preference; otherwise Dark is the default."
-        },
-        "LightTheme": {
-          "type": "boolean",
-          "description": "True for light UI theme, false for dark UI theme.",
-          "title": "Light Theme"
-        },
-        "AcerServicesDebloated": {
-          "type": "boolean",
-          "description": "True if Acer background services are stopped and disabled.",
-          "title": "Acer Services Debloated"
+          "description": "Glass uses Windows 11 Desktop Acrylic with translucent controls. Defaults to Dark when null."
         },
         "HardwareTuningEnabled": {
           "type": "boolean",
@@ -239,6 +226,16 @@
     "Tuning": {
       "type": "object",
       "properties": {
+        "EnableCpuPowerLimitControl": {
+          "type": "boolean",
+          "default": true,
+          "title": "Enable CPU Power Limit Control"
+        },
+        "EnableGpuPowerLimitControl": {
+          "type": "boolean",
+          "default": true,
+          "title": "Enable GPU Power Limit Control"
+        },
         "EnableCpuBoostTuningControl": {
           "type": "boolean", "default": true,
           "title": "Enable CPU Boost Tuning",
@@ -272,35 +269,18 @@
           },
           "title": "Factory Defaults"
         },
-        "ApplyProchotOffset": {
-          "type": "boolean",
-          "description": "Include the global PROCHOT offset when applying tuning. False leaves it untouched.",
-          "title": "Apply PROCHOT Offset"
+        "Erm4GpuProfilesSupported": { "type": ["boolean", "null"], "description": "Whether factory calibration found the Acer ERM4 GPU profile table. Null means unknown." },
+        "FactoryStaticCpuPl1Watts": {
+          "type": ["integer", "null"],
+          "minimum": 5,
+          "maximum": 300,
+          "description": "Calibrated global static CPU PL1 floor in watts."
         },
-        "ProchotOffsetCelsius": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0,
-          "maximum": 63,
-          "title": "PROCHOT Offset Celsius"
-        },
-        "FactoryProchotOffsetLocked": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "title": "Factory PROCHOT Offset Locked"
-        },
-        "FactoryProchotOffsetCelsius": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0,
-          "maximum": 63,
-          "title": "Factory PROCHOT Offset Celsius"
+        "FactoryStaticCpuPl2Watts": {
+          "type": ["integer", "null"],
+          "minimum": 5,
+          "maximum": 300,
+          "description": "Calibrated global static CPU PL2 floor in watts."
         },
         "GpuBasePowerWatts": {
           "type": [
@@ -309,7 +289,7 @@
           ],
           "minimum": 1,
           "maximum": 999,
-          "description": "Hardware default GPU power limit in Watts detected via NVML or factory calibration. Null until captured once. Valid range matches GpuPowerBaseline / GpuPowerLimitConfiguration (1-999 W).",
+          "description": "Hardware default GPU power limit in watts detected via NVML and saved only with verified Acer ERM4 factory profiles. Valid range matches GpuPowerBaseline / GpuPowerLimitConfiguration (1-999 W).",
           "title": "GPU Base Power Watts"
         }
       },
@@ -318,12 +298,10 @@
     "Fans": {
       "type": "object",
       "properties": {
-        "ControlDelaySeconds": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5,
-          "default": 0,
-          "description": "Global custom fan curve transition delay in seconds, shared across all modes and both fans."
+        "UseSlider": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether manual fan control uses a direct duty slider."
         },
         "CpuMaxRpm": {
           "type": "integer",
@@ -477,6 +455,14 @@
             }
           },
           "title": "Cover"
+        },
+        "Devices": {
+          "type": "object",
+          "description": "Per-device RGB lighting settings keyed by device identifier.",
+          "additionalProperties": {
+            "$ref": "#/definitions/DeviceLighting"
+          },
+          "title": "Devices"
         }
       },
       "title": "Lighting"
@@ -486,7 +472,7 @@
       "properties": {
         "Theme": {
           "type": "string",
-          "enum": ["Dark", "White"],
+          "enum": ["Dark", "Light", "Grey"],
           "title": "Overlay Theme",
           "description": "Appearance preset selected in the overlay UI. Colors and opacity remain editable independently afterward."
         },
@@ -548,6 +534,63 @@
           "type": "integer",
           "title": "OffsetY"
         },
+        "Orientation": {
+          "type": "string",
+          "enum": [
+            "Horizontal",
+            "Vertical"
+          ],
+          "default": "Horizontal",
+          "title": "Orientation"
+        },
+        "Rows": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2,
+          "default": 2,
+          "title": "Rows",
+          "description": "Always 2 for the CPU/GPU device bands after coupled metric slots expand."
+        },
+        "Columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 6,
+          "title": "Columns",
+          "description": "Number of coupled metric slots (each shows CPU and GPU for one metric family)."
+        },
+        "ShowHeaders": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show Headers",
+          "description": "Whether to show CPU/GPU device headers (vertical header row or horizontal row prefixes)."
+        },
+        "ShowLabels": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show Labels",
+          "description": "Whether to show metric labels in vertical orientation."
+        },
+        "ShowCpuMetrics": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show CPU Metrics",
+          "description": "Whether to show the CPU device band in the overlay layout. Both device bands can be disabled when ShowFps is enabled."
+        },
+        "ShowGpuMetrics": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show GPU Metrics",
+          "description": "Whether to show the GPU device band in the overlay layout. Both device bands can be disabled when ShowFps is enabled."
+        },
+        "EntryGapPixels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 6,
+          "title": "Gap",
+          "description": "Spacing between metric entries and CPU/GPU headers in base overlay pixels. Applied horizontally in horizontal orientation and vertically in vertical orientation."
+        },
         "Slots": {
           "type": "array",
           "items": {
@@ -563,7 +606,20 @@
               },
               "ShowGraph": {
                 "type": "boolean",
-                "title": "Show Graph"
+                "default": false,
+                "description": "Whether to show recent history for this numeric metric slot."
+              },
+              "Row": {
+                "type": ["integer", "null"],
+                "minimum": 0,
+                "title": "Row",
+                "description": "Zero-based grid row index for this metric slot (null uses sequential fallback)."
+              },
+              "Column": {
+                "type": ["integer", "null"],
+                "minimum": 0,
+                "title": "Column",
+                "description": "Zero-based grid column index for this metric slot (null uses sequential fallback)."
               }
             },
             "required": [
@@ -591,31 +647,12 @@
           "default": "#FFFFFF",
           "description": "JSON-only RGB color; edit with PreySense closed."
         },
-        "CpuGraphColorHex": {
-          "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
-          "default": "#2C7CB4",
-          "description": "JSON-only RGB color; edit with PreySense closed."
-        },
-        "GpuGraphColorHex": {
-          "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
-          "default": "#3AAA54",
-          "description": "JSON-only RGB color; edit with PreySense closed."
-        },
         "CornerRadiusPixels": {
           "type": "integer",
           "minimum": 0,
           "maximum": 16,
           "default": 6,
           "description": "JSON-only corner radius in base overlay pixels; 0 gives square corners. Scales with overlay size."
-        },
-        "GraphLineWidthPixels": {
-          "type": "number",
-          "minimum": 0.5,
-          "maximum": 4,
-          "default": 1.5,
-          "description": "JSON-only graph stroke width in screen pixels."
         },
         "ShowBackgroundShading": {
           "type": "boolean",
@@ -689,58 +726,11 @@
           "description": "Nominal power reference from the captured baseline plus GPU offsets; not an enforced power-limit reading. Null if the verified baseline is unavailable."
         },
         "ApplyGpuLimits": { "type": "boolean", "default": false },
-        "GpuRuntimeLimitWatts": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 5,
-          "maximum": 999,
-          "title": "GPU Runtime Target Watts",
-          "description": "GPU target in Watts: null uses the factory profile; custom targets are staged through verified Acer ERM4 profiles."
-        },
+        "GpuPowerCapWatts": { "type": ["integer", "null"], "minimum": 5, "maximum": 999, "description": "Absolute GPU runtime power cap in watts." },
         "ApplyCpuBoost": {
           "type": "boolean",
           "default": false,
           "description": "Apply the Windows CPU boost policy independently of CPU/GPU power limits."
-        },
-        "ApplyGpuClockOffsets": {
-          "type": "boolean",
-          "title": "Apply GPU overclocking",
-          "description": "When false, skip all GPU clock-offset writes, including resets."
-        },
-        "GpuCoreClockOffsetMhz": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 500,
-          "title": "GPU core clock offset (MHz)",
-          "description": "Also constrained by the current NVIDIA driver/firmware range."
-        },
-        "GpuMemoryClockOffsetMhz": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 2147483,
-          "title": "GPU memory clock offset (MHz)",
-          "description": "Actual limits come from NVAPI P0 memory frequency-delta readback; this schema bound only prevents kHz integer overflow."
-        },
-        "GpuPowerOffsetWatts": {
-          "type": ["integer", "null"], "minimum": 0, "maximum": 255, "multipleOf": 5,
-          "title": "GPU Delta (W)"
-        },
-        "GpuDynamicBoostWatts": {
-          "type": ["integer", "null"], "minimum": 0, "maximum": 25, "multipleOf": 5,
-          "title": "GPU Dynamic Boost (W)"
-        },
-        "PlatformPowerOffsetWatts": {
-          "title": "Platform power offset (W)",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0,
-          "maximum": 255,
-          "multipleOf": 5,
-          "description": "Acer ERM4 CP offset. This does not add to the nominal GPU wattage reference."
         }
       }
     },
@@ -756,12 +746,24 @@
           ],
           "title": "Control Mode"
         },
-        "RampUpSeconds": {
+        "UseSlider": {
+          "type": "boolean",
+          "default": false,
+          "title": "Use Slider"
+        },
+        "ManualCpuDutyPercent": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 5,
-          "title": "Legacy Ramp Up Seconds",
-          "description": "Retained for compatibility; runtime uses Fans.ControlDelaySeconds instead."
+          "maximum": 100,
+          "default": 0,
+          "title": "Manual CPU Duty Percent"
+        },
+        "ManualGpuDutyPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0,
+          "title": "Manual GPU Duty Percent"
         },
         "Stages": {
           "type": "array",
@@ -801,7 +803,42 @@
           "minimum": 0,
           "maximum": 100,
           "title": "GPU Duty Percent"
-        }
+        },
+        "DutyPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "title": "Duty Percent"
+        },
+        "CpuRiseC": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "CpuFallC": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "GpuRiseC": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "GpuFallC": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "CpuTargetRpm": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "GpuTargetRpm": { "type": "integer", "minimum": 0, "maximum": 65535 }
+      }
+    },
+    "DeviceLighting": {
+      "type": "object",
+      "properties": {
+        "Mode": { "type": "integer" },
+        "Brightness": { "type": "integer", "minimum": 0, "maximum": 100, "default": 100 },
+        "Speed": { "type": "integer", "minimum": 0, "maximum": 100, "default": 50 },
+        "AnimationSpeedLevel": { "type": ["integer", "null"] },
+        "Direction": { "type": ["integer", "null"] },
+        "ColorHex": { "type": "string" },
+        "IndividualColors": { "type": "boolean" },
+        "SyncLeds": { "type": "boolean" },
+        "RandomColors": { "type": "boolean" },
+        "LedColors": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        },
+        "PowerModeColors": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        },
+        "SyncWithKeyboard": { "type": "boolean" }
       }
     }
   }

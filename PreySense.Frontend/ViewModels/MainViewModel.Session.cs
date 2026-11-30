@@ -51,7 +51,6 @@ namespace PreySense.Frontend.ViewModels
                 IsAutoRefreshRateEnabled = cfg.Display.AutoRefreshRate;
                 IsBatteryLimitEnabled = cfg.Battery.ChargeLimitEnabled;
                 _usbChargingCutoffPercent = cfg.Battery.UsbPowerOffChargingCutoffPercent;
-                IsAcerServicesDebloated = cfg.General.AcerServicesDebloated;
 
                 if (cfg.Session.AcPowerMode is 0 or 1 or 4 or 5 or 6)
                     AcPowerModeIndex = ProfileManager.SourceProfileIndex(cfg.Session.AcPowerMode);
@@ -83,30 +82,80 @@ namespace PreySense.Frontend.ViewModels
             }
         }
 
+        private readonly object _sessionPersistGate = new();
+        private Task _sessionPersistChain = Task.CompletedTask;
+
         public void PersistSessionSettings(bool includeLighting = false)
         {
             if (_disposed || _isRestoringSession)
                 return;
 
+            PersistSessionSettingsSnapshot(
+                (byte)ActivePowerMode,
+                IsAutoRefreshRateEnabled,
+                IsBatteryLimitEnabled,
+                ProfileManager.SourceProfileMode(AcPowerModeIndex),
+                ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex));
+
+            if (includeLighting)
+                SaveLightingSettings();
+        }
+
+        internal void QueuePersistSessionSettings(bool includeLighting = false)
+        {
+            if (_disposed || _isRestoringSession)
+                return;
+
+            byte activeMode = (byte)ActivePowerMode;
+            bool autoRefresh = IsAutoRefreshRateEnabled;
+            bool batteryLimit = IsBatteryLimitEnabled;
+            byte acMode = ProfileManager.SourceProfileMode(AcPowerModeIndex);
+            byte batteryMode = ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex);
+
+            lock (_sessionPersistGate)
+            {
+                _sessionPersistChain = _sessionPersistChain.ContinueWith(
+                    _ => PersistSessionSettingsSnapshot(activeMode, autoRefresh, batteryLimit, acMode, batteryMode),
+                    System.Threading.CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default);
+            }
+
+            if (includeLighting)
+                SaveLightingSettings();
+        }
+
+        internal void DrainSessionPersistence()
+        {
+            Task pending;
+            lock (_sessionPersistGate)
+                pending = _sessionPersistChain;
+            try { pending.GetAwaiter().GetResult(); }
+            catch { }
+        }
+
+        private static void PersistSessionSettingsSnapshot(
+            byte activePowerMode,
+            bool autoRefreshRate,
+            bool batteryChargeLimitEnabled,
+            byte acPowerMode,
+            byte batteryPowerMode)
+        {
             try
             {
                 PreySense.Core.Configuration.ConfigurationService.Instance.Update(cfg =>
                 {
-                    cfg.Session.ActivePowerMode = (byte)ActivePowerMode;
-                    cfg.Display.AutoRefreshRate = IsAutoRefreshRateEnabled;
-                    cfg.Battery.ChargeLimitEnabled = IsBatteryLimitEnabled;
-                    cfg.General.AcerServicesDebloated = IsAcerServicesDebloated;
-                    cfg.Session.AcPowerMode = ProfileManager.SourceProfileMode(AcPowerModeIndex);
-                    cfg.Session.BatteryPowerMode = ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex);
+                    cfg.Session.ActivePowerMode = activePowerMode;
+                    cfg.Display.AutoRefreshRate = autoRefreshRate;
+                    cfg.Battery.ChargeLimitEnabled = batteryChargeLimitEnabled;
+                    cfg.Session.AcPowerMode = acPowerMode;
+                    cfg.Session.BatteryPowerMode = batteryPowerMode;
                 });
             }
             catch (Exception ex)
             {
                 AppLogger.Log($"PersistSessionSettings: {ex.Message}");
             }
-
-            if (includeLighting)
-                SaveLightingSettings();
         }
 
 
@@ -114,11 +163,10 @@ namespace PreySense.Frontend.ViewModels
         {
             await _applicationReady.Task;
             if (_disposed) return;
-            _ = ApplyStartupLightingAsync();
-            if (_disposed) return;
             await RestoreSessionSettingsAsync("startup");
-            if (!_disposed)
-                _ = EnsureDiscreteGpuEnabledAsync("startup");
+            if (_disposed) return;
+            _ = EnsureDiscreteGpuEnabledAsync("startup");
+            _ = ApplyStartupLightingAsync();
             await _dispatcher.InvokeAsync(InitializeGameMode);
             if (_disposed)
                 return;
@@ -250,6 +298,7 @@ namespace PreySense.Frontend.ViewModels
             try { ApplyUsbChargingCutoff(_usbChargingCutoffPercent); }
             catch (Exception ex) { failures.Add(ex.Message); }
             _hw.SetKbdBacklightTimeoutSeconds(KbdTimeoutSeconds);
+            ApplyPersistedLcdOverdrive();
             string warning = string.Join("; ", failures);
             if (failures.Count > 0) AppLogger.Log("Settings restore partial: " + warning);
             return warning;

@@ -51,13 +51,9 @@ namespace PreySense.Helpers
             Color.FromArgb(0, 150, 255) 
         };
 
-        public byte LastR => _lastR;
-        public byte LastG => _lastG;
-        public byte LastB => _lastB;
         public byte Brightness => _brightness;
         public byte Speed => _speed;
         public byte Direction => _direction;
-        public int LastRgbMode => _lastMode;
         public Color[] ZoneColors => _zoneColors;
 
         private static ManagementObject? FirstOrDefaultAndDisposeRest(ManagementObjectSearcher searcher)
@@ -221,10 +217,20 @@ namespace PreySense.Helpers
         public void AttachLightingEngine(CustomLightingEffectsEngine engine) =>
             _attachedEffects = engine ?? throw new ArgumentNullException(nameof(engine));
 
+        /// <summary>Raised after keyboard lighting was written successfully (the backlight is on again).</summary>
+        public event Action? KeyboardLightingWritten;
+
+        private void RaiseKeyboardLightingWritten()
+        {
+            try { KeyboardLightingWritten?.Invoke(); }
+            catch (Exception ex) { AppLogger.Error($"KeyboardLightingWritten handler failed: {ex.Message}"); }
+        }
+
+        /// <summary>Turns the keyboard backlight off without touching the cached lighting state.</summary>
+        public bool TurnOffKeyboardBacklight() => EnekRgbClient.IsAvailable && EnekRgbClient.TurnOffBacklight();
+
         public bool IsEnekRgbAvailable => EnekRgbClient.IsAvailable;
         public bool IsCoverLogoHidAvailable => AcerHidLightingCapabilities.GetSupportedTargets().Contains(0x83);
-
-        public EnekRgbClient EnekRgb => EnekRgbClient;
 
         public WmiController()
         {
@@ -293,17 +299,6 @@ namespace PreySense.Helpers
             ApplyLightingMode(mode);
         }
 
-        public void SetCachedRgbState(int mode, byte r, byte g, byte b, byte brightness, byte speed, byte direction, Color[] colors)
-        {
-            _lastMode = mode;
-            _lastR = r; _lastG = g; _lastB = b;
-            _brightness = brightness;
-            _speed = speed;
-            _direction = direction;
-            if (colors != null && colors.Length >= 4)
-                _zoneColors = colors;
-        }
-
         public void ApplyRgbState()
         {
             if (_lastMode == 0)
@@ -314,16 +309,6 @@ namespace PreySense.Helpers
             {
                 ApplyLightingMode(_lastMode);
             }
-        }
-
-
-
-
-        public int? GetKeyboardBrightness()
-        {
-            // RGB is controlled through ENEK HID. ACPI-WMI has no verified
-            // keyboard-brightness contract, so return cached state.
-            return Math.Clamp((int)_brightness, 0, 100);
         }
 
         public void NoteBrightness(byte brightness)
@@ -341,23 +326,6 @@ namespace PreySense.Helpers
         {
             _speed = speed;
             ApplyLightingMode(_lastMode);
-        }
-
-        public void SetDirection(byte direction)
-        {
-            _direction = direction;
-            ApplyLightingMode(_lastMode);
-        }
-
-        public void SetStaticColor(byte r, byte g, byte b, byte brightness)
-        {
-            _lastR = r; _lastG = g; _lastB = b;
-            _brightness = (byte)Math.Clamp((int)brightness, 0, 100);
-            _lastMode = 0;
-            Color c = Color.FromArgb(r, g, b);
-            for (int i = 0; i < 4; i++)
-                _zoneColors[i] = c;
-            ApplyZoneLighting();
         }
 
         public void SetLogoLighting(int mode, byte r, byte g, byte b, byte brightness, byte speed, bool enabled = true)
@@ -396,10 +364,12 @@ namespace PreySense.Helpers
         {
             byte scaledBrightness = (byte)Math.Clamp((int)_brightness, 0, 100);
 
-            if (EnekRgbClient.IsAvailable && EnekRgbClient.SetZoneColors(_zoneColors, scaledBrightness))
+            if ((EnekRgbClient.IsAvailable && EnekRgbClient.SetZoneColors(_zoneColors, scaledBrightness))
+                || OemLighting.ApplyKeyboardFallback(_zoneColors, scaledBrightness))
+            {
+                RaiseKeyboardLightingWritten();
                 return;
-
-            if (OemLighting.ApplyKeyboardFallback(_zoneColors, scaledBrightness)) return;
+            }
 
             AppLogger.Log("ApplyZoneLighting: no supported RGB transport is available.");
         }
@@ -436,11 +406,16 @@ namespace PreySense.Helpers
                 {
                     string modeName = mode >= 0 && mode < RgbProfile.UiModeNames.Length ? RgbProfile.UiModeNames[mode] : $"Unknown (0x{mode:X})";
                     AppLogger.Log($"Keyboard lighting mode set via ENEK5130 Direct HID: {modeName} (brightness={_brightness}, speed={_speed}, direction={_direction})");
+                    RaiseKeyboardLightingWritten();
                     return;
                 }
             }
 
-            if (OemLighting.ApplyKeyboardModeFallback(mode, effectColor, scaledBrightness, scaledSpeed, _direction)) return;
+            if (OemLighting.ApplyKeyboardModeFallback(mode, effectColor, scaledBrightness, scaledSpeed, _direction))
+            {
+                RaiseKeyboardLightingWritten();
+                return;
+            }
             AppLogger.Log($"ApplyLightingMode: no supported RGB transport is available (mode={mode}).");
         }
 
@@ -674,18 +649,6 @@ namespace PreySense.Helpers
         }
 
 
-
-        public bool GetLedTimeout()
-        {
-            ulong? status = SendApgeCommand(AcerWmi.ApgeMethods.GetFunction, 0x88401ul);
-            if (!status.HasValue) throw new InvalidOperationException("Keyboard timeout: —.");
-            return status != 0x80000ul && status != 0;
-        }
-
-        public void SetLedTimeout(bool enabled)
-        {
-            SetLedTimeoutSeconds(enabled ? 30 : 0);
-        }
 
         public void SetLedTimeoutSeconds(int seconds)
         {

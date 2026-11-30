@@ -40,22 +40,6 @@ public class BugFixAndOptimizationRegressionTests
         Assert.IsTrue(double.IsFinite(fps) && fps > 0, "DxgKrnl frames for new PID must not be ignored after a DXGI PID.");
     }
 
-    [TestMethod]
-    public void HardwareOverlay_PowerLimitHistory_TracksCpuAndGpuWithoutMutatingEmptyHistory()
-    {
-        using var overlay = new HardwareOverlay();
-        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
-        var historyFor = typeof(HardwareOverlay).GetMethod("HistoryFor", flags)!;
-        var emptyHistory = (float[])typeof(HardwareOverlay).GetField("EmptyHistory", staticFlags)!.GetValue(null)!;
-
-        var cpuPlHistory = (float[])historyFor.Invoke(overlay, ["Power Limit", false])!;
-        var gpuPlHistory = (float[])historyFor.Invoke(overlay, ["Power Limit", true])!;
-        Assert.AreNotSame(emptyHistory, cpuPlHistory);
-        Assert.AreNotSame(emptyHistory, gpuPlHistory);
-        Assert.AreNotSame(cpuPlHistory, gpuPlHistory);
-    }
-
     private sealed class OneWaySource
     {
         public bool Enabled { get; set; } = true;
@@ -135,17 +119,6 @@ public class BugFixAndOptimizationRegressionTests
         Assert.AreEqual("#778899", original.Lighting.Devices["kbd"].LedColors[0]);
         Assert.AreNotEqual("None", original.Overlay.Slots[0].CpuMetric);
         Assert.IsTrue(original.Games.Profiles[0].ApplyCpuBoost);
-    }
-
-    [TestMethod]
-    public void AcerServiceDebloater_IsAcerSystemPath_RequiresProgramFilesOrDriverStore()
-    {
-        Assert.IsFalse(AcerServiceDebloater.IsAcerSystemPath(@"C:\Users\Acer\AppData\Local\Discord\Update.exe"));
-        Assert.IsFalse(AcerServiceDebloater.IsAcerSystemPath(@"C:\Users\Predator\Projects\app.exe"));
-        Assert.IsTrue(AcerServiceDebloater.IsAcerSystemPath(@"C:\Windows\System32\DriverStore\FileRepository\predatorservice.inf_amd64_1234\PSAgent.exe"));
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        if (!string.IsNullOrEmpty(pf))
-            Assert.IsTrue(AcerServiceDebloater.IsAcerSystemPath(Path.Combine(pf, "Acer", "PredatorSense Service", "PSService.exe")));
     }
 
     [TestMethod]

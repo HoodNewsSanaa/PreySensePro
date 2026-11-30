@@ -17,6 +17,7 @@ namespace PreySense.Frontend
         private static volatile bool _exiting;
         private static bool _ownsSingleInstanceMutex;
         private bool _startupCompleted;
+        private const string SingleInstanceMutexName = "PreySenseApp_Unique_System_Mutex_999";
 
         public App()
         {
@@ -43,7 +44,17 @@ namespace PreySense.Frontend
 
         protected override void OnStartup(StartupEventArgs e)
         {
-            try { StartApplication(e); }
+            try
+            {
+                if (Services.TuningCommand.IsCliInvocation(e.Args))
+                {
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    Shutdown(Services.TuningCommandExecution.Run(e.Args, SingleInstanceMutexName));
+                    return;
+                }
+
+                StartApplication(e);
+            }
             catch (Exception ex)
             {
                 ShowStartupFailure(ex);
@@ -71,7 +82,7 @@ namespace PreySense.Frontend
             };
 
             // Single instance Mutex check
-            _singleInstanceMutex = new Mutex(true, "PreySenseApp_Unique_System_Mutex_999", out bool createdNew);
+            _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
             _ownsSingleInstanceMutex = createdNew;
             if (!createdNew)
             {
@@ -88,7 +99,6 @@ namespace PreySense.Frontend
 
             Services.LocalizationService.Initialize();
             Services.ThemeManager.LoadAndApply();
-            _ = Task.Run(PreySense.Overlay.WinRing0Cleanup.RemoveInstalledDriver);
 
             // Start cross-process show event listener
             try
@@ -139,7 +149,8 @@ namespace PreySense.Frontend
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             // Hidden launches must initialize without waiting for WPF Loaded.
-            ((ViewModels.MainViewModel)mainWindow.DataContext).NotifyApplicationReady();
+            var viewModel = (ViewModels.MainViewModel)mainWindow.DataContext;
+            viewModel.NotifyApplicationReady();
             Services.OverlayBridge.StartIfNeeded();
 
             // Fork: check this fork's releases (upstream builds lack the fork's features).

@@ -42,8 +42,108 @@ public partial class MainViewModel
         {
             lock (_fanControlGate)
             {
-                return !_fanWriteFailed && _runningFanProfile?.ControlMode == FanControlMode.Custom;
+                return !_fanWriteFailed
+                    && _runningFanProfile?.ControlMode == FanControlMode.Custom
+                    && !_runningFanProfile.UseSlider;
             }
+        }
+    }
+
+    private bool _fanPreferencesLoaded;
+    private bool _fanCustomUseSlider;
+    private int _fanCpuMaxRpm = 5000;
+    private int _fanGpuMaxRpm = 5000;
+
+    private void LoadFanPreferences(PreySense.Core.Configuration.PreySenseConfig? initialConfig = null)
+    {
+        try
+        {
+            var fans = (initialConfig ?? PreySense.Core.Configuration.ConfigurationService.Instance.GetCurrent()).Fans;
+            _fanCustomUseSlider = fans.UseSlider;
+            _fanCpuMaxRpm = Math.Clamp(fans.CpuMaxRpm, 1000, 10000);
+            _fanGpuMaxRpm = Math.Clamp(fans.GpuMaxRpm, 1000, 10000);
+        }
+        catch { }
+        _fanPreferencesLoaded = true;
+    }
+
+    private void EnsureFanPreferencesLoaded()
+    {
+        if (!_fanPreferencesLoaded)
+            LoadFanPreferences();
+    }
+
+    public bool FanCustomUseSlider
+    {
+        get
+        {
+            EnsureFanPreferencesLoaded();
+            return _fanCustomUseSlider;
+        }
+        set
+        {
+            EnsureFanPreferencesLoaded();
+            if (_fanCustomUseSlider == value) return;
+            _fanCustomUseSlider = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(FanCustomUseCurve));
+            _ = Task.Run(() =>
+            {
+                try { PreySense.Core.Configuration.ConfigurationService.Instance.Update(cfg => cfg.Fans.UseSlider = value); }
+                catch (Exception ex) { AppLogger.Log($"Fan slider preference save failed: {ex.Message}"); }
+            });
+            if (_runningFanProfile?.ControlMode == FanControlMode.Custom)
+                _ = ApplyFanProfileAsync();
+        }
+    }
+
+    public bool FanCustomUseCurve
+    {
+        get => !FanCustomUseSlider;
+        set => FanCustomUseSlider = !value;
+    }
+
+    public int FanCpuMaxRpm
+    {
+        get
+        {
+            EnsureFanPreferencesLoaded();
+            return _fanCpuMaxRpm;
+        }
+        set
+        {
+            EnsureFanPreferencesLoaded();
+            int clamped = Math.Clamp(value, 1000, 10000);
+            if (_fanCpuMaxRpm == clamped) return;
+            _fanCpuMaxRpm = clamped;
+            OnPropertyChanged();
+            _ = Task.Run(() =>
+            {
+                try { PreySense.Core.Configuration.ConfigurationService.Instance.Update(cfg => cfg.Fans.CpuMaxRpm = clamped); }
+                catch (Exception ex) { AppLogger.Log($"CPU max RPM preference save failed: {ex.Message}"); }
+            });
+        }
+    }
+
+    public int FanGpuMaxRpm
+    {
+        get
+        {
+            EnsureFanPreferencesLoaded();
+            return _fanGpuMaxRpm;
+        }
+        set
+        {
+            EnsureFanPreferencesLoaded();
+            int clamped = Math.Clamp(value, 1000, 10000);
+            if (_fanGpuMaxRpm == clamped) return;
+            _fanGpuMaxRpm = clamped;
+            OnPropertyChanged();
+            _ = Task.Run(() =>
+            {
+                try { PreySense.Core.Configuration.ConfigurationService.Instance.Update(cfg => cfg.Fans.GpuMaxRpm = clamped); }
+                catch (Exception ex) { AppLogger.Log($"GPU max RPM preference save failed: {ex.Message}"); }
+            });
         }
     }
 
@@ -118,6 +218,7 @@ public partial class MainViewModel
             {
                 ResetFanFollower();
                 _runningFanProfile = FanCurveStorage.Load(mode);
+                _runningFanProfile.UseSlider = FanCustomUseSlider;
                 _runningFanProfileMode = mode;
                 _hw.InvalidateFanTargets();
                 _fanModeSettlesAt = Environment.TickCount64 + 3000;
@@ -151,6 +252,22 @@ public partial class MainViewModel
                     }
                     else FanWriteFailed();
                 }
+                return;
+            }
+            if (_runningFanProfile.ControlMode == FanControlMode.Custom && _runningFanProfile.UseSlider)
+            {
+                int manualCpu = Math.Clamp(_runningFanProfile.ManualCpuDutyPercent, 0, 100);
+                int manualGpu = Math.Clamp(_runningFanProfile.ManualGpuDutyPercent, 0, 100);
+                _fanControllerState = FanControllerState.ManualDuty;
+                if (_sentCpuFan == manualCpu && _sentGpuFan == manualGpu) return;
+                _fanOverrideActive = true;
+                if (_hw.SetFanSpeeds((byte)manualCpu, (byte)manualGpu))
+                {
+                    _sentCpuFan = manualCpu; _sentGpuFan = manualGpu;
+                    _fanOverrideActive = true;
+                    _autoFanModeApplied = _sentMaxFanMode = false;
+                }
+                else FanWriteFailed();
                 return;
             }
             bool valid = FanCurveProfile.ValidTemperatures(telemetry.CpuTemp, telemetry.GpuTemp);
@@ -201,11 +318,13 @@ public partial class MainViewModel
                 return;
             }
             _runningFanProfile = FanCurveStorage.Load(mode);
+            _runningFanProfile.UseSlider = FanCustomUseSlider;
             _runningFanProfileMode = mode;
             _hw.InvalidateFanTargets();
             _fanModeSettlesAt = Environment.TickCount64 + 3000;
             _fanControllerState = _runningFanProfile.ControlMode == FanControlMode.Custom
-                ? FanControllerState.Settling : FanControllerState.Inactive;
+                ? (_runningFanProfile.UseSlider ? FanControllerState.ManualDuty : FanControllerState.Settling)
+                : FanControllerState.Inactive;
             if (!RequiresFanTemperatures)
             {
                 UpdateFanDemand();
@@ -244,5 +363,46 @@ public partial class MainViewModel
                 throw new InvalidOperationException("Fan settings could not be applied.");
         }
         DiagnosticMessage = "Fan settings saved; following the selected mode.";
+    }
+
+    public async Task ApplyManualFanDutyAsync(byte mode, FanCurveProfile snapshot)
+    {
+        int cpu = Math.Clamp(snapshot.ManualCpuDutyPercent, 0, 100);
+        int gpu = Math.Clamp(snapshot.ManualGpuDutyPercent, 0, 100);
+        if (!await TryEnterModeSwitchGateAsync()) return;
+        try
+        {
+            bool applied = await Task.Run(() =>
+            {
+                FanCurveStorage.Save(mode, snapshot);
+                if (mode != ActivePowerMode || !_hw.TryGetPowerMode(out byte actual) || actual != mode)
+                    return false;
+
+                lock (_fanControlGate)
+                {
+                    _runningFanProfile = snapshot.Copy();
+                    _runningFanProfileMode = mode;
+                    _fanOverrideActive = true;
+                    _fanControllerState = FanControllerState.ManualDuty;
+                    if (_sentCpuFan != cpu || _sentGpuFan != gpu || _fanWriteFailed)
+                    {
+                        if (!_hw.SetFanSpeeds((byte)cpu, (byte)gpu))
+                        {
+                            FanWriteFailed();
+                            throw new InvalidOperationException("Could not apply manual fan speeds.");
+                        }
+
+                        _sentCpuFan = cpu;
+                        _sentGpuFan = gpu;
+                        _autoFanModeApplied = _sentMaxFanMode = _fanWriteFailed = false;
+                    }
+                    UpdateFanDemand();
+                    return true;
+                }
+            });
+            string name = ProfileManager.ModeToProfileName(mode);
+            DiagnosticMessage = applied ? $"{name} fan speed set ({cpu}% / {gpu}%)." : $"{name} fan speeds saved.";
+        }
+        finally { ExitModeSwitchGate(); }
     }
 }

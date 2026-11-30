@@ -7,50 +7,10 @@ using PreySense.Frontend.ViewModels;
 
 namespace PreySense.Tests;
 
-/// <summary>Fork: per-mode PROCHOT override, per-mode CPU frequency cap, diagnostics helpers.</summary>
+/// <summary>Fork: per-mode CPU frequency cap and other Mode Extras, diagnostics helpers.</summary>
 [TestClass]
 public class ForkModeExtrasTests
 {
-    [TestMethod]
-    public void ProchotOverride_WinsOverGlobal_AndOtherModesFallBackToFactory()
-    {
-        var tuning = new TuningConfig { ApplyProchotOffset = false, ProchotOffsetCelsius = 12, FactoryProchotOffsetCelsius = 3 };
-        tuning.Eco.ProchotOffsetOverrideCelsius = 30;
-
-        Assert.AreEqual(30, MainViewModel.ResolveModeProchotOffset(tuning, tuning.Eco));
-        // Global off + an override elsewhere: restore the factory offset so Eco's value doesn't linger.
-        Assert.AreEqual(3, MainViewModel.ResolveModeProchotOffset(tuning, tuning.Balanced));
-
-        tuning.ApplyProchotOffset = true;
-        Assert.AreEqual(12, MainViewModel.ResolveModeProchotOffset(tuning, tuning.Balanced));
-        Assert.AreEqual(30, MainViewModel.ResolveModeProchotOffset(tuning, tuning.Eco));
-    }
-
-    [TestMethod]
-    public void ProchotOverride_AbsentEverywhere_KeepsUpstreamBehaviour()
-    {
-        var tuning = new TuningConfig { ApplyProchotOffset = false, ProchotOffsetCelsius = 12, FactoryProchotOffsetCelsius = 3 };
-        Assert.IsNull(MainViewModel.ResolveModeProchotOffset(tuning, tuning.Turbo));
-        tuning.ApplyProchotOffset = true;
-        Assert.AreEqual(12, MainViewModel.ResolveModeProchotOffset(tuning, tuning.Turbo));
-    }
-
-    [TestMethod]
-    public void SavedModeTuning_PassesOverrideToDriverRequest()
-    {
-        var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
-        var hardware = new MockHardwareService();
-        typeof(MainViewModel).GetField("_hw", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, hardware);
-        var config = new PreySenseConfig();
-        config.Tuning.Quiet.ProchotOffsetOverrideCelsius = 25;
-        vm.TuningConfigurationReader = () => config;
-        int? captured = -1;
-        vm.DriverTuningExecutor = request => { captured = request.ProchotOffsetCelsius; return new(true, "ok"); };
-        var result = vm.ApplySavedDriverTuning(0);
-        Assert.IsTrue(result.Success, result.Status);
-        Assert.AreEqual(25, captured);
-    }
-
     [TestMethod]
     public void FrequencyCap_IsWrittenForCappedMode_AndRemovedOnlyIfPreySenseSetIt()
     {
@@ -98,17 +58,33 @@ public class ForkModeExtrasTests
             string path = Path.Combine(folder, "preysense.json");
             new ConfigurationService(path).Update(config =>
             {
-                config.Tuning.Eco.ProchotOffsetOverrideCelsius = 35;
                 config.Tuning.Eco.CpuMaxFrequencyMhz = 2400;
+                config.Tuning.Eco.RtxGuard = true;
             });
             var eco = new ConfigurationService(path).GetCurrent().Tuning.Eco;
-            Assert.AreEqual(35, eco.ProchotOffsetOverrideCelsius);
             Assert.AreEqual(2400, eco.CpuMaxFrequencyMhz);
-            Assert.AreEqual(35, eco.Clone().ProchotOffsetOverrideCelsius);
+            Assert.AreEqual(true, eco.RtxGuard);
+            Assert.AreEqual(2400, eco.Clone().CpuMaxFrequencyMhz);
         }
         finally { Directory.Delete(folder, true); }
     }
 
+    [TestMethod]
+    public void OldPerModeProchotValue_IsDroppedOnLoad()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "PreySenseProchot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string path = Path.Combine(folder, "preysense.json");
+            File.WriteAllText(path, "{\"SchemaVersion\":" + PreySenseConfig.CurrentSchemaVersion +
+                ",\"Tuning\":{\"Eco\":{\"ProchotOffsetOverrideCelsius\":35,\"CpuMaxFrequencyMhz\":2400}}}");
+            var eco = new ConfigurationService(path).GetCurrent().Tuning.Eco;
+            Assert.AreEqual(2400, eco.CpuMaxFrequencyMhz);
+            Assert.IsFalse(eco.AdditionalSettings?.ContainsKey("ProchotOffsetOverrideCelsius") == true);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
     [TestMethod]
     public void Diagnostics_RestOfSystemIsBatteryMinusPackage()
     {

@@ -3,52 +3,11 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Text.Json;
-using CommunityToolkit.Mvvm.ComponentModel;
 using PreySense.Core.Configuration;
 using PreySense.Frontend.Services;
 using PreySense.Rgb;
 
 namespace PreySense.Frontend.ViewModels;
-
-public sealed class LightingLedEditor : ObservableObject
-{
-    public int Index { get; }
-    public string Name { get; }
-    private string _colorHex;
-    public string ColorHex
-    {
-        get => _colorHex;
-        set { if (SetProperty(ref _colorHex, value)) OnPropertyChanged(nameof(ForegroundHex)); }
-    }
-    public string ForegroundHex => MainViewModel.ContrastForegroundHex(_colorHex);
-    public LightingLedEditor(LightingLedInfo led, string colorHex) => (Index, Name, _colorHex) = (led.Index, led.Name, colorHex);
-}
-
-public sealed class ModePowerModeColorEditor : ObservableObject
-{
-    public byte PowerMode { get; }
-    public string Name { get; }
-    public string DefaultHex { get; }
-    private string _colorHex;
-    public string ColorHex
-    {
-        get => _colorHex;
-        set
-        {
-            string normalized = ModeKeyLighting.NormalizeHex(value);
-            if (!SetProperty(ref _colorHex, normalized)) return;
-            OnPropertyChanged(nameof(ForegroundHex));
-        }
-    }
-    public string ForegroundHex => MainViewModel.ContrastForegroundHex(_colorHex);
-    public ModePowerModeColorEditor(byte powerMode, string name, string defaultHex, string colorHex)
-    {
-        PowerMode = powerMode;
-        Name = name;
-        DefaultHex = defaultHex;
-        _colorHex = ModeKeyLighting.NormalizeHex(colorHex);
-    }
-}
 
 public partial class MainViewModel
 {
@@ -506,8 +465,14 @@ public partial class MainViewModel
                 ?? (device.Modes.Any(m => ModeKeyLighting.IsFollowMode(m.Value))
                     ? LightingDeviceModes.FirstOrDefault(m => ModeKeyLighting.IsFollowMode(m.Value)) : null)
                 ?? LightingDeviceModes.FirstOrDefault();
-            DeviceLightingBrightness = ModeKeyLighting.IsFollowMode(settings.Mode)
+            int brightness = ModeKeyLighting.IsFollowMode(settings.Mode)
                 ? lighting.ModeBrightness : settings.Brightness;
+            if (!ModeKeyLighting.IsFollowMode(settings.Mode) && !settings.SyncWithKeyboard
+                && _hw.TryGetLightingDeviceBrightness(device.Id) is int liveBrightness)
+            {
+                brightness = liveBrightness;
+            }
+            DeviceLightingBrightness = brightness;
             DeviceLightingSpeed = settings.Speed;
             DeviceLightingDirection = SelectedLightingDeviceMode?.ResolveDirection(settings.Direction) ?? 0;
             _deviceLightingNativeSpeed = settings.AnimationSpeedLevel;
@@ -551,7 +516,7 @@ public partial class MainViewModel
         if (disableCoverSync && IsCoverSyncWithKeyboard)
         {
             _isApplyingLighting = true;
-            try { IsCoverSyncWithKeyboard = false; _pendingCoverLighting = false; }
+            try { IsCoverSyncWithKeyboard = false; _pendingLightingWork &= ~LightingWork.Cover; }
             finally { _isApplyingLighting = false; }
         }
         _extendedLightingWorker ??= new(
@@ -651,13 +616,14 @@ public partial class MainViewModel
         };
     }
 
-    private void ApplySyncedModeKeyDevices(KeyboardLightingConfig keyboard)
+    private bool ApplySyncedModeKeyDevices(KeyboardLightingConfig keyboard)
     {
-        if (_disposed || _hw is not IExtendedLightingHardware hardware) return;
+        if (_disposed || _hw is not IExtendedLightingHardware hardware) return false;
         lock (ExtendedLightingWriteGate)
         {
             var lighting = ConfigurationService.Instance.GetCurrent().Lighting;
             var profiles = lighting.Devices;
+            bool wroteSharedHid = false;
             // Discover() is a cached snapshot after the one-time startup probe (no HID re-scan).
             foreach (var device in hardware.DiscoverLightingDevices())
             {
@@ -672,12 +638,14 @@ public partial class MainViewModel
                     OemLightingController.Validate(settings);
                     hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(settings, ActivePowerMode,
                         lighting.PowerModeColors, lighting.ModeBrightness));
+                    wroteSharedHid |= IsAcerHidLightingDevice(device.Id);
                 }
                 catch (Exception ex)
                 {
                     AppLogger.Log($"Mode Key sync with keyboard failed ({device.Name}): {ex.Message}");
                 }
             }
+            return wroteSharedHid;
         }
     }
 
@@ -730,165 +698,5 @@ public partial class MainViewModel
     {
         if (_loadingDeviceEditor || e.PropertyName != nameof(ModePowerModeColorEditor.ColorHex)) return;
         ScheduleDeviceLighting();
-    }
-
-    public void SelectModePowerModeColor(ModePowerModeColorEditor? editor)
-    {
-        if (editor == null) return;
-        SelectedModePowerModeColor = editor;
-    }
-
-    private async Task SubmitExtendedAfterLegacyAsync(ExtendedLightingRequest request, Task previousWrites)
-    {
-        await previousWrites.ConfigureAwait(false);
-        if (!_disposed) await _extendedLightingWorker!.Submit(new() { [request.DeviceId] = request }).ConfigureAwait(false);
-    }
-
-    // Serialize saved-profile reads and hardware writes with editor write-and-save transactions.
-    private static readonly object ExtendedLightingWriteGate = new();
-
-    private void ApplyExtendedLightingRequest(ExtendedLightingRequest request)
-    {
-        if (_disposed || _hw is not IExtendedLightingHardware hardware) return;
-        try
-        {
-            var settings = JsonSerializer.Deserialize<DeviceLightingConfig>(request.SettingsJson)!;
-            lock (ExtendedLightingWriteGate)
-            {
-                hardware.ApplyLightingDevice(request.DeviceId, ModeKeyLighting.ResolveForApply(settings, ActivePowerMode,
-                    ConfigurationService.Instance.GetCurrent().Lighting.PowerModeColors,
-                        ConfigurationService.Instance.GetCurrent().Lighting.ModeBrightness));
-                ConfigurationService.Instance.Update(config =>
-                {
-                    config.Lighting.Devices[request.DeviceId] = settings;
-                    if (request.DisableCoverSync) config.Lighting.Cover.SyncWithKeyboard = false;
-                });
-            }
-            _dispatcher.BeginInvoke(() => { if (!_disposed && SelectedLightingDevice?.Id == request.DeviceId) LightingDeviceStatus = "Lighting applied and saved."; });
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Error($"Extended lighting update failed: {ex}");
-            _dispatcher.BeginInvoke(() => { if (!_disposed && SelectedLightingDevice?.Id == request.DeviceId) LightingDeviceStatus = $"Lighting update failed: {ex.Message}"; });
-        }
-    }
-
-    internal Task FlushExtendedLightingEditsAsync()
-    {
-        _deviceLightingDebouncer?.Cancel();
-        if (!_deviceLightingEditPending) return _deviceLightingSubmissions ?? _extendedLightingWorker?.WhenIdleAsync() ?? Task.CompletedTask;
-        _deviceLightingEditPending = false;
-        Task submitted = ApplySelectedLightingDeviceAsync();
-        return _deviceLightingSubmissions ?? submitted;
-    }
-
-    internal Task StopExtendedLightingAsync(bool drainPending = true)
-    {
-        Task pending = drainPending ? FlushExtendedLightingEditsAsync() : Task.CompletedTask;
-        _deviceLightingDebouncer?.Dispose();
-        return DrainAsync();
-        async Task DrainAsync()
-        {
-            await pending.ConfigureAwait(false);
-            if (_extendedLightingWorker != null) await _extendedLightingWorker.StopAsync(drainPending).ConfigureAwait(false);
-        }
-    }
-
-    private async Task RestoreExtendedLightingAfterAsync(Task keyboardStartup)
-    {
-        try
-        {
-            await keyboardStartup.ConfigureAwait(false);
-            if (_disposed || _hw is not IExtendedLightingHardware hardware) return;
-            await Task.Run(() =>
-            {
-                var devices = hardware.DiscoverLightingDevices();
-                lock (ExtendedLightingWriteGate)
-                {
-                    var lighting = ConfigurationService.Instance.GetCurrent().Lighting;
-                    var profiles = lighting.Devices;
-                    bool useLegacyEditors = !devices.Any(device => device.HasNamedKeys);
-                    foreach (var device in devices)
-                    {
-                        if (_disposed) return;
-                        // The four-zone editor owns this keyboard through Lighting.Keyboard. An old
-                        // device profile must not overwrite the settings just restored by that path.
-                        if (useLegacyEditors && device is { Kind: "Keyboard", Leds.Count: 4 } && _hw.IsRgbAvailable) continue;
-                        if (useLegacyEditors && IsLogoLightingKind(device) && _hw.IsCoverLightingAvailable) continue;
-                        var settings = profiles.TryGetValue(device.Id, out var saved) ? saved : new DeviceLightingConfig();
-                        try { hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(settings, ActivePowerMode, lighting.PowerModeColors, lighting.ModeBrightness)); }
-                        catch (Exception ex) { AppLogger.Log($"Saved device lighting unavailable ({device.Name}): {ex.Message}"); }
-                    }
-                }
-            }).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Error($"Could not restore saved device lighting: {ex}");
-        }
-    }
-
-    /// <summary>Firmware can overwrite any LED during a mode transition, even when the desired color is unchanged.</summary>
-    private int _modeLightingRestoreRevision;
-
-    private void ScheduleHotkeyLightingRestoreAfterModeSwitch()
-    {
-        if (_disposed || _dispatcher == null) return;
-        int revision = System.Threading.Interlocked.Increment(ref _modeLightingRestoreRevision);
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(ModeKeyLighting.EcModeTransitionDelay).ConfigureAwait(false);
-                if (_disposed || revision != System.Threading.Volatile.Read(ref _modeLightingRestoreRevision)) return;
-                await _dispatcher.InvokeAsync(() =>
-                {
-                    if (_disposed || revision != System.Threading.Volatile.Read(ref _modeLightingRestoreRevision))
-                        return Task.CompletedTask;
-                    if (IsModeKeyFollowMode && ModePowerModeColorEditors != null)
-                        SelectedModePowerModeColor = ModePowerModeColorEditors.FirstOrDefault(e => e.PowerMode == ActivePowerMode)
-                            ?? SelectedModePowerModeColor;
-                    if (_zoneHexColors != null) UpdateKeyboardForMode(ActivePowerMode);
-                    return ApplySharedModePaletteAsync();
-                }).Task.Unwrap().ConfigureAwait(false);
-                if (!_disposed && revision == System.Threading.Volatile.Read(ref _modeLightingRestoreRevision))
-                    ReapplyExtendedModeLighting();
-            }
-            catch (Exception ex) { AppLogger.Log($"Lighting restore after mode switch failed: {ex.Message}"); }
-        });
-    }
-
-    internal void ReapplyExtendedModeLighting(bool includeOtherHotkeyProfiles = true)
-    {
-        if (_disposed || _hw is not IExtendedLightingHardware hardware) return;
-        lock (ExtendedLightingWriteGate)
-        {
-            var lighting = ConfigurationService.Instance.GetCurrent().Lighting;
-            var devices = hardware.DiscoverLightingDevices();
-            bool useLegacyEditors = !devices.Any(device => device.HasNamedKeys);
-            foreach (var device in devices)
-            {
-                if (_disposed) return;
-                // Keep the same single authoritative profile as startup. A stale extended
-                // profile must not replace the four-zone or cover editor's current choice.
-                if (useLegacyEditors && device is { Kind: "Keyboard", Leds.Count: 4 } && _hw.IsRgbAvailable) continue;
-                if (useLegacyEditors && IsLogoLightingKind(device) && _hw.IsCoverLightingAvailable) continue;
-                var settings = lighting.Devices.TryGetValue(device.Id, out var saved) ? saved : new DeviceLightingConfig();
-                bool shouldRestore = ModeKeyLighting.IsFollowMode(settings.Mode)
-                    || (settings.SyncWithKeyboard && (lighting.Keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
-                        || lighting.Keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase)))
-                    || (includeOtherHotkeyProfiles && (device.Kind.Equals("Hotkey", StringComparison.OrdinalIgnoreCase) || settings.SyncWithKeyboard));
-                if (!shouldRestore) continue;
-                try
-                {
-                    var apply = settings.SyncWithKeyboard
-                        ? BuildSyncedModeKeySettings(lighting.Keyboard, settings) : settings;
-                    // Resolve for every write rather than caching color equality. This also gives
-                    // every transport and fake the same explicit current-mode color.
-                    hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(apply, ActivePowerMode, lighting.PowerModeColors, lighting.ModeBrightness));
-                }
-                catch (Exception ex) { AppLogger.Log($"Lighting restore after mode switch failed ({device.Name}): {ex.Message}"); }
-            }
-        }
     }
 }

@@ -37,7 +37,6 @@ namespace PreySense.Frontend.Views
             foreach (string name in MainViewModel.CpuBoostModeNames)
                 DropdownCpuBoost.Items.Add(name);
             DropdownCpuBoost.SelectionChanged += CpuBoostDropdown_Changed;
-            DropdownModeProchot.SelectionChanged += ModeProchotDropdown_Changed;
             DropdownModeCpuCap.SelectionChanged += ModeCpuCapDropdown_Changed;
             DropdownModeGpuClock.SelectionChanged += ModeGpuClockDropdown_Changed;
             DropdownModePcie.SelectionChanged += ModePcieDropdown_Changed;
@@ -51,7 +50,6 @@ namespace PreySense.Frontend.Views
             DropdownModeRtxGuard.SelectionChanged += ModeRtxGuardDropdown_Changed;
             Closed += (_, _) =>
             {
-                DropdownModeProchot.SelectionChanged -= ModeProchotDropdown_Changed;
                 DropdownModeCpuCap.SelectionChanged -= ModeCpuCapDropdown_Changed;
                 DropdownModeGpuClock.SelectionChanged -= ModeGpuClockDropdown_Changed;
                 DropdownModePcie.SelectionChanged -= ModePcieDropdown_Changed;
@@ -82,18 +80,24 @@ namespace PreySense.Frontend.Views
 
         private async void ModeSettingsWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            SyncFromViewModel();
-            if (DataContext is MainViewModel vm)
+            try
             {
-                vm.PropertyChanged -= OnTuningVmPropertyChanged;
-                vm.PropertyChanged += OnTuningVmPropertyChanged;
-                await System.Threading.Tasks.Task.WhenAll(vm.RefreshProchotLockStateAsync(), vm.RefreshGpuClockTuningAsync());
-                if (IsLoaded)
+                SyncFromViewModel();
+                if (DataContext is MainViewModel vm)
                 {
-                    LoadGpuClockRows(vm);
-                    UpdateApplyLimitPanels();
-                    UpdateActionButtonsEnabled();
+                    vm.PropertyChanged -= OnTuningVmPropertyChanged;
+                    vm.PropertyChanged += OnTuningVmPropertyChanged;
+                    await vm.RefreshGpuPowerCapAsync();
+                    if (IsLoaded)
+                    {
+                        UpdateApplyLimitPanels();
+                        UpdateActionButtonsEnabled();
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"ModeSettingsWindow_Loaded: {ex}");
             }
         }
 
@@ -101,20 +105,22 @@ namespace PreySense.Frontend.Views
         {
             if (e.PropertyName == nameof(MainViewModel.IsHardwareTuningEnabled) && IsLoaded)
                 LoadModeData();
-            else if (e.PropertyName == nameof(MainViewModel.GpuBasePowerWatts) && IsLoaded && sender is MainViewModel vm)
-                UpdateGpuOffsetLabels(vm);
+            else if ((e.PropertyName is nameof(MainViewModel.GpuBasePowerWatts)
+                or nameof(MainViewModel.GpuPowerCapState)
+                or nameof(MainViewModel.IsModeGpuPowerTuningAvailable)) && IsLoaded && sender is MainViewModel vm)
+            {
+                LoadGpuPowerRows(vm);
+                UpdateApplyLimitPanels();
+                UpdateActionButtonsEnabled();
+            }
             else if (e.PropertyName is nameof(MainViewModel.EnableCpuPowerLimitControl)
                 or nameof(MainViewModel.EnableGpuPowerLimitControl)
-                or nameof(MainViewModel.EnableGpuOverclockingControl)
                 or nameof(MainViewModel.EnableCpuBoostTuningControl))
             {
                 UpdateTuningSectionsVisibility();
                 UpdateActionButtonsEnabled();
             }
-            else if (e.PropertyName == nameof(MainViewModel.IsProchotOffsetEnabled) && !_isUpdatingUi)
-            {
-                UpdateActionButtonsEnabled();
-            }
+
         }
 
         internal void SyncFromViewModel()
@@ -192,11 +198,7 @@ namespace PreySense.Frontend.Views
 
             UpdateTuningSectionsVisibility();
 
-            SwitchApplyGpuLimits.IsChecked = Draft.ApplyGpuLimits;
-            SliderGpuDelta.Value = Draft.GpuDeltaWatts ?? 0;
-            SliderGpuDynamicBoost.Value = Draft.GpuDynamicBoostWatts ?? 0;
-            SliderPlatformPowerOffset.Value = Draft.PlatformPowerOffsetWatts ?? 0;
-            UpdateGpuOffsetLabels(vm);
+            LoadGpuPowerRows(vm);
 
             if (!Draft.CpuPl1Watts.HasValue) RowPl1.Value = double.NaN;
             if (!Draft.CpuPl2Watts.HasValue) RowPl2.Value = double.NaN;
@@ -204,7 +206,6 @@ namespace PreySense.Frontend.Views
             if (SwitchApplyCpuLimits != null)
                 SwitchApplyCpuLimits.IsChecked = Draft.ApplyCpuLimits;
 
-            LoadGpuClockRows(vm);
             LoadModeExtras(vm);
             UpdateApplyLimitPanels();
             UpdateActionButtonsEnabled();
@@ -221,59 +222,6 @@ namespace PreySense.Frontend.Views
             UpdateActionButtonsEnabled();
         }
 
-        private void LoadGpuClockRows(MainViewModel vm)
-        {
-            var state = vm.GpuClockTuningState;
-            SwitchGpuOverclocking.IsChecked = Draft.ApplyGpuClockOffsets;
-            bool available = HasSteppedClockRanges(state);
-            SwitchGpuOverclocking.IsEnabled = available || Draft.ApplyGpuClockOffsets;
-            if (available)
-            {
-                var core = state!.Core.ForStep(PreySense.Gpu.GpuClockTuningState.CoreStepMhz);
-                var memory = state.Memory.ForStep(PreySense.Gpu.GpuClockTuningState.MemoryStepMhz);
-                RowGpuCoreClock.Minimum = Math.Max(0, core.MinimumMhz);
-                RowGpuCoreClock.Maximum = Math.Min(PreySense.Gpu.GpuClockTuningState.MaximumCoreOffsetMhz, core.MaximumMhz);
-                RowGpuMemoryClock.Minimum = memory.MinimumMhz;
-                RowGpuMemoryClock.Maximum = memory.MaximumMhz;
-                RowGpuCoreClock.Value = state.Core.Snap(Draft.GpuCoreClockOffsetMhz ?? 0, PreySense.Gpu.GpuClockTuningState.CoreStepMhz);
-                RowGpuMemoryClock.Value = state.Memory.Snap(Draft.GpuMemoryClockOffsetMhz ?? 0, PreySense.Gpu.GpuClockTuningState.MemoryStepMhz);
-            }
-            RowGpuCoreClock.ValueText = available ? $"{RowGpuCoreClock.Value:+0;-0;0} MHz" : "—";
-            RowGpuMemoryClock.ValueText = available ? $"{RowGpuMemoryClock.Value:+0;-0;0} MHz" : "—";
-            GpuOverclockingPanel.IsEnabled = available && Draft.ApplyGpuClockOffsets;
-        }
-
-        private void GpuOverclockingToggle_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex)) return;
-            Draft.ApplyGpuClockOffsets = SwitchGpuOverclocking.IsChecked == true;
-            GpuOverclockingPanel.IsEnabled = Draft.ApplyGpuClockOffsets &&
-                DataContext is MainViewModel vm && HasSteppedClockRanges(vm.GpuClockTuningState);
-            if (DataContext is MainViewModel clockVm)
-                SwitchGpuOverclocking.IsEnabled = HasSteppedClockRanges(clockVm.GpuClockTuningState) || Draft.ApplyGpuClockOffsets;
-            UpdateActionButtonsEnabled();
-        }
-
-        private static bool HasSteppedClockRanges(PreySense.Gpu.GpuClockTuningState? state) => state is not null
-            && state.Core.ForStep(PreySense.Gpu.GpuClockTuningState.CoreStepMhz) is var core && core.MinimumMhz <= core.MaximumMhz
-            && state.Memory.ForStep(PreySense.Gpu.GpuClockTuningState.MemoryStepMhz) is var memory && memory.MinimumMhz <= memory.MaximumMhz;
-
-        private void GpuClockOffset_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex)) return;
-            StoreGpuClockSliders();
-        }
-
-        private void StoreGpuClockSliders()
-        {
-            if (DataContext is not MainViewModel vm || !HasSteppedClockRanges(vm.GpuClockTuningState)) return;
-            var state = vm.GpuClockTuningState!;
-            Draft.GpuCoreClockOffsetMhz = state.Core.Snap((int)Math.Round(RowGpuCoreClock.Value), PreySense.Gpu.GpuClockTuningState.CoreStepMhz);
-            Draft.GpuMemoryClockOffsetMhz = state.Memory.Snap((int)Math.Round(RowGpuMemoryClock.Value), PreySense.Gpu.GpuClockTuningState.MemoryStepMhz);
-            RowGpuCoreClock.ValueText = $"{Draft.GpuCoreClockOffsetMhz:+0;-0;0} MHz";
-            RowGpuMemoryClock.ValueText = $"{Draft.GpuMemoryClockOffsetMhz:+0;-0;0} MHz";
-        }
-
         private void UpdateTuningSectionsVisibility()
         {
             if (DataContext is not MainViewModel vm) return;
@@ -281,12 +229,9 @@ namespace PreySense.Frontend.Views
             if (BorderCpuLimits != null)
                 BorderCpuLimits.Visibility = vm.EnableCpuPowerLimitControl ? Visibility.Visible : Visibility.Collapsed;
 
-            if (BorderGpuOverclocking != null)
-                BorderGpuOverclocking.Visibility = vm.EnableGpuOverclockingControl ? Visibility.Visible : Visibility.Collapsed;
 
             if (BorderGpuPowerLimit != null)
             {
-                // GPU limits are available for every operating mode with verified ERM4 support.
                 bool showGpuLimit = vm.EnableGpuPowerLimitControl;
                 BorderGpuPowerLimit.Visibility = showGpuLimit ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -300,10 +245,9 @@ namespace PreySense.Frontend.Views
                 CpuBoostPanel.IsEnabled = SwitchApplyCpuBoost?.IsChecked == true;
             if (CpuLimitsPanel != null)
                 CpuLimitsPanel.IsEnabled = SwitchApplyCpuLimits?.IsChecked == true;
-            if (GpuLimitsPanel != null)
-                GpuLimitsPanel.IsEnabled = BorderGpuPowerLimit?.Visibility == Visibility.Visible
-                    && SwitchApplyGpuLimits?.IsChecked == true
-                    && DataContext is MainViewModel vm && vm.IsGpuProfileTuningAvailable;
+            if (DataContext is not MainViewModel vm || !_drafts.ContainsKey(_selectedModeIndex)) return;
+            if (RowGpuPowerCap != null)
+                RowGpuPowerCap.IsEnabled = SwitchApplyGpuLimits?.IsChecked == true && vm.GpuPowerCapState is not null;
         }
 
         private void UpdateActionButtonsEnabled()
@@ -311,11 +255,9 @@ namespace PreySense.Frontend.Views
             if (DataContext is not MainViewModel vm) return;
             bool hasDraft = _drafts.TryGetValue(_selectedModeIndex, out var draft);
             bool cpuActive = vm.EnableCpuPowerLimitControl && SwitchApplyCpuLimits?.IsChecked == true;
-            bool gpuPowerActive = vm.EnableGpuPowerLimitControl && vm.IsGpuProfileTuningAvailable && hasDraft && draft!.ApplyGpuLimits;
-            bool gpuOcActive = vm.EnableGpuOverclockingControl && SwitchGpuOverclocking?.IsChecked == true;
-            bool prochotOnly = vm.IsProchotOffsetEnabled;
+            bool gpuPowerActive = vm.EnableGpuPowerLimitControl && vm.GpuPowerCapState is not null && hasDraft && draft!.ApplyGpuLimits;
             bool cpuBoostActive = vm.EnableCpuBoostTuningControl && SwitchApplyCpuBoost?.IsChecked == true;
-            bool canAct = cpuActive || gpuPowerActive || gpuOcActive || prochotOnly || cpuBoostActive;
+            bool canAct = cpuActive || gpuPowerActive || cpuBoostActive;
             if (BtnApply != null) BtnApply.IsEnabled = canAct;
             if (BtnSave != null) BtnSave.IsEnabled = true;
             if (BtnReset != null) BtnReset.IsEnabled = canAct;
@@ -330,34 +272,49 @@ namespace PreySense.Frontend.Views
             }
         }
 
-        private GpuPowerOffsets ReadGpuOffsets() => new(
-            (int)Math.Round(SliderGpuDelta.Value),
-            (int)Math.Round(SliderGpuDynamicBoost.Value),
-            (int)Math.Round(SliderPlatformPowerOffset.Value));
-
-        private void UpdateGpuOffsetLabels(MainViewModel vm)
+        private void LoadGpuPowerRows(MainViewModel vm)
         {
-            var offsets = ReadGpuOffsets();
-            LabelGpuDelta.Text = $"{offsets.DeltaWatts} W";
-            LabelGpuDynamicBoost.Text = $"{offsets.DynamicBoostWatts} W";
-            LabelPlatformPowerOffset.Text = $"{offsets.PlatformOffsetWatts} W";
-            RowGpuPower.Value = offsets.NominalReferenceWatts(vm.GpuBasePowerWatts) ?? double.NaN;
+            if (!_drafts.ContainsKey(_selectedModeIndex)) return;
+            bool wasUpdating = _isUpdatingUi;
+            _isUpdatingUi = true;
+            try
+            {
+                var state = vm.GpuPowerCapState;
+                SwitchApplyGpuLimits.IsChecked = Draft.ApplyGpuLimits;
+                SwitchApplyGpuLimits.IsEnabled = state is not null;
+                GpuCapPanel.ToolTip = state is null
+                    ? Services.LocalizationService.Translate("GPU power limit control is unavailable.")
+                    : null;
+
+                RowGpuPowerCap.Minimum = state?.MinimumWatts ?? 5;
+                int? target = vm.ResolveDefaultGpuPowerCapTarget(_selectedModeIndex, Draft.GpuPowerCapWatts);
+                RowGpuPowerCap.Maximum = state?.MaximumWatts ?? Math.Max(5, Draft.GpuPowerCapWatts ?? 5);
+                RowGpuPowerCap.Value = MainViewModel.SnapToFiveWatts(target ?? 5, (int)RowGpuPowerCap.Minimum, (int)RowGpuPowerCap.Maximum);
+                RowGpuPowerCap.ValueText = target.HasValue && (state is not null || Draft.GpuPowerCapWatts.HasValue)
+                    ? $"{RowGpuPowerCap.Value:0} W" : "—";
+            }
+            finally
+            {
+                _isUpdatingUi = wasUpdating;
+            }
         }
 
-        private void GpuOffsets_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        private void GpuPowerCap_DraftValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex) || DataContext is not MainViewModel vm) return;
-            var offsets = ReadGpuOffsets();
-            Draft.GpuDeltaWatts = offsets.DeltaWatts;
-            Draft.GpuDynamicBoostWatts = offsets.DynamicBoostWatts;
-            Draft.PlatformPowerOffsetWatts = offsets.PlatformOffsetWatts;
-            Draft.GpuRuntimeLimitWatts = null;
-            vm.StoreGpuOffsets(_selectedModeIndex, offsets);
-            UpdateGpuOffsetLabels(vm);
-            UpdateActionButtonsEnabled();
+            if (!_isUpdatingUi)
+            {
+                int watts = MainViewModel.SnapToFiveWatts(e.NewValue, (int)RowGpuPowerCap.Minimum, (int)RowGpuPowerCap.Maximum);
+                RowGpuPowerCap.ValueText = $"{watts} W";
+            }
         }
 
-        private void RowGpuPower_LostFocus(object sender, RoutedEventArgs e) { }
+        private void GpuPowerCap_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex)) return;
+            int watts = MainViewModel.SnapToFiveWatts(e.NewValue, (int)RowGpuPowerCap.Minimum, (int)RowGpuPowerCap.Maximum);
+            Draft.GpuPowerCapWatts = watts;
+            RowGpuPowerCap.ValueText = $"{watts} W";
+        }
 
         private (int pl1, int pl2) ReadClampedLimits(bool preferPl2)
         {
@@ -442,7 +399,7 @@ namespace PreySense.Frontend.Views
                     vm.IsBusy
                         ? Services.LocalizationService.Translate("Tuning is busy. Try again in a moment.")
                         : Services.LocalizationService.Translate("Tuning is unavailable until factory defaults are ready."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                    TryFindResource("WarningTextBrush") as Brush);
                 return;
             }
 
@@ -460,48 +417,43 @@ namespace PreySense.Frontend.Views
             if (confirmation.ShowDialog() != true)
                 return;
 
-            bool resetGpuClocks = vm.EnableGpuOverclockingControl && SwitchGpuOverclocking.IsChecked == true;
+            bool resetGpuCap = vm.GpuPowerCapState is not null || Draft.GpuPowerCapWatts.HasValue;
             _isUpdatingUi = true;
             vm.ResetModeToCapturedFactoryDefaults(_selectedModeIndex);
             _drafts[_selectedModeIndex] = vm.FactoryTuningMode(_selectedModeIndex) ?? new();
             Draft.ApplyCpuLimits = false;
             Draft.ApplyCpuBoost = false;
             Draft.ApplyGpuLimits = false;
-            Draft.GpuRuntimeLimitWatts = null;
-            vm.IsProchotOffsetEnabled = false;
             _isUpdatingUi = false;
             LoadModeData();
 
-            // Write factory CPU/GPU/PROCHOT once, then persist with every apply switch off.
+            // Write factory CPU/GPU once, then persist with every apply switch off.
             SetVerificationText(string.Empty);
             var (pl1, pl2, tau) = StoreEditorSettings(vm, updateActiveValues: true);
             byte mode = ModeIndexToByte(_selectedModeIndex);
-            bool applyProchot = !vm.IsProchotOffsetLocked && vm.ProchotOffsetCelsius is not null;
             BtnApply.IsEnabled = BtnSave.IsEnabled = BtnReset.IsEnabled = false;
             ComboModeSelect.IsEnabled = TuningScroll.IsEnabled = false;
             try
             {
                 bool verified = await vm.ApplyTuningProfileAsync(mode, pl1, pl2, tau,
-                    null,
-                    persist: true, vm.ProchotOffsetCelsius, applyProchot,
+                    persist: true,
                     applyCpuLimits: true, persistApplySwitches: false, restoreMsrToStaticFloor: true,
-                    clockOffsets: resetGpuClocks ? new PreySense.Gpu.GpuClockOffsets(0, 0) : null,
-                    applyGpuClockOffsets: resetGpuClocks,
-                    gpuOffsets: vm.IsGpuProfileTuningAvailable && Draft.HasGpuLimitValues ? ReadGpuOffsets() : null);
+                    manageGpuPowerCap: resetGpuCap);
                 Draft.ApplyCpuLimits = false;
-                Draft.GpuRuntimeLimitWatts = null;
-                vm.IsProchotOffsetEnabled = false;
                 LoadModeData();
                 string message = verified
                     ? Services.LocalizationService.Translate("Applied and read back successfully.")
                     : (string.IsNullOrWhiteSpace(vm.DiagnosticMessage)
                         ? Services.LocalizationService.Translate("Could not apply.")
                         : vm.DiagnosticMessage);
-                SetVerificationText(message, verified
-                    ? TryFindResource("SuccessTextBrush") as Brush ?? Brushes.LightGreen
-                    : TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                SetVerificationText(message, TryFindResource(verified ? "SuccessTextBrush" : "WarningTextBrush") as Brush);
                 _verificationTimer.Stop();
                 if (IsLoaded) _verificationTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"ResetButton_Click: {ex}");
+                SetVerificationText(ex.Message, TryFindResource("WarningTextBrush") as Brush);
             }
             finally
             {
@@ -524,15 +476,11 @@ namespace PreySense.Frontend.Views
                     vm.IsBusy
                         ? Services.LocalizationService.Translate("Tuning is busy. Try again in a moment.")
                         : Services.LocalizationService.Translate("Tuning is unavailable until factory defaults are ready."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                    TryFindResource("WarningTextBrush") as Brush);
                 return;
             }
             SetVerificationText(string.Empty);
             RowPl1.CommitText(notify: false); RowPl2.CommitText(notify: false);
-            StoreGpuClockSliders();
-            bool applyGpuOc = vm.EnableGpuOverclockingControl && SwitchGpuOverclocking?.IsChecked == true;
-            Draft.ApplyGpuClockOffsets = SwitchGpuOverclocking?.IsChecked == true;
-            bool applyProchot = vm.IsProchotOffsetEnabled && !vm.IsProchotOffsetLocked;
             bool applyCpuLimits = vm.EnableCpuPowerLimitControl && SwitchApplyCpuLimits?.IsChecked == true;
             bool applyCpuBoost = vm.EnableCpuBoostTuningControl && SwitchApplyCpuBoost?.IsChecked == true;
             Draft.ApplyCpuBoost = SwitchApplyCpuBoost?.IsChecked == true;
@@ -541,26 +489,20 @@ namespace PreySense.Frontend.Views
             Draft.CpuPl2Watts = double.IsFinite(RowPl2.Value) ? (int)RowPl2.Value : null;
             Draft.TauSeconds = ReadTauSeconds();
 
-            var gpuOffsets = vm.EnableGpuPowerLimitControl && SwitchApplyGpuLimits.IsChecked == true
-                ? ReadGpuOffsets() : null;
+            bool manageGpuCap = vm.EnableGpuPowerLimitControl && vm.GpuPowerCapState is not null;
             Draft.ApplyGpuLimits = SwitchApplyGpuLimits.IsChecked == true;
-            int? gpuRuntime = null;
-            if (applyProchot && vm.ProchotOffsetCelsius is null)
+            bool applyGpuPower = vm.EnableGpuPowerLimitControl && Draft.ApplyGpuLimits;
+            int? gpuPowerCapWatts = manageGpuCap && applyGpuPower ? (int)RowGpuPowerCap.Value : null;
+            if (!persist && !applyCpuLimits && gpuPowerCapWatts is null && !applyCpuBoost)
             {
-                SetVerificationText(Services.LocalizationService.Translate("Enter a PROCHOT offset, or turn its switch off."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
-                return;
-            }
-            if (!persist && !applyCpuLimits && gpuOffsets is null && !applyProchot && !applyGpuOc && !applyCpuBoost)
-            {
-                SetVerificationText(Services.LocalizationService.Translate("Turn on CPU limits, GPU limits, GPU overclocking, or PROCHOT first."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                SetVerificationText(Services.LocalizationService.Translate("Turn on CPU limits, GPU limits, or CPU boost first."),
+                    TryFindResource("WarningTextBrush") as Brush);
                 return;
             }
             if (applyCpuLimits && !Draft.HasCpuLimitValues)
             {
                 SetVerificationText(Services.LocalizationService.Translate("Set CPU limits and time limit before applying."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                    TryFindResource("WarningTextBrush") as Brush);
                 return;
             }
             var (pl1, pl2, tau) = StoreEditorSettings(vm, updateActiveValues: true);
@@ -570,23 +512,25 @@ namespace PreySense.Frontend.Views
             try
             {
                 bool verified = await vm.ApplyTuningProfileAsync(mode, pl1, pl2, tau,
-                    gpuRuntime, persist, vm.ProchotOffsetCelsius, applyProchot,
+                    persist,
                     applyCpuLimits,
-                    clockOffsets: (applyGpuOc && Draft.HasGpuClockValues) ? new PreySense.Gpu.GpuClockOffsets(
-                        Draft.GpuCoreClockOffsetMhz!.Value, Draft.GpuMemoryClockOffsetMhz!.Value) : null,
-                    applyGpuClockOffsets: applyGpuOc, applyCpuBoost: applyCpuBoost, gpuOffsets: gpuOffsets);
+                    applyCpuBoost: applyCpuBoost,
+                    gpuPowerCapWatts: gpuPowerCapWatts, manageGpuPowerCap: manageGpuCap);
                 string message = verified
-                    ? Services.LocalizationService.Translate(!applyCpuLimits && gpuOffsets is null && !applyProchot && !applyGpuOc && !applyCpuBoost
+                    ? Services.LocalizationService.Translate(!applyCpuLimits && gpuPowerCapWatts is null && !applyCpuBoost
                         ? "Saved. Disabled tuning sections were skipped." : "Applied and read back successfully.")
                     : (string.IsNullOrWhiteSpace(vm.DiagnosticMessage)
                         ? Services.LocalizationService.Translate("Could not apply.")
                         : vm.DiagnosticMessage);
-                SetVerificationText(message, verified
-                    ? TryFindResource("SuccessTextBrush") as Brush ?? Brushes.LightGreen
-                    : TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
+                SetVerificationText(message, TryFindResource(verified ? "SuccessTextBrush" : "WarningTextBrush") as Brush);
 
                 _verificationTimer.Stop();
                 if (IsLoaded) _verificationTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"ApplySelectedModeAsync: {ex}");
+                SetVerificationText(ex.Message, TryFindResource("WarningTextBrush") as Brush);
             }
             finally
             {
@@ -610,7 +554,6 @@ namespace PreySense.Frontend.Views
             StoreCpuBoost(vm);
             Draft.CpuBoostMode = vm.CpuBoostForModeIndex(_selectedModeIndex);
             Draft.CpuBoost = Draft.CpuBoostMode > 0;
-            vm.StoreGpuOffsets(_selectedModeIndex, ReadGpuOffsets());
             if (updateActiveValues)
             {
                 vm.Pl1Watts = pl1;
@@ -639,7 +582,7 @@ namespace PreySense.Frontend.Views
 
         private static byte ModeIndexToByte(int modeIndex) => MainViewModel.ModeIndexToByte(modeIndex);
 
-        // ── Fork: per-mode PROCHOT override and CPU frequency cap ──
+        // ── Fork: per-mode extras ──
 
         /// <summary>Choices for the frequency cap, in MHz; 0 = no cap.</summary>
         internal static readonly int[] ModeCpuCapChoicesMhz =
@@ -647,15 +590,6 @@ namespace PreySense.Frontend.Views
 
         private void LoadModeExtras(MainViewModel vm)
         {
-            if (DropdownModeProchot.Items.Count == 0)
-            {
-                int? tjMax = vm.ModeExtrasTjMaxCelsius;
-                DropdownModeProchot.Items.Add(Services.LocalizationService.Translate("Use global setting"));
-                for (int offset = 0; offset <= 63; offset++)
-                    DropdownModeProchot.Items.Add(tjMax is int tj
-                        ? Services.LocalizationService.Format("{0} °C offset (throttles at {1} °C)", offset, tj - offset)
-                        : Services.LocalizationService.Format("{0} °C offset", offset));
-            }
             _customCapMhz = null;
             DropdownModeCpuCap.Items.Clear();
             {
@@ -664,10 +598,6 @@ namespace PreySense.Frontend.Views
                         ? Services.LocalizationService.Translate("No cap")
                         : Services.LocalizationService.Format("{0} GHz", (mhz / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)));
             }
-
-            int? prochot = vm.ProchotOverrideForModeIndex(_selectedModeIndex);
-            DropdownModeProchot.SelectedIndex = prochot is >= 0 and <= 63 ? prochot.Value + 1 : 0;
-            DropdownModeProchot.IsEnabled = !vm.IsProchotOffsetLocked;
 
             int? cap = vm.CpuFrequencyCapForModeIndex(_selectedModeIndex);
             int capIndex = Array.IndexOf(ModeCpuCapChoicesMhz, cap ?? 0);
@@ -889,17 +819,6 @@ namespace PreySense.Frontend.Views
         }
 
         private int? _customCapMhz;
-
-        private async void ModeProchotDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-        {
-            if (_isUpdatingUi || DataContext is not MainViewModel vm || DropdownModeProchot.SelectedIndex < 0) return;
-            int index = DropdownModeProchot.SelectedIndex;
-            int? offset = index == 0 ? null : index - 1;
-            bool ok = await vm.SetProchotOverrideForModeIndexAsync(_selectedModeIndex, offset);
-            if (!ok)
-                SetVerificationText(Services.LocalizationService.Translate("Saved, but the PROCHOT offset could not be applied now."),
-                    TryFindResource("WarningTextBrush") as Brush ?? Brushes.OrangeRed);
-        }
 
         private async void ModeCpuCapDropdown_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {

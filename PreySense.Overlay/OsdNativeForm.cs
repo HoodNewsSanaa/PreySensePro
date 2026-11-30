@@ -15,6 +15,10 @@ namespace PreySense.Overlay
         private Bitmap? _cachedBitmap;
         private Graphics? _cachedGraphics;
 
+        protected virtual void BeforeUpdateLayeredWindow()
+        {
+        }
+
         protected virtual void PerformPaint(PaintEventArgs e)
         {
         }
@@ -24,9 +28,10 @@ namespace PreySense.Overlay
             UpdateLayeredWindow();
         }
 
-        private void UpdateLayeredWindow()
+        protected virtual void UpdateLayeredWindow()
         {
             if (Handle == IntPtr.Zero) return;
+            BeforeUpdateLayeredWindow();
             lock (_paintLock)
             {
                 if (Handle == IntPtr.Zero || Size.Width <= 0 || Size.Height <= 0) return;
@@ -85,12 +90,6 @@ namespace PreySense.Overlay
             if (Handle == IntPtr.Zero)
                 return;
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
-        }
-
-        protected void EnsureHandleCreated()
-        {
-            if (Handle == IntPtr.Zero)
-                CreateWindowOnly();
         }
 
         public virtual void Close()

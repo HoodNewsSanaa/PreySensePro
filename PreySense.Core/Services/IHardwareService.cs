@@ -62,9 +62,6 @@ namespace PreySense.Core.Services
         bool HasDdsBlockers();
         (bool Success, string Message) SetDdsMode(Gpu.DdsDisplayMode mode);
 
-        // Discrete GPU Power Cycle & Restart (Reboot-Free via Acer Service & PnP)
-        (bool Success, string Message) RestartDiscreteGpu();
-
         // Switch the NVIDIA adapter off/on in Windows (Device Manager disable/enable): Move apps off the RTX
         // restarts it this way, and startup re-enables an RTX left disabled.
         bool? IsDiscreteGpuDisabled() => null;
@@ -87,19 +84,16 @@ namespace PreySense.Core.Services
 
         // RGB Keyboard Lighting
         bool IsRgbAvailable => true;
-        void SetRgbStatic(byte zone, Color color);
         void SetRgbAllZones(Color z1, Color z2, Color z3, Color z4);
         void SetRgbAllZones(Color z1, Color z2, Color z3, Color z4, byte brightness);
         void SetRgbHardwareEffect(int mode, byte r, byte g, byte b, byte brightness, byte speed, byte direction);
-        void SetRgbBrightness(byte brightness);
-        int? GetKeyboardBrightness();
+        int? TryGetLightingDeviceBrightness(string deviceId) => null;
 
         // Cover / Top Logo Backlight
         bool IsCoverLightingAvailable => false;
         void SetCoverLogoLighting(int mode, Color color, byte brightness, byte speed, bool enabled = true);
 
         // Native WMI / platform system controls
-        bool GetLcdOverdrive();
         bool TryGetLcdOverdrive(out bool enabled) { enabled = false; return false; }
         bool SetLcdOverdrive(bool enable);
         void SetKbdBacklightTimeoutSeconds(int seconds);

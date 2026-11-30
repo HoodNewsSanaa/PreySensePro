@@ -15,6 +15,7 @@ namespace PreySense.Frontend.Services
         private readonly Lazy<CustomLightingEffectsEngine> _lightingEngine;
         private readonly Lazy<int?> _memorySpeed = new(ReadMemorySpeed);
         private int _kbdTimeoutSeconds;
+        private readonly HardwareKeyboardIdleTimeout? _hardwareIdleTimeout;
 
         public event EventHandler<byte>? PowerModeChanged;
 
@@ -47,6 +48,15 @@ namespace PreySense.Frontend.Services
             _ = LightingEngine;
             // Hardwired Acer targets: probe HID/EC once at process start, never again.
             _ = _wmi.OemLighting.Discover();
+            // Some models store the EC backlight timeout but never apply it to the ENE keyboard.
+            if (PreySense.Core.Hardware.AcerModel.RequiresSoftwareKeyboardIdleTimeout && _wmi.IsEnekRgbAvailable)
+            {
+                _hardwareIdleTimeout = new HardwareKeyboardIdleTimeout(
+                    _wmi.TurnOffKeyboardBacklight,
+                    _wmi.ApplyRgbState,
+                    () => _lightingEngine.IsValueCreated && LightingEngine.IsRunning);
+                _wmi.KeyboardLightingWritten += _hardwareIdleTimeout.NoteLightingWritten;
+            }
             TelemetryCoordinator.ConfigureMetricSampler(SampleTelemetrySnapshot);
         }
 
@@ -59,6 +69,7 @@ namespace PreySense.Frontend.Services
         int? ITelemetrySources.ReadCpuTemperature() => PreySense.Core.Hardware.CpuDriverRuntime.Telemetry?.ReadPackageTemperature();
         float? ITelemetrySources.ReadCpuVoltage() => PreySense.Core.Hardware.CpuDriverRuntime.Telemetry?.ReadCoreVoltageVid();
         float? ITelemetrySources.ReadCpuPower() => PreySense.Core.Hardware.CpuDriverRuntime.Telemetry?.ReadPackagePowerWatts();
+        ulong? ITelemetrySources.ReadCpuThrottleReasons() => PreySense.Core.Hardware.CpuDriverRuntime.Telemetry?.ReadPackageThrottleReasons();
         int? ITelemetrySources.ReadRamSpeed() => _memorySpeed.Value;
         string? ITelemetrySources.ReadDisplayGpuName() => DisplayManager.GetPrimaryDisplayGpuName();
         NvidiaGpuControl.Metrics ITelemetrySources.ReadGpu(TelemetryMetrics metrics)
@@ -102,13 +113,16 @@ namespace PreySense.Frontend.Services
 
         (int? Pl1Watts, int? Pl2Watts) ITelemetrySources.ReadCpuPowerLimits()
         {
-            var snap = PreySense.Core.Hardware.CpuDriverRuntime.PowerLimits?.ReadMsrPowerLimits();
-            if (snap is { Success: true } s)
-            {
-                return (s.Pl1Watts > 0 ? s.Pl1Watts : null, s.Pl2Watts > 0 ? s.Pl2Watts : null);
-            }
+            var backend = PreySense.Core.Hardware.CpuDriverRuntime.Backend;
+            var controller = PreySense.Core.Hardware.CpuDriverRuntime.PowerLimits;
+            if (backend is null || controller is null || !backend.TryReadMchbar(out ulong mchbar))
+                return default;
 
-            return default;
+            var snap = controller.ReadMmioPowerLimits(mchbar);
+            if (snap is not { Success: true })
+                return default;
+
+            return (snap.Pl1Watts > 0 ? snap.Pl1Watts : null, snap.Pl2Watts > 0 ? snap.Pl2Watts : null);
         }
 
         (int? Percent, int? UsedMb) ITelemetrySources.ReadRamUsage()
@@ -274,42 +288,11 @@ namespace PreySense.Frontend.Services
 
         public bool? IsScreenOnDiscreteGpu() => DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA");
 
-        public (bool Success, string Message) RestartDiscreteGpu()
-        {
-            try
-            {
-                AppLogger.Log("RestartDiscreteGpu: Initiating reboot-free dGPU power cycle via Windows PnP...");
-
-                var control = NvidiaGpuControl.Shared;
-                if (control.IsValid)
-                {
-                    control.KillGPUApps();
-                }
-
-                if (!DeviceHelper.RestartDevice("VEN_10DE"))
-                    return (false, "Windows could not restart the NVIDIA adapter.");
-                NvidiaGpuControl.RestartNVService();
-                System.Threading.Thread.Sleep(1500);
-                NvidiaDdsService.Instance.Dispose();
-                control.RefreshDevice();
-                if (NvidiaDdsService.Instance.IsAvailable && NvidiaDdsService.Instance.IsDdsSupported())
-                {
-                    var (changed, detail) = NvidiaDdsService.Instance.SetMode(DdsDisplayMode.Automatic);
-                    if (!changed) return (false, $"Adapter restarted; automatic display mode failed: {detail}");
-                }
-
-                return (true, "Discrete GPU successfully power-cycled and reinitialized without system reboot.");
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Log($"RestartDiscreteGpu error: {ex.Message}");
-                return (false, $"dGPU restart failed: {ex.Message}");
-            }
-        }
-
         public bool IsRgbAvailable => _wmi.IsEnekRgbAvailable || _wmi.OemLighting.HasKeyboard;
         public System.Collections.Generic.IReadOnlyList<LightingDeviceInfo> DiscoverLightingDevices(bool refresh = false) =>
             _wmi.OemLighting.Discover(refresh: refresh);
+        public int? TryGetLightingDeviceBrightness(string deviceId) =>
+            _wmi.OemLighting.TryGetDeviceBrightness(deviceId);
         public void ApplyLightingDevice(string deviceId, PreySense.Core.Configuration.DeviceLightingConfig settings)
         {
             if (_wmi.OemLighting.Discover().Any(d => d.Id == deviceId && d.Kind == "Keyboard") && _lightingEngine.IsValueCreated)
@@ -317,16 +300,8 @@ namespace PreySense.Frontend.Services
             // The view model already resolved the shared palette for the confirmed mode.
             // Reading firmware again here can return the previous mode during a transition.
             _wmi.OemLighting.Apply(deviceId, settings);
-        }
-
-        public void SetRgbStatic(byte zone, Color color)
-        {
-            LightingEngine.StopAndWait();
-            int idx = Math.Clamp(zone - 1, 0, 3);
-            Color[] colors = new Color[4];
-            Array.Copy(_wmi.ZoneColors, colors, 4);
-            colors[idx] = color;
-            _wmi.SetZoneColors(colors, _wmi.Brightness);
+            if (_hardwareIdleTimeout != null && _wmi.OemLighting.Discover().Any(d => d.Id == deviceId && d.Kind == "Keyboard"))
+                _hardwareIdleTimeout.NoteLightingWritten();
         }
 
         public void SetRgbAllZones(Color z1, Color z2, Color z3, Color z4) =>
@@ -344,24 +319,6 @@ namespace PreySense.Frontend.Services
             _wmi.SetRgbMode(mode, r, g, b, brightness, speed, direction);
         }
 
-        public void SetRgbSpeed(byte speed)
-        {
-            LightingEngine.SetSpeed(speed);
-            _wmi.SetSpeed(speed);
-        }
-
-        public void SetRgbBrightness(byte brightness)
-        {
-            byte scaled = (byte)Math.Clamp((int)brightness, 0, 100);
-            LightingEngine.SetBrightness(scaled);
-            if (LightingEngine.IsRunning)
-                _wmi.NoteBrightness(scaled);
-            else
-                _wmi.SetBrightness(scaled);
-        }
-
-        public int? GetKeyboardBrightness() => _wmi.GetKeyboardBrightness();
-
         public bool IsCoverLightingAvailable => _wmi.IsCoverLogoHidAvailable;
         public void SetCoverLogoLighting(int mode, Color color, byte brightness, byte speed, bool enabled = true)
         {
@@ -370,9 +327,6 @@ namespace PreySense.Frontend.Services
 
         // WMI / platform system controls
         public bool TryGetLcdOverdrive(out bool enabled) => _wmi.TryGetLcdOverdrive(out enabled);
-        public bool GetLcdOverdrive() => TryGetLcdOverdrive(out bool enabled)
-            ? enabled
-            : throw new NotSupportedException("LCD overdrive state is unavailable for this internal panel.");
         public bool SetLcdOverdrive(bool enable)
         {
             return _wmi.SetLcdOverdrive(enable);
@@ -383,9 +337,13 @@ namespace PreySense.Frontend.Services
             _kbdTimeoutSeconds = Math.Max(0, seconds);
             bool softwareOwnsTimeout = _lightingEngine.IsValueCreated && LightingEngine.IsRunning && _kbdTimeoutSeconds > 0;
             // Animation frames reset the EC idle timer. While a software effect is running, keep the hardware timeout off.
-            _wmi.SetLedTimeoutSeconds(softwareOwnsTimeout ? 0 : _kbdTimeoutSeconds);
-            if (_lightingEngine.IsValueCreated)
-                LightingEngine.SetIdleTimeoutSeconds(_kbdTimeoutSeconds);
+            try { _wmi.SetLedTimeoutSeconds(softwareOwnsTimeout ? 0 : _kbdTimeoutSeconds); }
+            finally
+            {
+                if (_lightingEngine.IsValueCreated)
+                    LightingEngine.SetIdleTimeoutSeconds(_kbdTimeoutSeconds);
+                _hardwareIdleTimeout?.SetTimeoutSeconds(_kbdTimeoutSeconds);
+            }
         }
 
         public int GetUsbChargingLevel() => _wmi.GetUsbChargingLevel();
@@ -400,6 +358,11 @@ namespace PreySense.Frontend.Services
 
         public void Dispose()
         {
+            if (_hardwareIdleTimeout != null)
+            {
+                _wmi.KeyboardLightingWritten -= _hardwareIdleTimeout.NoteLightingWritten;
+                _hardwareIdleTimeout.Dispose();
+            }
             if (_lightingEngine.IsValueCreated)
                 _lightingEngine.Value.Dispose();
             _wmi.Dispose();

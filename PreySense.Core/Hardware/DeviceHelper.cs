@@ -15,10 +15,9 @@ namespace PreySense.Helpers
         private static long _cachedPowerStateTicks;
         private static readonly long PowerStateCacheTicks = Stopwatch.Frequency; // ~1s
 
-        private const uint DIF_PROPERTYCHANGE = 0x00000012;
-        private const uint DICS_PROPCHANGE = 0x00000003;
-        private const uint DICS_FLAG_GLOBAL = 0x00000001;
         private const uint DIGCF_PRESENT = 0x00000002;
+        private const uint DIF_PROPERTYCHANGE = 0x00000012;
+        private const uint DICS_FLAG_GLOBAL = 0x00000001;
         private const uint DICS_ENABLE = 0x00000001;
         private const uint DICS_DISABLE = 0x00000002;
         private const uint DN_HAS_PROBLEM = 0x00000400;
@@ -77,12 +76,6 @@ namespace PreySense.Helpers
         private static extern bool SetupDiEnumDeviceInfo(IntPtr deviceInfoSet, int memberIndex, ref SP_DEVINFO_DATA deviceInfoData);
 
         [DllImport("setupapi.dll", SetLastError = true)]
-        private static extern bool SetupDiSetClassInstallParams(IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData, ref SP_PROPCHANGE_PARAMS classInstallParams, int classInstallParamsSize);
-
-        [DllImport("setupapi.dll", SetLastError = true)]
-        private static extern bool SetupDiCallClassInstaller(uint installFunction, IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData);
-
-        [DllImport("setupapi.dll", SetLastError = true)]
         private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
 
         [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Auto)]
@@ -91,6 +84,13 @@ namespace PreySense.Helpers
         [DllImport("setupapi.dll", EntryPoint = "SetupDiGetDeviceRegistryPropertyW", SetLastError = true)]
         private static extern bool ReadDeviceProperty(IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData,
             int property, out int dataType, byte[] buffer, int bufferSize, out int requiredSize);
+
+        // Fork: Device Manager enable/disable of the RTX and its audio function.
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiSetClassInstallParams(IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData, ref SP_PROPCHANGE_PARAMS classInstallParams, int classInstallParamsSize);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiCallClassInstaller(uint installFunction, IntPtr deviceInfoSet, ref SP_DEVINFO_DATA deviceInfoData);
 
         /// <summary>Reads Windows-maintained CM_POWER_DATA; does not query the GPU driver.</summary>
         public static int? GetDisplayDevicePowerState(string hardwareIdSubstring)
@@ -113,6 +113,7 @@ namespace PreySense.Helpers
             return state;
         }
 
+        /// <summary>Fork: forgets the cached power state, e.g. after the adapter was switched on or off.</summary>
         public static void InvalidateDisplayDevicePowerStateCache()
         {
             lock (PowerStateCacheGate)
@@ -154,73 +155,7 @@ namespace PreySense.Helpers
             return state is >= 1 and <= 4 ? state : null;
         }
 
-        /// <summary>
-        /// Disables or Enables any display device matching the hardware ID substring (e.g. "VEN_10DE" for NVIDIA dGPU).
-        /// </summary>
-
-        /// <summary>
-        /// Restarts / power-cycles a display device node matching the hardware ID substring (e.g. "VEN_10DE")
-        /// without requiring a full system reboot, matching Acer hardware service behavior.
-        /// </summary>
-        public static bool RestartDevice(string hardwareIdSubstring)
-        {
-            Guid displayGuid = DisplayClassGuid;
-            IntPtr devInfoSet = SetupDiGetClassDevs(ref displayGuid, null, IntPtr.Zero, DIGCF_PRESENT);
-            if (devInfoSet == IntPtr.Zero || devInfoSet.ToInt64() == -1)
-                return false;
-
-            bool success = false;
-            try
-            {
-                SP_DEVINFO_DATA devInfoData = new SP_DEVINFO_DATA();
-                devInfoData.cbSize = Marshal.SizeOf(devInfoData);
-
-                int memberIndex = 0;
-                while (SetupDiEnumDeviceInfo(devInfoSet, memberIndex, ref devInfoData))
-                {
-                    memberIndex++;
-
-                    StringBuilder buffer = new StringBuilder(1000);
-                    if (SetupDiGetDeviceRegistryProperty(devInfoSet, ref devInfoData, 1, out _, buffer, buffer.Capacity, out _))
-                    {
-                        string hwId = buffer.ToString().ToUpper();
-                        if (hwId.Contains(hardwareIdSubstring.ToUpper()))
-                        {
-                            // First attempt: DICS_PROPCHANGE (PnP driver restart without disabling DevNode)
-                            SP_PROPCHANGE_PARAMS pcp = new SP_PROPCHANGE_PARAMS();
-                            pcp.classInstallHeader.cbSize = Marshal.SizeOf(typeof(SP_CLASSINSTALL_HEADER));
-                            pcp.classInstallHeader.installFunction = (int)DIF_PROPERTYCHANGE;
-                            pcp.stateChange = (int)DICS_PROPCHANGE;
-                            pcp.scope = (int)DICS_FLAG_GLOBAL;
-                            pcp.hwProfile = 0;
-
-                            if (SetupDiSetClassInstallParams(devInfoSet, ref devInfoData, ref pcp, Marshal.SizeOf(pcp)))
-                            {
-                                if (SetupDiCallClassInstaller(DIF_PROPERTYCHANGE, devInfoSet, ref devInfoData))
-                                {
-                                    success = true;
-                                    AppLogger.Log($"PnP Device Restarted (DICS_PROPCHANGE) successfully: {hwId}");
-                                }
-                            }
-
-                            break;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Log($"RestartDevice failed: {ex.Message}");
-            }
-            finally
-            {
-                SetupDiDestroyDeviceInfoList(devInfoSet);
-            }
-            if (success)
-                InvalidateDisplayDevicePowerStateCache();
-            return success;
-        }
-
+        /// <summary>Finds the display adapter matching the hardware ID substring, disabled adapters included.</summary>
         private static bool TryFindDisplayDevice(string hardwareIdSubstring, out IntPtr devInfoSet, out SP_DEVINFO_DATA devInfoData)
         {
             devInfoData = new SP_DEVINFO_DATA();

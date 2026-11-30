@@ -16,60 +16,10 @@ namespace PreySense.Frontend.ViewModels
         private int _gpuDisplayRevision;
 
         // GPU Power Target & Driver Hardware Controls
-        [ObservableProperty] private int _gpuPowerTargetWatts = 130;
-        [ObservableProperty] private int _gpuPowerTargetMin = GpuPowerBaseline.ReadWatts() ?? 70;
-        [ObservableProperty] private int _gpuPowerTargetMax = (GpuPowerBaseline.ReadWatts() ?? 85)
-            + PreySense.Core.Hardware.DriverFactoryCalibration.MaxGpuDeltaWatts
-            + PreySense.Core.Hardware.DriverFactoryCalibration.MaxGpuDynamicBoostWatts;
-        [ObservableProperty] private int? _gpuBasePowerWatts = GpuPowerBaseline.ReadWatts();
+        [ObservableProperty] private int? _gpuBasePowerWatts;
 
-        [ObservableProperty] private int? _customEcoGpuRuntimeWatts;
-        [ObservableProperty] private int? _customQuietGpuRuntimeWatts;
-        [ObservableProperty] private int? _customBalancedGpuRuntimeWatts;
-        [ObservableProperty] private int? _customPerfGpuRuntimeWatts;
-        [ObservableProperty] private int? _customTurboGpuRuntimeWatts;
 
-        public void SetGpuRuntimeLimitForModeIndex(int modeIndex, int? watts)
-        {
-            switch (modeIndex)
-            {
-                case 0: CustomEcoGpuRuntimeWatts = watts; break;
-                case 1: CustomQuietGpuRuntimeWatts = watts; break;
-                case 2: CustomBalancedGpuRuntimeWatts = watts; break;
-                case 3: CustomPerfGpuRuntimeWatts = watts; break;
-                case 4: CustomTurboGpuRuntimeWatts = watts; break;
-            }
-        }
 
-        public int GetFactoryDefaultGpuWatts(int modeIndex)
-        {
-            byte mode = ModeIndexToByte(modeIndex);
-            var factory = FactoryTuningMode(modeIndex);
-            return factory?.GpuWatts ?? (GpuBasePowerWatts.HasValue && factory?.HasGpuLimitValues == true
-                ? GpuBasePowerWatts.Value + factory.GpuDeltaWatts!.Value + factory.GpuDynamicBoostWatts!.Value
-                : GpuPowerTargetMin);
-        }
-
-        public async Task<bool> ResetGpuRuntimeLimitForModeAsync(int modeIndex)
-        {
-            byte mode = ModeIndexToByte(modeIndex);
-            SetGpuRuntimeLimitForModeIndex(modeIndex, null);
-            if (!IsGpuProfileTuningAvailable)
-            {
-                DiagnosticMessage = "GPU profile table was not found on this laptop.";
-                return false;
-            }
-            bool applied = await ApplyTuningProfileAsync(mode, 0, 0, 0, GetFactoryDefaultGpuWatts(modeIndex),
-                persist: false, applyCpuLimits: false);
-            if (applied) TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).GpuRuntimeLimitWatts = null);
-            return applied;
-        }
-
-        [ObservableProperty] private int _customQuietGpuWatts = 85;
-        [ObservableProperty] private int _customEcoGpuWatts = 85;
-        [ObservableProperty] private int _customBalancedGpuWatts = 115;
-        [ObservableProperty] private int _customPerfGpuWatts = 125;
-        [ObservableProperty] private int _customTurboGpuWatts = 130;
         [ObservableProperty] private string _gpuStateDescription = "—";
         [ObservableProperty] private string _activeGpuPowerCeiling = "—";
         [ObservableProperty]
@@ -111,25 +61,55 @@ namespace PreySense.Frontend.ViewModels
                 GpuMuxModeName = "dGPU Only";
         }
 
-        private async Task RefreshGpuModeStateAsync(bool duringSwitch = false)
+        private (bool biosDiscrete, DdsStatus? dds) ReadGpuDisplayState(bool onlyIfScreenOnRtx = false)
         {
-            using var readLease = duringSwitch ? null : HardwareOperationGate.TryEnterTelemetry();
-            if (!duringSwitch && readLease == null) return;
-            int revision = System.Threading.Volatile.Read(ref _gpuDisplayRevision);
-            var state = await Task.Run(() =>
+            try
             {
-                bool biosDiscrete = _hw.IsBiosDiscreteGpuActive;
-                return (biosDiscrete, dds: biosDiscrete ? null : _hw.GetDdsStatus());
-            });
-            if (_disposed) return;
-            await _dispatcher.InvokeAsync(() =>
+                if (_hw.IsBiosDiscreteGpuActive) return (true, null);
+            }
+            catch (Exception ex) { AppLogger.Error($"GPU topology read failed: {ex.Message}"); }
+
+            // Fork: NVIDIA's display-switch API wakes the RTX. An RTX that is asleep or switched off can't be
+            // driving the screen (and firmware dGPU Only keeps it awake), so it isn't asked.
+            if (IsRtxAsleepOrOff()) return (false, null);
+            // Nor, on display changes, while the laptop screen is on Intel: the GPU mode only changes through
+            // PreySense (which reads it after each switch) or by the RTX taking over the screen. Display changes
+            // happen often (dwm, refresh rate, brightness), and each read kept an awake RTX up for seconds more.
+            if (onlyIfScreenOnRtx && _hw is ProductionHardwareService)
             {
-                if (_disposed || revision != System.Threading.Volatile.Read(ref _gpuDisplayRevision)) return;
-                IsBiosDiscreteGpuActive = state.biosDiscrete;
-                if (state.biosDiscrete) GpuMuxModeName = "dGPU Only";
-                ApplyDdsStatus(state.dds);
-                NotifyGpuSelectionsChanged();
-            });
+                bool? screenOnRtx = null;
+                try { screenOnRtx = PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA"); } catch { }
+                if (screenOnRtx == false) return (false, null);
+            }
+
+            DdsStatus? dds = ReadLiveDdsStatus();
+            return (!HasKnownDdsSelection(dds) && ReadFirmwareDiscrete(), dds);
+        }
+
+        private DdsStatus? ReadLiveDdsStatus()
+        {
+            try { return _hw.IsDdsAvailable ? _hw.GetDdsStatus() : null; }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"GPU display status read failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        // A firmware setting can be staged for the next boot. A known live
+        // DDS selection takes precedence over it.
+        private static bool HasKnownDdsSelection(DdsStatus? dds) => dds is
+            { IsSupported: true, KmdResponse: 0, IsAutomatic: true } or
+            { IsSupported: true, KmdResponse: 0, ActiveMux: DdsActiveMux.Optimus or DdsActiveMux.dGPU };
+
+        private bool ReadFirmwareDiscrete()
+        {
+            try { return _hw.GetGpuMuxMode() == AcerWmi.GpuMux.Discrete; }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"Firmware GPU MUX read failed: {ex.Message}");
+                return false;
+            }
         }
 
         private void NotifyGpuSelectionsChanged()
@@ -156,7 +136,6 @@ namespace PreySense.Frontend.ViewModels
                 _ => -1
             };
             GpuMuxModeName = GetGpuModeName(ActiveGpuMuxMode);
-            NotifyGpuSelectionsChanged();
         }
 
         private static string GetGpuModeName(int mode) => mode switch
@@ -180,15 +159,6 @@ namespace PreySense.Frontend.ViewModels
         }
 
         [RelayCommand]
-        public async Task ApplyGpuClocksAsync()
-        {
-            int modeIndex = GpuModeIndex(ActivePowerMode);
-            int? limit = GpuRuntimeLimitForModeIndex(modeIndex);
-            await ApplyTuningProfileAsync(ActivePowerMode, Pl1Watts, Pl2Watts,
-                TauForMode(ActivePowerMode), limit, persist: false);
-        }
-
-        [RelayCommand]
         public async Task SetGpuMuxModeAsync(object? muxParam)
         {
             int muxVal = muxParam switch
@@ -203,7 +173,7 @@ namespace PreySense.Frontend.ViewModels
             if (IsBiosDiscreteGpuActive)
             {
                 if (muxVal == 1)
-                    await SetBiosGpuModeAsync(PreySense.Helpers.AcerWmi.GpuMux.Automatic, "Would you like to switch to Auto and restart now?", "PreySense • Auto", " • Auto");
+                    await RestoreBiosAutomaticAsync();
                 return;
             }
 
@@ -235,9 +205,18 @@ namespace PreySense.Frontend.ViewModels
                 for (int attempt = 0; attempt < 10; attempt++)
                 {
                     await Task.Run(_hw.WakeDiscreteGpu);
-                    current = await Task.Run(() => _hw.IsDdsAvailable ? _hw.GetDdsStatus() : null);
+                    current = await Task.Run(ReadLiveDdsStatus);
                     if (current?.IsSupported == true) break;
                     await Task.Delay(500);
+                }
+                if (!HasKnownDdsSelection(current) && await Task.Run(ReadFirmwareDiscrete))
+                {
+                    IsBiosDiscreteGpuActive = true;
+                    if (muxVal == (int)DdsDisplayMode.Automatic)
+                        await RestoreBiosAutomaticAsync();
+                    else
+                        DiagnosticMessage = "Select Auto and restart to leave firmware dGPU Only mode.";
+                    return;
                 }
                 if (current?.IsSupported != true)
                 {
@@ -306,57 +285,6 @@ namespace PreySense.Frontend.ViewModels
         }
 
         [RelayCommand]
-        public async Task RestartDiscreteGpuAsync()
-        {
-            if (System.Threading.Interlocked.CompareExchange(ref _gpuSwitchInProgress, 1, 0) != 0) return;
-            System.Threading.Interlocked.Increment(ref _gpuDisplayRevision);
-            IsBusy = true;
-            DiagnosticMessage = "Power-cycling and restarting Discrete GPU (reboot-free)...";
-            try
-            {
-                bool ok;
-                string msg;
-                using (await HardwareOperationGate.EnterDisplaySwitchAsync())
-                {
-                    (ok, msg) = await Task.Run(() => _hw.RestartDiscreteGpu());
-                    await RefreshGpuModeStateAsync(duringSwitch: true);
-                }
-                DiagnosticMessage = msg;
-                var showModal = () =>
-                {
-                    var dialog = new Views.CustomModalDialog
-                    {
-                        Owner = System.Windows.Application.Current?.MainWindow,
-                        Title = "PreySense • Discrete GPU Power Cycle",
-                        HeaderSubtitle = " • Discrete GPU Power Cycle",
-                        Message = msg,
-                        ConfirmText = "OK",
-                        ShowCancelButton = false
-                    };
-                    dialog.ShowDialog();
-                };
-
-                if (System.Windows.Application.Current?.Dispatcher != null && !System.Windows.Application.Current.Dispatcher.CheckAccess())
-                {
-                    System.Windows.Application.Current.Dispatcher.Invoke(showModal);
-                }
-                else
-                {
-                    showModal();
-                }
-            }
-            catch (Exception ex)
-            {
-                DiagnosticMessage = $"Could not restart the NVIDIA GPU: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-                System.Threading.Volatile.Write(ref _gpuSwitchInProgress, 0);
-            }
-        }
-
-        [RelayCommand]
         public async Task SetBiosDiscreteGpuAsync()
         {
             if (IsBiosDiscreteGpuActive)
@@ -368,6 +296,10 @@ namespace PreySense.Frontend.ViewModels
                 "PreySense • Hardware Discrete GPU",
                 " • Hardware Display MUX");
         }
+
+        private Task RestoreBiosAutomaticAsync() => SetBiosGpuModeAsync(
+            AcerWmi.GpuMux.Automatic, "Would you like to switch to Auto and restart now?",
+            "PreySense • Auto", " • Auto");
 
         private async Task SetBiosGpuModeAsync(int muxMode, string message, string title, string subtitle)
         {

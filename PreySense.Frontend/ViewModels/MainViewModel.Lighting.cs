@@ -76,8 +76,7 @@ namespace PreySense.Frontend.ViewModels
         private bool _isSyncingRgbBrightness;
         private bool _isLoadingLighting;
         private bool _isApplyingLighting;
-        private bool _pendingKeyboardLighting;
-        private bool _pendingCoverLighting;
+        private LightingWork _pendingLightingWork;
         private Color[]? _pendingZonePreset;
         private string _selectedZonePreset = "Mode";
         public string SelectedZonePreset
@@ -180,6 +179,13 @@ namespace PreySense.Frontend.ViewModels
 
         partial void OnCoverHexColorChanged(string value)
         {
+            string normalized = NormalizeHex(value);
+            if (!string.Equals(value, normalized, StringComparison.Ordinal))
+            {
+                CoverHexColor = normalized;
+                return;
+            }
+
             ScheduleCoverLightingCommit();
         }
 
@@ -206,7 +212,7 @@ namespace PreySense.Frontend.ViewModels
         partial void OnKbdTimeoutSecondsChanged(int value)
         {
             IsKbdBacklightTimeoutEnabled = value > 0;
-            ScheduleKeyboardLightingCommit();
+            ScheduleLightingCommit(LightingWork.Timeout);
         }
 
         partial void OnRgbSpeedChanged(int value)
@@ -224,10 +230,17 @@ namespace PreySense.Frontend.ViewModels
 
         partial void OnSelectedHexColorChanged(string value)
         {
+            string normalized = NormalizeHex(value);
+            if (!string.Equals(value, normalized, StringComparison.Ordinal))
+            {
+                SelectedHexColor = normalized;
+                return;
+            }
+
             if (_isSyncingZoneColor || _isLoadingLighting)
                 return;
 
-            RememberZoneColor(value, allZones: IsRgbSyncZonesEnabled);
+            RememberZoneColor(normalized, allZones: IsRgbSyncZonesEnabled);
             ScheduleKeyboardLightingCommit();
         }
 
@@ -351,22 +364,6 @@ namespace PreySense.Frontend.ViewModels
             return (int)Math.Clamp(rung * 25, 0, 100);
         }
 
-        [RelayCommand]
-        public void ApplyHardwareEffect(string effectParam)
-        {
-            if (int.TryParse(effectParam, out int mode) && mode is >= 0 and <= 7)
-                SetLightingEffect($"HW:{mode}");
-        }
-
-        [RelayCommand]
-        public void ApplyCustomDynamicEffect(string effectModeStr)
-        {
-            if (!Enum.TryParse<CustomEffectMode>(effectModeStr, out var effect) ||
-                effect is CustomEffectMode.None or CustomEffectMode.CpuHeatmap or CustomEffectMode.BatteryFuelGauge
-                    or CustomEffectMode.OceanTide or CustomEffectMode.IceCrystal) return;
-            SetLightingEffect($"DYN:{effect}");
-        }
-
         public static bool TryGetZonePresetColors(string? presetName, out Color[] colors, out string displayName)
         {
             Color z1, z2, z3, z4;
@@ -384,12 +381,23 @@ namespace PreySense.Frontend.ViewModels
                     z1 = z2 = z3 = z4 = ColorTranslator.FromHtml("#00AEC7");
                     displayName = "Predator Preset";
                     break;
-                case "cyberpunk":
-                    z1 = ColorTranslator.FromHtml("#FFDF00");
-                    z2 = ColorTranslator.FromHtml("#FF007F");
-                    z3 = ColorTranslator.FromHtml("#00E5FF");
-                    z4 = ColorTranslator.FromHtml("#9D4EDD");
-                    displayName = "Cyberpunk Preset";
+                case "stealth":
+                    z1 = Color.White; z2 = Color.White; z3 = Color.White; z4 = Color.White;
+                    displayName = "Stealth White Preset";
+                    break;
+                case "nord":
+                    z1 = ColorTranslator.FromHtml("#88C0D0");
+                    z2 = ColorTranslator.FromHtml("#81A1C1");
+                    z3 = ColorTranslator.FromHtml("#5E81AC");
+                    z4 = ColorTranslator.FromHtml("#BF616A");
+                    displayName = "Nord Preset";
+                    break;
+                case "gruvbox":
+                    z1 = ColorTranslator.FromHtml("#FB4934");
+                    z2 = ColorTranslator.FromHtml("#FE8019");
+                    z3 = ColorTranslator.FromHtml("#FABD2F");
+                    z4 = ColorTranslator.FromHtml("#B8BB26");
+                    displayName = "Gruvbox Preset";
                     break;
                 case "fireice":
                     z1 = ColorTranslator.FromHtml("#00E5FF");
@@ -398,44 +406,12 @@ namespace PreySense.Frontend.ViewModels
                     z4 = ColorTranslator.FromHtml("#E71D36");
                     displayName = "Fire & Ice Preset";
                     break;
-                case "matrix":
-                    z1 = ColorTranslator.FromHtml("#00FF66");
-                    z2 = ColorTranslator.FromHtml("#2EC4B6");
-                    z3 = ColorTranslator.FromHtml("#00FF66");
-                    z4 = ColorTranslator.FromHtml("#00FF66");
-                    displayName = "Matrix Code Preset";
-                    break;
-                case "stealth":
-                    z1 = Color.White; z2 = Color.White; z3 = Color.White; z4 = Color.White;
-                    displayName = "Stealth White Preset";
-                    break;
-                case "sunset":
-                    z1 = ColorTranslator.FromHtml("#FF6B00");
-                    z2 = ColorTranslator.FromHtml("#FF3D5A");
-                    z3 = ColorTranslator.FromHtml("#C9184A");
-                    z4 = ColorTranslator.FromHtml("#7209B7");
-                    displayName = "Sunset Preset";
-                    break;
-                case "ocean":
-                    z1 = ColorTranslator.FromHtml("#003566");
-                    z2 = ColorTranslator.FromHtml("#0077B6");
-                    z3 = ColorTranslator.FromHtml("#00B4D8");
-                    z4 = ColorTranslator.FromHtml("#CAF0F8");
-                    displayName = "Ocean Preset";
-                    break;
-                case "ember":
-                    z1 = ColorTranslator.FromHtml("#6A040F");
-                    z2 = ColorTranslator.FromHtml("#DC2F02");
-                    z3 = ColorTranslator.FromHtml("#F48C06");
-                    z4 = ColorTranslator.FromHtml("#FFBA08");
-                    displayName = "Ember Preset";
-                    break;
-                case "vaporwave":
-                    z1 = ColorTranslator.FromHtml("#FF71CE");
-                    z2 = ColorTranslator.FromHtml("#B967FF");
-                    z3 = ColorTranslator.FromHtml("#01CDFE");
-                    z4 = ColorTranslator.FromHtml("#05FFA1");
-                    displayName = "Vaporwave Preset";
+                case "synthwave":
+                    z1 = ColorTranslator.FromHtml("#FF79C6");
+                    z2 = ColorTranslator.FromHtml("#9D4EDD");
+                    z3 = ColorTranslator.FromHtml("#36F9F6");
+                    z4 = ColorTranslator.FromHtml("#FEDE5D");
+                    displayName = "Synthwave Preset";
                     break;
                 case "sakura":
                     z1 = ColorTranslator.FromHtml("#FF8FAB");
@@ -444,61 +420,12 @@ namespace PreySense.Frontend.ViewModels
                     z4 = ColorTranslator.FromHtml("#FB6F92");
                     displayName = "Sakura Preset";
                     break;
-                case "rainbow":
-                    z1 = ColorTranslator.FromHtml("#FF0000");
-                    z2 = ColorTranslator.FromHtml("#FFD000");
-                    z3 = ColorTranslator.FromHtml("#00E676");
-                    z4 = ColorTranslator.FromHtml("#2979FF");
-                    displayName = "Rainbow Preset";
-                    break;
-                case "toxic":
-                    z1 = ColorTranslator.FromHtml("#C8FF00");
-                    z2 = ColorTranslator.FromHtml("#7CFC00");
-                    z3 = ColorTranslator.FromHtml("#39FF14");
-                    z4 = ColorTranslator.FromHtml("#0B6E4F");
-                    displayName = "Toxic Preset";
-                    break;
-                case "midnight":
-                    z1 = ColorTranslator.FromHtml("#10002B");
-                    z2 = ColorTranslator.FromHtml("#3A0CA3");
-                    z3 = ColorTranslator.FromHtml("#4361EE");
-                    z4 = ColorTranslator.FromHtml("#4CC9F0");
-                    displayName = "Midnight Preset";
-                    break;
-                case "dracula":
-                    z1 = ColorTranslator.FromHtml("#BD93F9");
-                    z2 = ColorTranslator.FromHtml("#FF79C6");
-                    z3 = ColorTranslator.FromHtml("#8BE9FD");
-                    z4 = ColorTranslator.FromHtml("#50FA7B");
-                    displayName = "Dracula Preset";
-                    break;
-                case "neonhaze":
-                    z1 = ColorTranslator.FromHtml("#FF00FF");
-                    z2 = ColorTranslator.FromHtml("#7700FF");
-                    z3 = ColorTranslator.FromHtml("#00FFFF");
-                    z4 = ColorTranslator.FromHtml("#FF00AA");
-                    displayName = "Neon Haze Preset";
-                    break;
-                case "deepspace":
-                    z1 = ColorTranslator.FromHtml("#000033");
-                    z2 = ColorTranslator.FromHtml("#001166");
-                    z3 = ColorTranslator.FromHtml("#4400AA");
-                    z4 = ColorTranslator.FromHtml("#AAAAFF");
-                    displayName = "Deep Space Preset";
-                    break;
-                case "inferno":
-                    z1 = ColorTranslator.FromHtml("#FF0000");
-                    z2 = ColorTranslator.FromHtml("#FF4400");
-                    z3 = ColorTranslator.FromHtml("#FF8800");
-                    z4 = ColorTranslator.FromHtml("#FFFF00");
-                    displayName = "Inferno Preset";
-                    break;
-                case "cyberstorm":
-                    z1 = ColorTranslator.FromHtml("#00FF88");
-                    z2 = ColorTranslator.FromHtml("#00CCFF");
-                    z3 = ColorTranslator.FromHtml("#FF00FF");
-                    z4 = ColorTranslator.FromHtml("#FFFF00");
-                    displayName = "Cyber Storm Preset";
+                case "aurora":
+                    z1 = ColorTranslator.FromHtml("#00FFCC");
+                    z2 = ColorTranslator.FromHtml("#00B4D8");
+                    z3 = ColorTranslator.FromHtml("#5E60CE");
+                    z4 = ColorTranslator.FromHtml("#7209B7");
+                    displayName = "Aurora Preset";
                     break;
                 default:
                     colors = Array.Empty<Color>();
@@ -535,7 +462,14 @@ namespace PreySense.Frontend.ViewModels
         {
             if (string.IsNullOrWhiteSpace(tag))
                 return;
+            bool switchingToStatic = string.Equals(tag, "HW:0", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(_lightingEffectTag, "HW:0", StringComparison.OrdinalIgnoreCase);
             _lightingEffectTag = tag;
+            if (switchingToStatic)
+            {
+                _pendingZonePreset = null;
+                SelectedZonePreset = "Custom";
+            }
             NotifyKeyboardLightingDirection();
             UpdateKeyboardForMode(ActivePowerMode);
             OnPropertyChanged(nameof(LightingEffectTag));
@@ -545,19 +479,15 @@ namespace PreySense.Frontend.ViewModels
             ScheduleKeyboardLightingCommit();
         }
 
-        private void ScheduleKeyboardLightingCommit()
-        {
-            if (_disposed || _isRestoringSession || _isLoadingLighting || _isApplyingLighting)
-                return;
-            _pendingKeyboardLighting = true;
-            _lightingDebouncer.Debounce(FlushLightingCommits);
-        }
+        private void ScheduleKeyboardLightingCommit() => ScheduleLightingCommit(LightingWork.Keyboard);
 
-        private void ScheduleCoverLightingCommit()
+        private void ScheduleCoverLightingCommit() => ScheduleLightingCommit(LightingWork.Cover);
+
+        private void ScheduleLightingCommit(LightingWork work)
         {
             if (_disposed || _isRestoringSession || _isLoadingLighting || _isApplyingLighting)
                 return;
-            _pendingCoverLighting = true;
+            _pendingLightingWork |= work;
             _lightingDebouncer.Debounce(FlushLightingCommits);
         }
 
@@ -566,15 +496,10 @@ namespace PreySense.Frontend.ViewModels
             if (_disposed || _isRestoringSession || _isLoadingLighting || _isApplyingLighting)
                 return;
 
-            bool keyboard = _pendingKeyboardLighting;
-            bool cover = _pendingCoverLighting;
-            _pendingKeyboardLighting = false;
-            _pendingCoverLighting = false;
-            if (!keyboard && !cover)
-                return;
-
-            _ = QueueLighting((keyboard ? LightingWork.Keyboard : LightingWork.None)
-                | (cover ? LightingWork.Cover : LightingWork.None) | LightingWork.Save);
+            var work = _pendingLightingWork;
+            _pendingLightingWork = LightingWork.None;
+            if (work != LightingWork.None)
+                _ = QueueLighting(work | LightingWork.Save);
         }
 
         private int _startupLightingRan;
@@ -659,217 +584,6 @@ namespace PreySense.Frontend.ViewModels
             else _dispatcher.BeginInvoke(() => ApplySavedLighting());
         }
 
-        internal static bool IsDynamicNeonSyncEffect(string effectTag) =>
-            effectTag.StartsWith("DYN:", StringComparison.Ordinal)
-            || (effectTag.StartsWith("HW:", StringComparison.Ordinal)
-                && int.TryParse(effectTag.AsSpan(3), out int effect) && effect >= 2);
-
-        internal static int SyncedCoverModeFromKeyboardEffect(string effectTag) =>
-            effectTag == "HW:1" ? 2 : IsDynamicNeonSyncEffect(effectTag) ? 3 : 1;
-
-        private int CoverModeFromKeyboardEffect() => SyncedCoverModeFromKeyboardEffect(_lightingEffectTag);
-
-        /// <summary>
-        /// Sync With Keyboard averages all four zones for Static and software effects only.
-        /// Breathing, Neon, and other hardware animations use the selected keyboard color.
-        /// </summary>
-        private bool UsesAveragedCoverColor() =>
-            _lightingEffectTag.Equals("HW:0", StringComparison.Ordinal)
-            || _lightingEffectTag.StartsWith("DYN:", StringComparison.Ordinal);
-
-        internal static string AverageZoneHexColor(params string[] zoneHex)
-        {
-            int r = 0, g = 0, b = 0, count = 0;
-            foreach (string hex in zoneHex)
-            {
-                if (string.IsNullOrWhiteSpace(hex))
-                    continue;
-                try
-                {
-                    var c = ColorTranslator.FromHtml(hex);
-                    r += c.R;
-                    g += c.G;
-                    b += c.B;
-                    count++;
-                }
-                catch { }
-            }
-
-            if (count == 0)
-                return "#00AEC7";
-            return $"#{r / count:X2}{g / count:X2}{b / count:X2}";
-        }
-
-        private string AverageZoneHexColor()
-        {
-            if (_hw is ProductionHardwareService prod)
-            {
-                var frame = new Color[4];
-                if (prod.LightingEngine.IsRunning && prod.LightingEngine.TryCopyLastFrame(frame))
-                {
-                    return AverageZoneHexColor(
-                        $"#{frame[0].R:X2}{frame[0].G:X2}{frame[0].B:X2}",
-                        $"#{frame[1].R:X2}{frame[1].G:X2}{frame[1].B:X2}",
-                        $"#{frame[2].R:X2}{frame[2].G:X2}{frame[2].B:X2}",
-                        $"#{frame[3].R:X2}{frame[3].G:X2}{frame[3].B:X2}");
-                }
-            }
-
-            if (_pendingZonePreset is { Length: >= 4 })
-            {
-                return AverageZoneHexColor(
-                    ToRgbHex(_pendingZonePreset[0]),
-                    ToRgbHex(_pendingZonePreset[1]),
-                    ToRgbHex(_pendingZonePreset[2]),
-                    ToRgbHex(_pendingZonePreset[3]));
-            }
-
-            return AverageZoneHexColor(_zoneHexColors[0], _zoneHexColors[1], _zoneHexColors[2], _zoneHexColors[3]);
-        }
-
-        private void MirrorCoverFromKeyboard()
-        {
-            if (!IsCoverSyncWithKeyboard)
-                return;
-            CoverHexColor = UsesAveragedCoverColor() ? AverageZoneHexColor() : SelectedHexColor;
-            CoverBrightness = RgbBrightness;
-            CoverSpeed = RgbSpeed;
-            CoverLightingMode = CoverModeFromKeyboardEffect();
-        }
-
-        private void UpdateCoverSyncFrameHook()
-        {
-            if (_hw is not ProductionHardwareService prod)
-                return;
-
-            bool shouldHook = (IsCoverSyncWithKeyboard || AnyModeKeySyncWithKeyboard())
-                && _lightingEffectTag.StartsWith("DYN:", StringComparison.Ordinal);
-            if (shouldHook == _coverSyncFrameHooked)
-                return;
-
-            if (shouldHook)
-                prod.LightingEngine.IdleStateChanged += OnLightingEngineIdleStateChanged;
-            else
-                prod.LightingEngine.IdleStateChanged -= OnLightingEngineIdleStateChanged;
-            _coverSyncFrameHooked = shouldHook;
-        }
-
-        private void OnLightingEngineIdleStateChanged(Color[] frame, bool idleOff)
-        {
-            if (_disposed || frame is not { Length: >= 4 })
-                return;
-            bool coverSync = IsCoverSyncWithKeyboard;
-            bool modeKeySync = AnyModeKeySyncWithKeyboard();
-            if (!coverSync && !modeKeySync)
-                return;
-            // Neon runs on the device. The engine sends initial/idle transitions only,
-            // so normal animation frames perform no accessory discovery or configuration cloning.
-
-            string hex = AverageZoneHexColor(
-                $"#{frame[0].R:X2}{frame[0].G:X2}{frame[0].B:X2}",
-                $"#{frame[1].R:X2}{frame[1].G:X2}{frame[1].B:X2}",
-                $"#{frame[2].R:X2}{frame[2].G:X2}{frame[2].B:X2}",
-                $"#{frame[3].R:X2}{frame[3].G:X2}{frame[3].B:X2}");
-            string effectTag = _lightingEffectTag;
-            _dispatcher.BeginInvoke(() =>
-            {
-                if (_disposed || _lightingEffectTag != effectTag
-                    || !effectTag.StartsWith("DYN:", StringComparison.Ordinal))
-                    return;
-                if (IsCoverSyncWithKeyboard)
-                {
-                    _isApplyingLighting = true;
-                    try { CoverHexColor = hex; }
-                    finally { _isApplyingLighting = false; }
-                }
-                if (IsModeKeySyncWithKeyboard)
-                {
-                    _loadingDeviceEditor = true;
-                    try
-                    {
-                        DeviceLightingColorHex = hex;
-                        DeviceLightingBrightness = idleOff ? 0 : RgbBrightness;
-                    }
-                    finally { _loadingDeviceEditor = false; }
-                }
-                _ = QueueLighting(LightingWork.Frame);
-            });
-        }
-
-        [RelayCommand]
-        public void SetCoverColor(string hexColor)
-        {
-            CoverHexColor = hexColor;
-        }
-
-        [RelayCommand]
-        public void SetCoverMode(string modeStr)
-        {
-            if (int.TryParse(modeStr, out int m))
-            {
-                int clamped = Math.Clamp(m, 1, 4);
-                CoverLightingMode = clamped;
-            }
-        }
-
-        [RelayCommand]
-        public void ApplyCoverPreset(string preset)
-        {
-            string hex = preset switch
-            {
-                "Predator" => "#00AEC7",
-                "Fire" => "#FF0033",
-                "Amber" => "#F59E0B",
-                "Neon" => "#FF007F",
-                "Matrix" => "#00FF66",
-                "White" => "#FFFFFF",
-                "Purple" => "#8B00FF",
-                "Sunset" => "#FF6B00",
-                "Ocean" => "#0077B6",
-                "Sakura" => "#FF8FAB",
-                "Toxic" => "#39FF14",
-                "Lava" => "#FF4500",
-                "Midnight" => "#3A0CA3",
-                "Ice" => "#48CAE4",
-                "Vapor" => "#FF71CE",
-                _ => "#00AEC7"
-            };
-            SetCoverColor(hex);
-        }
-
-        public void SaveLightingSettings() => _ = QueueLighting(LightingWork.Save);
-
-        public void LoadCoverLightingSettings(PreySenseConfig? initialConfig = null)
-        {
-            _isLoadingLighting = true;
-            try
-            {
-                var cover = (initialConfig ?? PreySense.Core.Configuration.ConfigurationService.Instance.GetCurrent()).Lighting.Cover;
-                CoverLightingMode = cover.Mode;
-                CoverHexColor = NormalizeHex(cover.ColorHex);
-                // Brightness 0 replaces the old on/off switch.
-                CoverBrightness = cover.Enabled ? SnapBrightness(cover.Brightness) : 0;
-                IsCoverLightingEnabled = CoverBrightness > 0;
-                CoverSpeed = SnapBrightness(cover.Speed);
-                IsCoverSyncWithKeyboard = cover.SyncWithKeyboard;
-                CoverModeName = CoverLightingMode switch
-                {
-                    4 => "Mode",
-                    2 => "Breathing",
-                    3 => "Neon Wave",
-                    _ => "Static"
-                };
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Log($"LoadCoverLightingSettings: {ex.Message}");
-            }
-            finally
-            {
-                _isLoadingLighting = false;
-            }
-        }
-
         public void LoadRgbSettings(PreySenseConfig? initialConfig = null)
         {
             _isLoadingLighting = true;
@@ -897,7 +611,12 @@ namespace PreySense.Frontend.ViewModels
                 string preset = string.IsNullOrWhiteSpace(kbd.PresetTheme) ? "Mode" : kbd.PresetTheme;
                 if (string.Equals(preset, "None", StringComparison.OrdinalIgnoreCase))
                     preset = "Custom";
-                SelectedZonePreset = IsValidZonePreset(preset) ? preset : "Mode";
+                bool isStaticEffect = string.Equals(_lightingEffectTag, "HW:0", StringComparison.OrdinalIgnoreCase);
+                string fallbackPreset = isStaticEffect ? "Custom" : "Mode";
+                SelectedZonePreset = IsValidZonePreset(preset) &&
+                    !(isStaticEffect && string.Equals(preset, "Mode", StringComparison.OrdinalIgnoreCase))
+                    ? preset
+                    : fallbackPreset;
                 _pendingZonePreset = null;
                 ActiveEffectName = GetEffectDisplayName(_lightingEffectTag, _selectedZonePreset);
                 OnPropertyChanged(nameof(LightingEffectTag));
@@ -970,10 +689,10 @@ namespace PreySense.Frontend.ViewModels
 
         private static string ToRgbHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
-        private static string NormalizeHex(string? hex)
+        private static Color ParseColorOrDefault(string? hex)
         {
             if (string.IsNullOrWhiteSpace(hex))
-                return "#00AEC7";
+                return Color.FromArgb(0x00, 0xAE, 0xC7);
 
             string value = hex.Trim();
             if (value.Length == 6 && !value.StartsWith('#'))
@@ -981,13 +700,15 @@ namespace PreySense.Frontend.ViewModels
 
             try
             {
-                return ToRgbHex(ColorTranslator.FromHtml(value));
+                return ColorTranslator.FromHtml(value);
             }
             catch
             {
-                return "#00AEC7";
+                return Color.FromArgb(0x00, 0xAE, 0xC7);
             }
         }
+
+        private static string NormalizeHex(string? hex) => ToRgbHex(ParseColorOrDefault(hex));
 
         internal static string ContrastForegroundHex(string hex)
         {
@@ -1039,10 +760,8 @@ namespace PreySense.Frontend.ViewModels
         }
 
         private static bool IsValidZonePreset(string preset) => preset is
-            "Mode" or "Custom" or "None" or "Predator" or "Cyberpunk" or "FireIce" or "Matrix" or "Stealth" or
-            "Sunset" or "Ocean" or "Ember" or "Vaporwave" or
-            "Sakura" or "Rainbow" or "Toxic" or "Midnight" or "Dracula" or
-            "NeonHaze" or "DeepSpace" or "Inferno" or "CyberStorm";
+            "Mode" or "Custom" or "None" or "Predator" or "Stealth" or
+            "Nord" or "Gruvbox" or "FireIce" or "Synthwave" or "Sakura" or "Aurora";
 
         private static string GetEffectDisplayName(string effectTag, string preset)
         {

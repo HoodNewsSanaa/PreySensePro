@@ -8,6 +8,7 @@ namespace PreySense.Frontend.Controls
         public SettingSliderRow()
         {
             InitializeComponent();
+            Services.SliderDebounce.AddDraftValueChangedHandler(InnerSlider, InnerSlider_DraftValueChanged);
         }
 
         public static readonly DependencyProperty TitleProperty =
@@ -21,19 +22,6 @@ namespace PreySense.Frontend.Controls
         {
             get => (string)GetValue(TitleProperty);
             set => SetValue(TitleProperty, value);
-        }
-
-        public static readonly DependencyProperty BadgeTextProperty =
-            DependencyProperty.Register(
-                nameof(BadgeText),
-                typeof(string),
-                typeof(SettingSliderRow),
-                new PropertyMetadata(string.Empty));
-
-        public string BadgeText
-        {
-            get => (string)GetValue(BadgeTextProperty);
-            set => SetValue(BadgeTextProperty, value);
         }
 
         public static readonly DependencyProperty ValueTextProperty =
@@ -148,7 +136,67 @@ namespace PreySense.Frontend.Controls
             set => SetValue(IsSnapToTickEnabledProperty, value);
         }
 
+        public static readonly DependencyProperty StepIncrementProperty =
+            DependencyProperty.Register(
+                nameof(StepIncrement),
+                typeof(double),
+                typeof(SettingSliderRow),
+                new PropertyMetadata(0.0));
+
+        public double StepIncrement
+        {
+            get => (double)GetValue(StepIncrementProperty);
+            set => SetValue(StepIncrementProperty, value);
+        }
+
+        public static readonly DependencyProperty ShowStepperProperty =
+            DependencyProperty.Register(
+                nameof(ShowStepper),
+                typeof(bool),
+                typeof(SettingSliderRow),
+                new PropertyMetadata(false, OnShowStepperChanged));
+
+        public bool ShowStepper
+        {
+            get => (bool)GetValue(ShowStepperProperty);
+            set => SetValue(ShowStepperProperty, value);
+        }
+
+        private static void OnShowStepperChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var row = (SettingSliderRow)d;
+            if (row.StepperPanel != null)
+                row.StepperPanel.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void StepUp_Click(object sender, RoutedEventArgs e) => StepBy(1);
+        private void StepDown_Click(object sender, RoutedEventArgs e) => StepBy(-1);
+
+        private void StepBy(int direction)
+        {
+            double step = StepIncrement > 0 ? StepIncrement : (TickFrequency > 0 ? TickFrequency : SmallChange);
+            if (step <= 0) step = 1.0;
+            double oldValue = Value;
+            double raw = oldValue + direction * step;
+            double snapped = Math.Round(raw / step, MidpointRounding.AwayFromZero) * step;
+            double next = Math.Clamp(snapped, Minimum, Maximum);
+            if (Math.Abs(next - oldValue) <= 0.0001) return;
+            SetCurrentValue(ValueProperty, next);
+            var args = new RoutedPropertyChangedEventArgs<double>(oldValue, next, System.Windows.Controls.Primitives.RangeBase.ValueChangedEvent);
+            DraftValueChanged?.Invoke(this, args);
+            ValueChanged?.Invoke(this, args);
+        }
+
+        public event RoutedPropertyChangedEventHandler<double>? DraftValueChanged;
         public event RoutedPropertyChangedEventHandler<double>? ValueChanged;
+
+        private void InnerSlider_DraftValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            var binding = System.Windows.Data.BindingOperations.GetBinding(this, ValueProperty);
+            if (binding?.Mode != System.Windows.Data.BindingMode.TwoWay && Math.Abs(Value - e.NewValue) > 0.0001)
+                SetCurrentValue(ValueProperty, e.NewValue);
+            DraftValueChanged?.Invoke(this, e);
+        }
 
         private void InnerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {

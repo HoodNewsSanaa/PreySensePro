@@ -13,7 +13,7 @@ using PreySense;
 
 namespace PreySense.Gpu
 {
-    public partial class NvidiaGpuControl : IGpuClockTuning, IDisposable
+    public partial class NvidiaGpuControl : IDisposable
     {
         private static readonly Lazy<NvidiaGpuControl> SharedLazy = new(() => new NvidiaGpuControl(), true);
         public static NvidiaGpuControl Shared => SharedLazy.Value;
@@ -27,7 +27,6 @@ namespace PreySense.Gpu
 
         public void RefreshDevice() => Volatile.Write(ref _internalGpu, GetInternalDiscreteGpu());
         public bool IsValid => Volatile.Read(ref _internalGpu) != null;
-        public bool IsNvidia => IsValid;
         public string FullName => Volatile.Read(ref _internalGpu)?.FullName ?? "NVIDIA GPU";
 
         private static bool verboseLog = false;
@@ -58,20 +57,6 @@ namespace PreySense.Gpu
                 if (verboseLog) AppLogger.Log($"GPU: {ex.Message}");
                 return ex.Message == "NVAPI_GPU_NOT_POWERED" ? GpuState.Asleep : GpuState.Off;
             }
-        }
-
-        /// <summary>
-        /// True when something other than this process is using the discrete GPU.
-        /// A powered-off or idle GPU is left in D3/RTD3: NVML is released and not opened.
-        /// </summary>
-        public bool IsDiscreteGpuInUse()
-        {
-            bool inUse = GetGpuState(out var perfState) == GpuState.Active
-                && (!IsIdlePerformanceState(perfState) || HasUserGpuClient());
-            if (!inUse)
-                NvmlHelper.Shutdown();
-
-            return inUse;
         }
 
         private static bool IsIdlePerformanceState(PerformanceStateId state)
@@ -105,18 +90,6 @@ namespace PreySense.Gpu
             {
                 return false;
             }
-        }
-
-        public int? ReadCurrentTemperature(bool log = false)
-        {
-            if (PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") != 1) return null;
-            if (GetGpuState(out var perfState) != GpuState.Active) return null;
-            if (IsIdlePerformanceState(perfState) && !HasUserGpuClient())
-            {
-                NvmlHelper.Shutdown();
-                return null;
-            }
-            return ReadAwakeTemperature(log);
         }
 
         private int? ReadAwakeTemperature(bool log = false)
@@ -387,14 +360,14 @@ namespace PreySense.Gpu
             return NvmlHelper.GetMemoryInfo();
         }
 
-        /// <summary>NVAPI current graphics clock in kHz, rounded like mVolt's RTSS display.</summary>
+        /// <summary>NVAPI current graphics clock in kHz.</summary>
         private int? GetGpuActiveClock(bool stateChecked)
         {
             var gpu = Volatile.Read(ref _internalGpu);
             if (gpu is null || (!stateChecked && GetGpuState() != GpuState.Active)) return null;
             try
             {
-                // Verified mVolt call: 0x14022786C, NV_GPU_CLOCK_FREQUENCIES_V2 (0x20108), type 0.
+                // NV_GPU_CLOCK_FREQUENCIES_V2 (0x20108), type 0 (CurrentClock).
                 var clock = GPUApi.GetAllClockFrequencies(gpu.Handle,
                     new ClockFrequenciesV2(ClockType.CurrentClock)).GraphicsClock;
                 return GpuClockReading.FromKilohertz(clock.IsPresent, clock.Frequency);

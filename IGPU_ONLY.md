@@ -32,9 +32,6 @@ So when you change the GPU tile:
 
 **Mode Extras** (in each mode's tuning window):
 
-- **PROCHOT for this mode**: a PROCHOT offset used only in that mode (for example a low throttle point in Eco).
-  "Use global setting" keeps the normal behaviour. When a mode has its own offset, modes without one go back to the
-  factory offset (or the global one, if that is switched on), so it doesn't stay in place after you leave the mode.
 - **Max CPU frequency** (experimental): writes Windows' maximum processor frequency for every core type when the
   mode is selected, and puts it back if Windows rewrites it (it watches the power plan for changes; nothing polls).
   Intel's own power software can still lower clocks further. PreySense only removes a cap it set itself.

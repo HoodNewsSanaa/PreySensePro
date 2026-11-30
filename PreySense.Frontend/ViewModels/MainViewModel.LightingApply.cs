@@ -8,7 +8,7 @@ namespace PreySense.Frontend.ViewModels;
 public partial class MainViewModel
 {
     [Flags]
-    internal enum LightingWork { None = 0, Keyboard = 1, Cover = 2, Save = 4, Brightness = 8, Frame = 16 }
+    internal enum LightingWork { None = 0, Keyboard = 1, Cover = 2, Save = 4, Brightness = 8, Frame = 16, Timeout = 32 }
     internal sealed record LightingRequest(KeyboardLightingConfig Keyboard, CoverLightingConfig Cover, LightingWork Work,
         int? SavedKeyboardBrightness = null, bool LightsOff = false);
 
@@ -78,7 +78,7 @@ public partial class MainViewModel
         if (_disposed) return;
         var keyboard = request.Keyboard;
         var cover = request.Cover;
-        var color = ColorTranslator.FromHtml(keyboard.SelectedColorHex);
+        var color = ParseColorOrDefault(keyboard.SelectedColorHex);
         bool keyboardMode = keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
             || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase);
         var sharedLighting = ConfigurationService.Instance.GetCurrent().Lighting;
@@ -86,6 +86,7 @@ public partial class MainViewModel
         // Fork: a mode with "Keyboard lighting off" shows nothing; the saved settings stay as they are.
         if (request.LightsOff) brightness = 0;
         bool fullKeyboard = request.Work.HasFlag(LightingWork.Keyboard);
+        bool brightnessOnly = request.Work.HasFlag(LightingWork.Brightness);
         // Windows Dynamic Lighting replaces the editor's lighting; a mode with lighting off still wins.
         var windowsLighting = request.LightsOff ? null : ReadFollowedWindowsLighting();
         if (windowsLighting != null && (fullKeyboard || request.Work.HasFlag(LightingWork.Cover)))
@@ -129,8 +130,8 @@ public partial class MainViewModel
                 var (z1, z2, z3, z4) = ModeKeyLighting.GetZoneColors(ActivePowerMode,
                     new DeviceLightingConfig { PowerModeColors = sharedLighting.PowerModeColors });
                 _hw.SetRgbAllZones(
-                    ColorTranslator.FromHtml(z1), ColorTranslator.FromHtml(z2),
-                    ColorTranslator.FromHtml(z3), ColorTranslator.FromHtml(z4), brightness);
+                    ParseColorOrDefault(z1), ParseColorOrDefault(z2),
+                    ParseColorOrDefault(z3), ParseColorOrDefault(z4), brightness);
             }
             else if (!dynamic || request.LightsOff)
             {
@@ -141,13 +142,12 @@ public partial class MainViewModel
                 else
                 {
                     _hw.SetRgbAllZones(
-                        ColorTranslator.FromHtml(keyboard.Zone1ColorHex), ColorTranslator.FromHtml(keyboard.Zone2ColorHex),
-                        ColorTranslator.FromHtml(keyboard.Zone3ColorHex), ColorTranslator.FromHtml(keyboard.Zone4ColorHex), brightness);
+                        ParseColorOrDefault(keyboard.Zone1ColorHex), ParseColorOrDefault(keyboard.Zone2ColorHex),
+                        ParseColorOrDefault(keyboard.Zone3ColorHex), ParseColorOrDefault(keyboard.Zone4ColorHex), brightness);
                 }
             }
-            _hw.SetKbdBacklightTimeoutSeconds(keyboard.BacklightTimeoutSeconds);
         }
-        else if (request.Work.HasFlag(LightingWork.Brightness) && _hw is ProductionHardwareService prod)
+        else if (brightnessOnly && _hw is ProductionHardwareService prod)
         {
             // Fn brightness already changed firmware; only update the cached/software-effect state.
             prod.Wmi.NoteBrightness(brightness);
@@ -155,10 +155,12 @@ public partial class MainViewModel
         }
         bool dynFrame = request.Work.HasFlag(LightingWork.Frame)
             && keyboard.EffectTag.StartsWith("DYN:", StringComparison.Ordinal);
-        bool coverWrite = request.Work.HasFlag(LightingWork.Cover)
-            || ((fullKeyboard || request.Work.HasFlag(LightingWork.Brightness)) && cover.SyncWithKeyboard);
+        bool explicitCoverWrite = request.Work.HasFlag(LightingWork.Cover);
+        bool coverWrite = explicitCoverWrite
+            || ((fullKeyboard || brightnessOnly) && cover.SyncWithKeyboard);
         bool coverFrameWrite = dynFrame && cover.SyncWithKeyboard;
-        if ((coverWrite || coverFrameWrite) && _hw.IsCoverLightingAvailable && windowsLighting == null)
+        bool wroteCover = (coverWrite || coverFrameWrite) && _hw.IsCoverLightingAvailable && windowsLighting == null;
+        if (wroteCover)
         {
             bool syncKeyboardMode = cover.SyncWithKeyboard &&
                 (keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
@@ -169,22 +171,26 @@ public partial class MainViewModel
                 ? SyncedCoverModeFromKeyboardEffect(keyboard.EffectTag)
                 : cover.Mode == 4 ? 1 : cover.Mode;
             var coverColor = syncKeyboardMode
-                ? ColorTranslator.FromHtml(ModeKeyLighting.ColorFor(new DeviceLightingConfig { PowerModeColors = sharedLighting.PowerModeColors }, ActivePowerMode))
+                ? ParseColorOrDefault(ModeKeyLighting.ColorFor(new DeviceLightingConfig { PowerModeColors = sharedLighting.PowerModeColors }, ActivePowerMode))
                 : cover.Mode == 4
-                ? ColorTranslator.FromHtml(ModeKeyLighting.ColorFor(new DeviceLightingConfig { PowerModeColors = sharedLighting.PowerModeColors }, ActivePowerMode))
-                : ColorTranslator.FromHtml(cover.ColorHex);
+                ? ParseColorOrDefault(ModeKeyLighting.ColorFor(new DeviceLightingConfig { PowerModeColors = sharedLighting.PowerModeColors }, ActivePowerMode))
+                : ParseColorOrDefault(cover.ColorHex);
             _hw.SetCoverLogoLighting(mode, coverColor,
                 (byte)Math.Clamp(syncKeyboardMode || cover.Mode == 4 ? sharedLighting.ModeBrightness
                     : cover.SyncWithKeyboard ? brightness : cover.Brightness, 0, 100),
                 ToHidLogoSpeed(cover.SyncWithKeyboard ? keyboard.Speed : cover.Speed), coverEnabled);
         }
         // Mode Key frame sync must run even when Cover sync is off (idle-off included).
-        if ((fullKeyboard || request.Work.HasFlag(LightingWork.Brightness) || dynFrame)
-            && AnyModeKeySyncWithKeyboard())
-            ApplySyncedModeKeyDevices(keyboard);
+        bool wroteModeKey = (fullKeyboard || brightnessOnly || dynFrame)
+            && AnyModeKeySyncWithKeyboard() && ApplySyncedModeKeyDevices(keyboard);
+        // The keyboard and synced accessories can share a controller. Restore the
+        // timeout after their lighting writes so the configured idle duration wins.
+        if (fullKeyboard || request.Work.HasFlag(LightingWork.Timeout)
+            || (explicitCoverWrite && wroteCover) || (brightnessOnly && (wroteCover || wroteModeKey)))
+            TryApplyLightingTimeout(keyboard.BacklightTimeoutSeconds);
         if (request.Work.HasFlag(LightingWork.Save))
         {
-            var brightnessTargets = request.Work.HasFlag(LightingWork.Brightness)
+            var brightnessTargets = brightnessOnly
                 && _hw is IExtendedLightingHardware lighting
                     ? lighting.DiscoverLightingDevices().Where(d => d.Kind == "Keyboard").Select(d => d.Id).ToArray()
                     : Array.Empty<string>();
@@ -199,5 +205,11 @@ public partial class MainViewModel
                     if (config.Lighting.Devices.TryGetValue(id, out var saved)) saved.Brightness = keyboard.Brightness;
             });
         }
+    }
+
+    private void TryApplyLightingTimeout(int seconds)
+    {
+        try { _hw.SetKbdBacklightTimeoutSeconds(seconds); }
+        catch (Exception ex) { AppLogger.Log($"Keyboard lighting timeout could not be applied: {ex.Message}"); }
     }
 }

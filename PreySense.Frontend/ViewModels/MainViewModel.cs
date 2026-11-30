@@ -28,9 +28,6 @@ namespace PreySense.Frontend.ViewModels
         private TelemetrySnapshot _latestUiSnapshot = TelemetrySnapshot.Empty;
         private bool _disposed;
 
-        public IHardwareService HardwareService => _hw;
-
-
         [ObservableProperty] private bool _isAcConnected = true;
 
         // Status Feedback
@@ -178,7 +175,14 @@ namespace PreySense.Frontend.ViewModels
             LoadRgbSettings(initialConfig);
             LoadWindowsLightingPreference(initialConfig);
             LoadTuningProfilesFromJson(initialConfig);
+            LoadFanPreferences(initialConfig);
             LoadSessionPreferences(initialConfig);
+            if (initialConfig != null)
+            {
+                _gpuBasePowerWatts = initialConfig.Tuning.HasFactoryGpuProfiles
+                    ? GpuPowerBaseline.VerifiedSavedWatts(initialConfig.Tuning.GpuBasePowerWatts)
+                    : null;
+            }
             CpuBoostMode = CpuBoostModeForMode(ActivePowerMode);
             CpuBoostModeName = GetCpuBoostModeName(CpuBoostMode);
             UpdateModeName(ActivePowerMode);
@@ -187,7 +191,7 @@ namespace PreySense.Frontend.ViewModels
             NotifyGpuSelectionsChanged();
             NotifyRefreshRateChanged();
             // Lighting is loaded from JSON and applied once at session start — do not rewrite it here.
-            PersistSessionSettings(includeLighting: false);
+            QueuePersistSessionSettings(includeLighting: false);
 
             int startupPl1 = ActivePowerMode switch
             {
@@ -226,7 +230,6 @@ namespace PreySense.Frontend.ViewModels
                 {
                     ApplyDdsStatus(status);
                     GpuMuxModeName = GetGpuModeName(ActiveGpuMuxMode);
-                    NotifyGpuSelectionsChanged();
                 }
             }
             catch { }
@@ -237,40 +240,37 @@ namespace PreySense.Frontend.ViewModels
         private async Task InitializeHardwareDiscoveryAsync()
         {
             int revision = Volatile.Read(ref _gpuDisplayRevision);
-            var result = await Task.Run(() =>
+            var gpuTask = Task.Run(() =>
             {
-                DdsStatus? liveDdsStatus = null;
-                bool? biosDiscrete = null;
+                using var gpuLease = HardwareOperationGate.TryEnterTelemetry();
+                return gpuLease == null ? ((bool biosDiscrete, DdsStatus? dds)?)null : ReadGpuDisplayState();
+            });
+            var refreshTask = Task.Run(() =>
+            {
                 System.Collections.Generic.List<int>? rates = null;
                 int refreshRate = 0;
-                try
-                {
-                    using var gpuLease = HardwareOperationGate.TryEnterTelemetry();
-                    if (gpuLease != null && _hw.IsDdsAvailable && !IsRtxAsleepOrOff())
-                    {
-                        liveDdsStatus = _hw.GetDdsStatus();
-                    }
-                }
-                catch { }
-                try { biosDiscrete = _hw.IsBiosDiscreteGpuActive; } catch { }
                 try
                 {
                     rates = _hw.GetSupportedRefreshRates();
                     refreshRate = _hw.GetDisplayRefreshRate();
                 }
                 catch { }
-                return (liveDdsStatus, biosDiscrete, rates, refreshRate);
+                return (rates, refreshRate);
             });
+            await Task.WhenAll(gpuTask, refreshTask);
+            var gpu = await gpuTask;
+            var refresh = await refreshTask;
 
             if (_disposed) return;
             await _dispatcher.InvokeAsync(() =>
             {
                 if (_disposed || revision != Volatile.Read(ref _gpuDisplayRevision)) return;
-                if (result.biosDiscrete.HasValue)
-                    IsBiosDiscreteGpuActive = result.biosDiscrete.Value;
-                if (IsBiosDiscreteGpuActive) GpuMuxModeName = "dGPU Only";
-                else ApplyDdsStatus(result.liveDdsStatus);
-                ApplyRefreshRateOptions(result.rates, result.refreshRate);
+                if (gpu is { } state)
+                {
+                    IsBiosDiscreteGpuActive = state.biosDiscrete;
+                    ApplyDdsStatus(state.dds);
+                }
+                ApplyRefreshRateOptions(refresh.rates, refresh.refreshRate);
             });
 
         }
@@ -302,7 +302,7 @@ namespace PreySense.Frontend.ViewModels
             NotifyConfirmedPowerMode(mode);
             await ApplyCpuBoostForModeAsync(mode);
             await Task.Run(RestoreFanMode);
-            PersistSessionSettings();
+            QueuePersistSessionSettings();
         }
 
         private void OnTurboKeyPressed(object? sender, HotKeyEventArgs e) => HandleModeKeyPressed();
@@ -325,13 +325,12 @@ namespace PreySense.Frontend.ViewModels
         public void Dispose()
         {
             if (_disposed) return;
-            // Drain the last queued fan edit before session persistence and hardware teardown.
-            _fanSettingsWorker?.StopAsync(drainPending: true).GetAwaiter().GetResult();
             // Save before the disposed guard suppresses persistence; lighting is drained below.
             StopGameMode();
             PersistSessionSettings(includeLighting: false);
             EnableDiscreteGpuForExit("quit");
             StopRtxGuardForExit();
+            DrainSessionPersistence();
             SetMainWindowTelemetryVisible(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.
             // Only explicit shutdown waits: the worker never awaits the dispatcher.

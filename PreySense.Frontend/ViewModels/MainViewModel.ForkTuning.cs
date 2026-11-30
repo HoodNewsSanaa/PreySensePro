@@ -8,8 +8,8 @@ using PreySense.Mode;
 namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
-/// Fork: per-mode PROCHOT override and per-mode CPU frequency cap (experimental).
-/// Both are stored on the mode's tuning profile and applied whenever that mode is selected.
+/// Fork: per-mode extras (CPU frequency cap, RTX clock limit, power plan and NVIDIA settings).
+/// They are stored on the mode's tuning profile and applied whenever that mode is selected.
 /// </summary>
 public partial class MainViewModel
 {
@@ -40,14 +40,6 @@ public partial class MainViewModel
     internal Func<NvidiaPhysxValues?>? PhysxReader { get; set; }
     internal Func<bool>? PhysxCpuWriter { get; set; }
     internal Func<NvidiaPhysxValues, bool>? PhysxRestorer { get; set; }
-
-    /// <summary>Test seam for the PROCHOT writer used when the edited mode is already active.</summary>
-    internal Func<int, bool>? ProchotOffsetWriter { get; set; }
-
-    /// <summary>TjMax for labelling PROCHOT choices: live reading, else the calibrated value.</summary>
-    internal int? ModeExtrasTjMaxCelsius => ResolveTjMaxCelsius();
-
-    internal int? ProchotOverrideForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).ProchotOffsetOverrideCelsius;
 
     internal int? CpuFrequencyCapForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).CpuMaxFrequencyMhz;
 
@@ -95,27 +87,6 @@ public partial class MainViewModel
         {
             AppLogger.Error("[GPU clock] " + ex.Message);
         }
-    }
-
-    /// <summary>Saves a mode's PROCHOT override (null = use the global setting) and applies it if that mode is active.</summary>
-    internal async Task<bool> SetProchotOverrideForModeIndexAsync(int modeIndex, int? offsetCelsius)
-    {
-        if (offsetCelsius is < 0 or > 63) offsetCelsius = null;
-        byte mode = ModeIndexToByte(modeIndex);
-        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).ProchotOffsetOverrideCelsius = offsetCelsius);
-        if (mode != ActivePowerMode || !IsHardwareTuningEnabled || IsProchotOffsetLocked) return true;
-        var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
-        int? target = ResolveModeProchotOffset(tuning, ProfileForMode(tuning, mode));
-        if (target is not int offset) return true;
-        bool ok = await Task.Run(() =>
-        {
-            if (ProchotOffsetWriter is { } writer) return writer(offset);
-            var backend = CpuDriverRuntime.Backend;
-            if (backend is null) return false;
-            return new CpuProchotController(backend).TrySetOffset(offset, out _);
-        });
-        if (!ok) DiagnosticMessage = "Could not apply the PROCHOT offset.";
-        return ok;
     }
 
     /// <summary>Saves a mode's CPU frequency cap (null = no cap) and applies it if that mode is active.</summary>

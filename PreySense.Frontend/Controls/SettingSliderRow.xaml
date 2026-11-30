@@ -2,10 +2,15 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="RootSliderRow">
-    <StackPanel Margin="0,2,0,0" HorizontalAlignment="Stretch">
+    <StackPanel Margin="{DynamicResource StandardRowMargin}" HorizontalAlignment="Stretch">
         <Grid>
-            <TextBlock Text="{Binding Title, ElementName=RootSliderRow}" Style="{DynamicResource SettingLabelStyle}" HorizontalAlignment="Left" />
-            <TextBlock>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Title, ElementName=RootSliderRow}" Style="{DynamicResource SettingLabelStyle}" HorizontalAlignment="Left" Margin="0,0,12,0" />
+            <TextBlock Grid.Column="1">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
@@ -16,14 +21,6 @@
                         <Setter Property="VerticalAlignment" Value="Center" />
                         <Setter Property="Text" Value="{Binding ValueText, ElementName=RootSliderRow}" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding ValueText, ElementName=RootSliderRow}" Value="">
-                                <Setter Property="Text" Value="{Binding BadgeText, ElementName=RootSliderRow}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding ValueText, ElementName=RootSliderRow}" Value="{x:Null}">
-                                <Setter Property="Text" Value="{Binding BadgeText, ElementName=RootSliderRow}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                            </DataTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                             </Trigger>
@@ -31,6 +28,24 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <StackPanel x:Name="StepperPanel"
+                        Grid.Column="2"
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                <RepeatButton x:Name="BtnStepUp"
+                              Height="11"
+                              Content="&#x25B2;" FontSize="6"
+                              Click="StepUp_Click"
+                              Style="{DynamicResource StepperArrowButtonStyle}"
+                              BorderThickness="1,1,1,0" />
+                <RepeatButton x:Name="BtnStepDown"
+                              Height="11"
+                              Content="&#x25BC;" FontSize="6"
+                              Click="StepDown_Click"
+                              Style="{DynamicResource StepperArrowButtonStyle}"
+                              BorderThickness="1" />
+            </StackPanel>
         </Grid>
         <Slider x:Name="InnerSlider"
                 Minimum="{Binding Minimum, ElementName=RootSliderRow}"
@@ -41,7 +56,7 @@
                 TickFrequency="{Binding TickFrequency, ElementName=RootSliderRow}"
                 IsSnapToTickEnabled="{Binding IsSnapToTickEnabled, ElementName=RootSliderRow}"
                 MinHeight="20"
-                Margin="0,2,0,0"
+                Margin="{DynamicResource SliderTrackMargin}"
                 ValueChanged="InnerSlider_ValueChanged" />
     </StackPanel>
 </UserControl>

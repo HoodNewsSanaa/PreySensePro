@@ -5,16 +5,17 @@ internal static partial class UiText
 {
     private static void AddForkText()
     {
+        // Fork keeps the in-app Acer Services switch upstream removed in v3.1.4.
+        Chinese["Acer Services"] = "Acer 服务";
+        Hindi["Acer Services"] = "Acer सेवाएँ";
+        Spanish["Acer Services"] = "Servicios de Acer";
+        French["Acer Services"] = "Services Acer";
+        Turkish["Acer Services"] = "Acer Servisleri";
         Chinese["Mode Extras"] = "模式附加设置";
-        Chinese["PROCHOT for this mode"] = "此模式的 PROCHOT";
         Chinese["Max CPU frequency"] = "CPU 最高频率";
         Chinese["Saved and applied right away. The frequency cap is experimental: Windows or Intel software can still lower clocks further."] = "选择后立即保存并应用。频率上限为实验性功能：Windows 或 Intel 软件仍可能进一步降低频率。";
-        Chinese["Use global setting"] = "使用全局设置";
-        Chinese["{0} °C offset (throttles at {1} °C)"] = "偏移 {0} °C（{1} °C 时降频）";
-        Chinese["{0} °C offset"] = "偏移 {0} °C";
         Chinese["No cap"] = "不限制";
         Chinese["{0} GHz"] = "{0} GHz";
-        Chinese["Saved, but the PROCHOT offset could not be applied now."] = "已保存，但当前无法应用 PROCHOT 偏移。";
         Chinese["Power Diagnostics"] = "电源诊断";
         Chinese["PreySense • Power Diagnostics"] = "PreySense • 电源诊断";
         Chinese["Power source"] = "电源";
@@ -31,18 +32,12 @@ internal static partial class UiText
         Chinese["D0 (awake)"] = "D0（唤醒）";
         Chinese["D3 (asleep)"] = "D3（休眠）";
         Chinese["Not found"] = "未找到";
-        Chinese["Could not apply the PROCHOT offset."] = "无法应用 PROCHOT 偏移。";
         Chinese["Could not apply the CPU frequency cap."] = "无法应用 CPU 频率上限。";
         Hindi["Mode Extras"] = "मोड अतिरिक्त";
-        Hindi["PROCHOT for this mode"] = "इस मोड के लिए PROCHOT";
         Hindi["Max CPU frequency"] = "अधिकतम CPU आवृत्ति";
         Hindi["Saved and applied right away. The frequency cap is experimental: Windows or Intel software can still lower clocks further."] = "तुरंत सहेजा और लागू किया जाता है। आवृत्ति सीमा प्रायोगिक है: Windows या Intel सॉफ़्टवेयर क्लॉक को और कम कर सकते हैं।";
-        Hindi["Use global setting"] = "वैश्विक सेटिंग उपयोग करें";
-        Hindi["{0} °C offset (throttles at {1} °C)"] = "{0} °C ऑफ़सेट ({1} °C पर थ्रॉटल)";
-        Hindi["{0} °C offset"] = "{0} °C ऑफ़सेट";
         Hindi["No cap"] = "कोई सीमा नहीं";
         Hindi["{0} GHz"] = "{0} GHz";
-        Hindi["Saved, but the PROCHOT offset could not be applied now."] = "सहेजा गया, लेकिन PROCHOT ऑफ़सेट अभी लागू नहीं हो सका।";
         Hindi["Power Diagnostics"] = "पावर डायग्नोस्टिक्स";
         Hindi["PreySense • Power Diagnostics"] = "PreySense • पावर डायग्नोस्टिक्स";
         Hindi["Power source"] = "पावर स्रोत";
@@ -59,18 +54,12 @@ internal static partial class UiText
         Hindi["D0 (awake)"] = "D0 (सक्रिय)";
         Hindi["D3 (asleep)"] = "D3 (निष्क्रिय)";
         Hindi["Not found"] = "नहीं मिला";
-        Hindi["Could not apply the PROCHOT offset."] = "PROCHOT ऑफ़सेट लागू नहीं हो सका।";
         Hindi["Could not apply the CPU frequency cap."] = "CPU आवृत्ति सीमा लागू नहीं हो सकी।";
         Spanish["Mode Extras"] = "Extras del modo";
-        Spanish["PROCHOT for this mode"] = "PROCHOT para este modo";
         Spanish["Max CPU frequency"] = "Frecuencia máxima de CPU";
         Spanish["Saved and applied right away. The frequency cap is experimental: Windows or Intel software can still lower clocks further."] = "Se guarda y aplica al instante. El límite de frecuencia es experimental: Windows o el software de Intel aún pueden bajar más las frecuencias.";
-        Spanish["Use global setting"] = "Usar ajuste global";
-        Spanish["{0} °C offset (throttles at {1} °C)"] = "Desfase de {0} °C (limita a {1} °C)";
-        Spanish["{0} °C offset"] = "Desfase de {0} °C";
         Spanish["No cap"] = "Sin límite";
         Spanish["{0} GHz"] = "{0} GHz";
-        Spanish["Saved, but the PROCHOT offset could not be applied now."] = "Guardado, pero el desfase PROCHOT no se pudo aplicar ahora.";
         Spanish["Power Diagnostics"] = "Diagnóstico de energía";
         Spanish["PreySense • Power Diagnostics"] = "PreySense • Diagnóstico de energía";
         Spanish["Power source"] = "Fuente de energía";
@@ -87,18 +76,12 @@ internal static partial class UiText
         Spanish["D0 (awake)"] = "D0 (activa)";
         Spanish["D3 (asleep)"] = "D3 (en reposo)";
         Spanish["Not found"] = "No encontrada";
-        Spanish["Could not apply the PROCHOT offset."] = "No se pudo aplicar el desfase PROCHOT.";
         Spanish["Could not apply the CPU frequency cap."] = "No se pudo aplicar el límite de frecuencia de la CPU.";
         French["Mode Extras"] = "Options du mode";
-        French["PROCHOT for this mode"] = "PROCHOT pour ce mode";
         French["Max CPU frequency"] = "Fréquence CPU maximale";
         French["Saved and applied right away. The frequency cap is experimental: Windows or Intel software can still lower clocks further."] = "Enregistré et appliqué immédiatement. La limite de fréquence est expérimentale : Windows ou les logiciels Intel peuvent encore baisser les fréquences.";
-        French["Use global setting"] = "Utiliser le réglage global";
-        French["{0} °C offset (throttles at {1} °C)"] = "Décalage de {0} °C (bridage à {1} °C)";
-        French["{0} °C offset"] = "Décalage de {0} °C";
         French["No cap"] = "Aucune limite";
         French["{0} GHz"] = "{0} GHz";
-        French["Saved, but the PROCHOT offset could not be applied now."] = "Enregistré, mais le décalage PROCHOT n’a pas pu être appliqué maintenant.";
         French["Power Diagnostics"] = "Diagnostic d’alimentation";
         French["PreySense • Power Diagnostics"] = "PreySense • Diagnostic d’alimentation";
         French["Power source"] = "Source d’alimentation";
@@ -115,18 +98,12 @@ internal static partial class UiText
         French["D0 (awake)"] = "D0 (active)";
         French["D3 (asleep)"] = "D3 (en veille)";
         French["Not found"] = "Introuvable";
-        French["Could not apply the PROCHOT offset."] = "Impossible d’appliquer le décalage PROCHOT.";
         French["Could not apply the CPU frequency cap."] = "Impossible d’appliquer la limite de fréquence CPU.";
         Turkish["Mode Extras"] = "Mod Ekstraları";
-        Turkish["PROCHOT for this mode"] = "Bu mod için PROCHOT";
         Turkish["Max CPU frequency"] = "Maksimum CPU frekansı";
         Turkish["Saved and applied right away. The frequency cap is experimental: Windows or Intel software can still lower clocks further."] = "Hemen kaydedilir ve uygulanır. Frekans sınırı deneyseldir: Windows veya Intel yazılımı saat hızlarını yine de daha fazla düşürebilir.";
-        Turkish["Use global setting"] = "Genel ayarı kullan";
-        Turkish["{0} °C offset (throttles at {1} °C)"] = "{0} °C ofset ({1} °C'de kısar)";
-        Turkish["{0} °C offset"] = "{0} °C ofset";
         Turkish["No cap"] = "Sınır yok";
         Turkish["{0} GHz"] = "{0} GHz";
-        Turkish["Saved, but the PROCHOT offset could not be applied now."] = "Kaydedildi, ancak PROCHOT ofseti şu anda uygulanamadı.";
         Turkish["Power Diagnostics"] = "Güç Tanılama";
         Turkish["PreySense • Power Diagnostics"] = "PreySense • Güç Tanılama";
         Turkish["Power source"] = "Güç kaynağı";
@@ -143,7 +120,6 @@ internal static partial class UiText
         Turkish["D0 (awake)"] = "D0 (uyanık)";
         Turkish["D3 (asleep)"] = "D3 (uykuda)";
         Turkish["Not found"] = "Bulunamadı";
-        Turkish["Could not apply the PROCHOT offset."] = "PROCHOT ofseti uygulanamadı.";
         Turkish["Could not apply the CPU frequency cap."] = "CPU frekans sınırı uygulanamadı.";
         Chinese["Max RTX clock"] = "RTX 最高频率";
         Chinese["No limit"] = "不限制";

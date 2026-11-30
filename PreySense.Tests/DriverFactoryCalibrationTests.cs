@@ -10,7 +10,6 @@ public class DriverFactoryCalibrationTests
     {
         public Dictionary<ulong, byte> Memory = new();
         public ulong? FailAddress;
-        public bool ProchotLocked;
         public bool IsInitialized => true;
         public Hardware(ulong erm4Base = AcerErm4Table.Phn16s71Base)
         {
@@ -26,11 +25,6 @@ public class DriverFactoryCalibrationTests
         }
         public bool ReadMsr(uint msr, out ulong value)
         {
-            if (msr == 0x1A2)
-            {
-                value = (100UL << 16) | (7UL << 24) | (ProchotLocked ? 1UL << 31 : 0);
-                return true;
-            }
             if (msr == CpuPowerLimitController.MSR_RAPL_POWER_UNIT)
             {
                 value = 0x000A0E03UL; // 1/8 W power unit
@@ -216,19 +210,6 @@ public class DriverFactoryCalibrationTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void Capture_ReadsGlobalProchotOffset(bool locked)
-    {
-        var hw = new Hardware();
-        hw.ProchotLocked = locked;
-        var calibration = new DriverFactoryCalibration(hw, hw);
-        calibration.Capture(85);
-        Assert.AreEqual(7, calibration.ProchotOffsetCelsius);
-        Assert.AreEqual(locked, calibration.ProchotOffsetLocked);
-    }
-
-    [TestMethod]
     public void MissingSignature_WithoutModeController_RejectsCapture()
     {
         AcerErm4Table.Reset();
@@ -289,7 +270,7 @@ public class DriverFactoryCalibrationTests
         var hw = new Hardware();
         foreach (byte mode in new byte[] { 6, 0, 1, 4, 5 })
         {
-            ulong start = AcerProfileApplyTransaction.ProfileAddress(mode) - 4;
+            ulong start = AcerErm4Table.ProfileAddress(mode) - 4;
             hw.Memory[start + 0] = 0;   // PM
             hw.Memory[start + 1] = 45;  // P1 -> 45W
             hw.Memory[start + 2] = 56;  // PT -> 56s
@@ -300,8 +281,5 @@ public class DriverFactoryCalibrationTests
         Assert.AreEqual(75, profiles["Turbo"].CpuPl2Watts);
         Assert.AreEqual(56, profiles["Turbo"].TauSeconds);
         Assert.AreEqual(120, profiles["Turbo"].GpuWatts);
-        Assert.AreEqual(20, profiles["Turbo"].GpuDeltaWatts);
-        Assert.AreEqual(15, profiles["Turbo"].GpuDynamicBoostWatts);
-        Assert.AreEqual(10, profiles["Turbo"].PlatformPowerOffsetWatts);
     }
 }

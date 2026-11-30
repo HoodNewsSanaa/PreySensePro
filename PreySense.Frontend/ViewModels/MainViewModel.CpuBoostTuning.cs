@@ -27,9 +27,7 @@ public partial class MainViewModel
                     profile.ApplyCpuBoost = persistApplySwitches;
                     profile.CpuBoostMode = boost;
                     profile.CpuBoost = boost > 0;
-                    profile.ApplyCpuLimits = profile.ApplyGpuLimits = profile.ApplyGpuClockOffsets = false;
-                    profile.GpuRuntimeLimitWatts = null;
-                    config.Tuning.ApplyProchotOffset = false;
+                    profile.ApplyCpuLimits = profile.ApplyGpuLimits = false;
                 }));
             }
             DiagnosticMessage = persist ? "CPU boost saved." : active ? "CPU boost applied." : "Select this power mode before applying CPU boost.";
