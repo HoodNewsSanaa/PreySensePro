@@ -133,6 +133,13 @@ public partial class MainViewModel
     }
 
     /// <summary>"brave" for a program path, the app ID for a Store app.</summary>
-    private static string ShortAppName(string entry) =>
-        entry.Contains('\\') ? System.IO.Path.GetFileNameWithoutExtension(entry) : entry.Split('!')[0];
+    /// <summary>A program's name, or a Store app's ("Microsoft.YourPhone_8wekyb3d8bbwe!App" → "YourPhone").</summary>
+    internal static string ShortAppName(string entry)
+    {
+        if (entry.Contains('\\')) return System.IO.Path.GetFileNameWithoutExtension(entry);
+        string package = entry.Split('!')[0];
+        int underscore = package.IndexOf('_');
+        if (underscore > 0) package = package[..underscore];
+        return package[(package.LastIndexOf('.') + 1)..];
+    }
 }

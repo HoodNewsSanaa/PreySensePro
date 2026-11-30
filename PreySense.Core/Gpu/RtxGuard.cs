@@ -16,6 +16,31 @@ namespace PreySense.Gpu;
 public static class RtxGuard
 {
     /// <summary>
+    /// Fork: the app ID ("Microsoft.YourPhone_8wekyb3d8bbwe!App") of a Microsoft Store app's process, or null for a
+    /// regular program. Windows keeps a Store app's graphics choice under this ID, which stays the same across the
+    /// app's updates; its program folder under WindowsApps changes with every version.
+    /// </summary>
+    public static string? PackagedAppId(System.Diagnostics.Process process)
+    {
+        try
+        {
+            int length = 0;
+            if (GetApplicationUserModelId(process.Handle, ref length, null) != ErrorInsufficientBuffer || length <= 0) return null;
+            var id = new System.Text.StringBuilder(length);
+            return GetApplicationUserModelId(process.Handle, ref length, id) == 0 && id.Length > 0 ? id.ToString() : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>True for a Store app ID such as "Microsoft.YourPhone_8wekyb3d8bbwe!App" (not a program path).</summary>
+    public static bool IsPackagedAppId(string? entry) =>
+        !string.IsNullOrWhiteSpace(entry) && !entry.Contains('\\') && entry.IndexOf('_') > 0 && entry.IndexOf('!') > entry.IndexOf('_');
+
+    private const int ErrorInsufficientBuffer = 122;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(IntPtr process, ref int length, System.Text.StringBuilder? id);
+    /// <summary>
     /// NVIDIA background services that poll the GPU (NVIDIA app container, FrameView). The Display Container is
     /// deliberately not stopped: NVIDIA's display switching (Hybrid / Auto / Advanced Optimus) needs it, and
     /// stopping it broke GPU mode switches and, together with a switch, froze the system.

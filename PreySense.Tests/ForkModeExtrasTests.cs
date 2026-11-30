@@ -468,6 +468,17 @@ public class ForkModeExtrasTests
         Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Program Files\NVIDIA Corporation\NVIDIA app\CEF\NVIDIA Overlay.exe", win));
         Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Users\x\Desktop\PreySense\PreySense.exe", win));
         Assert.IsFalse(MainViewModel.IsMovableApp(null, win));
+        // Store apps are moved under their app ID (their WindowsApps folder changes with each update).
+        Assert.IsTrue(MainViewModel.IsMovableApp("Microsoft.YourPhone_8wekyb3d8bbwe!App", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp("NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp("MicrosoftWindows.Client.CBS_cw5n1h2txyewy!App", win));
+        Assert.IsFalse(MainViewModel.IsMovableApp(@"C:\Program Files\WindowsApps\Microsoft.YourPhone_1.0_x64__8wekyb3d8bbwe\PhoneExperienceHost.exe", win));
+        Assert.IsTrue(PreySense.Gpu.RtxGuard.IsPackagedAppId("Microsoft.YourPhone_8wekyb3d8bbwe!App"));
+        Assert.IsFalse(PreySense.Gpu.RtxGuard.IsPackagedAppId(@"C:\Program Files (x86)\Steam\steam.exe"));
+        Assert.IsFalse(PreySense.Gpu.RtxGuard.IsPackagedAppId("Global\\name"));
+        Assert.AreEqual("YourPhone", MainViewModel.ShortAppName("Microsoft.YourPhone_8wekyb3d8bbwe!App"));
+        Assert.AreEqual("steam", MainViewModel.ShortAppName(@"C:\Program Files (x86)\Steam\steam.exe"));
+        Assert.IsNull(MainViewModel.InstallFolderFor("Microsoft.YourPhone_8wekyb3d8bbwe!App"));
         Assert.IsTrue(MainViewModel.IsWindowsGpuHolder("dwm"));
         Assert.IsTrue(MainViewModel.IsWindowsGpuHolder("csrss"));
         Assert.IsFalse(MainViewModel.IsWindowsGpuHolder("brave"));

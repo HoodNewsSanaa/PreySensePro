@@ -327,7 +327,8 @@ public partial class MainViewModel
             var pids = RtxGuard.ProcessesOnAdapters(_rtxLuids);
             if (pids is null || pids.Count == 0) return;
             LearnRtxAdapterForTracer(_rtxLuids);
-            TrackRtxHolders(MoveAppsToIntegrated(pids), DateTime.UtcNow);
+            // Store apps can't be restarted by PreySense, so only programs are tracked for the restart offer.
+            TrackRtxHolders(MoveAppsToIntegrated(pids).Where(app => !RtxGuard.IsPackagedAppId(app)).ToList(), DateTime.UtcNow);
             // No automatic RTX restart: restarting the RTX on this laptop can break the screen's brightness control
             // until Windows restarts. Apps are set to Power saving above and move at their next start; the RTX can
             // still be restarted by hand from Settings (Move apps off the RTX).
@@ -472,7 +473,12 @@ public partial class MainViewModel
             {
                 using var process = Process.GetProcessById(pid);
                 if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
-                if (process.MainModule?.FileName is string path) paths.Add(path);
+                if (process.MainModule?.FileName is not string path) continue;
+                // Fork: a Store app (Phone Link, …) is moved under its app ID; its WindowsApps folder changes with
+                // each update, so a path-based choice would stop applying after the next one.
+                if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)
+                    && RtxGuard.PackagedAppId(process) is string appId) paths.Add(appId);
+                else paths.Add(path);
             }
             catch { }
         }
@@ -491,7 +497,7 @@ public partial class MainViewModel
             if (RtxGuard.SetPowerSaving(path!))
             {
                 moved.Add(path!);
-                AppLogger.Log($"[RTX guard] {Path.GetFileName(path)} was on the RTX; set to Power saving.");
+                AppLogger.Log($"[RTX guard] {ShortAppName(path!)} was on the RTX; set to Power saving.");
             }
             else TryOverrideCaughtApp(path!); // it had a choice of its own: switched only if that was High performance
         }
@@ -511,7 +517,7 @@ public partial class MainViewModel
             foreach (string path in moved)
                 if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
         });
-        string names = string.Join(", ", moved.Select(Path.GetFileNameWithoutExtension));
+        string names = string.Join(", ", moved.Select(ShortAppName));
         var message = PreySense.Frontend.Services.LocalizationService.Format(
             "RTX guard: {0} woke the RTX and now uses the integrated GPU. Restart it to finish moving it.", names);
         if (_dispatcher is null) DiagnosticMessage = message;
@@ -554,6 +560,10 @@ public partial class MainViewModel
     /// <summary>Apps that can be moved: user programs only (not Windows' own, NVIDIA's or PreySense).</summary>
     internal static bool IsMovableApp(string? path, string windowsDir)
     {
+        // Store apps come as app IDs: all but NVIDIA's own and Windows' built-in shell apps can be moved.
+        if (RtxGuard.IsPackagedAppId(path))
+            return !path!.StartsWith("NVIDIACorp.", StringComparison.OrdinalIgnoreCase)
+                && !path.StartsWith("MicrosoftWindows.", StringComparison.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)) return false;
         if (path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase)) return false;
         if (path.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)) return false;
