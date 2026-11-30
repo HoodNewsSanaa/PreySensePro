@@ -126,6 +126,7 @@ public partial class MainViewModel
     private void ApplyModeExtrasNow(byte mode)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
+        SyncOverlayForMode(mode);
         ApplyPowerPlanForMode(mode); // first, so the settings below land on the plan that ends up active
         ApplyCpuFrequencyCapForMode(mode);
         ApplyCpuMaxStateForMode(mode);

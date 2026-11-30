@@ -343,6 +343,13 @@ namespace PreySense.Frontend.ViewModels
 
         private void OnSystemPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
+            if (e.Mode == PowerModes.StatusChange)
+            {
+                // Plugged in or unplugged: Windows switched to its other power mode overlay; put the mode's back.
+                byte current = ActivePowerMode;
+                _ = System.Threading.Tasks.Task.Run(() => SyncOverlayForMode(current));
+                return;
+            }
             if (e.Mode != PowerModes.Resume)
                 return;
 

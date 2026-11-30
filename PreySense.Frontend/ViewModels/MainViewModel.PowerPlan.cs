@@ -61,6 +61,22 @@ public partial class MainViewModel
     private static readonly object PowerPlanGate = new();
 
     /// <summary>
+    /// Fork: puts the mode's Windows power mode overlay back for the current power source (Windows keeps one for
+    /// plugged in and one for battery, and PreySense only set the current one when the mode was picked).
+    /// </summary>
+    internal void SyncOverlayForMode(byte mode)
+    {
+        if (_dispatcher is null || TuningConfigurationReader is not null || _disposed) return; // tests
+        try
+        {
+            if (!ProfileManager.IsSupportedMode(mode)) return;
+            if (WindowsPowerPolicy.EnsureOverlayForMode(mode))
+                AppLogger.Error($"[Power plan] {GetModeTitle(mode)}: Windows power mode was out of step for this power source; set again.");
+        }
+        catch (Exception ex) { AppLogger.Error("[Power plan] Overlay: " + ex.Message); }
+    }
+
+    /// <summary>
     /// Switches to the mode's plan (or its idle plan while Dynamic Boost sees no input), or back to the plan from
     /// before when the mode sets none. Runs before the mode's other plan settings, so they are written to the plan
     /// that ends up active (PowerPlanGuard also puts held values on a newly active plan).

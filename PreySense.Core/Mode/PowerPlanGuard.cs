@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
@@ -48,8 +49,12 @@ namespace PreySense.Mode
             {
                 Held.Remove(setting);
                 if (Held.Count == 0) StopWatchLocked();
-                if (acValue is null && dcValue is null) return true;
-                return WriteLocked(setting, acValue, dcValue, required);
+                if (acValue is null && dcValue is null)
+                {
+                    ForgetOverlayOriginalsLocked(setting);
+                    return true;
+                }
+                return WriteLocked(setting, acValue, dcValue, required, releasing: true);
             }
         }
 
@@ -71,14 +76,71 @@ namespace PreySense.Mode
             return rc == 0 ? value : null;
         }
 
-        private static bool WriteLocked(PowerPlanSetting setting, uint? ac, uint? dc, bool required)
+        /// <summary>
+        /// Windows' power mode overlays (Best power efficiency, Better performance, Best performance). Each can
+        /// override plan settings, and the one Windows actually applies can differ from the one selected (on this
+        /// laptop the Best performance overlay set core parking to 10% on battery while another overlay was
+        /// selected), so held values go to all of them and to whichever overlays Windows reports.
+        /// </summary>
+        private static readonly Guid[] KnownOverlays =
+        {
+            new("961cc777-2547-4f9d-8174-7d86181b8a7a"), // OVERLAY_SCHEME_MIN
+            new("3af9b8d9-7c97-431d-ad78-34a8bfea439f"), // OVERLAY_SCHEME_HIGH
+            new("ded574b5-45a0-4f42-8737-46345c09c238"), // OVERLAY_SCHEME_MAX
+        };
+
+        /// <summary>Each overlay's own values from before PreySense held a setting there, to put back on release.</summary>
+        private static readonly Dictionary<(Guid Overlay, PowerPlanSetting Setting), (uint? Ac, uint? Dc)> OverlayOriginals = new();
+
+        private static List<Guid> OverlaysLocked(Guid scheme)
+        {
+            var overlays = new List<Guid>(KnownOverlays);
+            if (TryGetActiveOverlay(out Guid effective)) overlays.Add(effective);
+            if (TryGetActualOverlay(out Guid actual)) overlays.Add(actual);
+            overlays.RemoveAll(o => o == Guid.Empty || o == scheme);
+            return overlays.Distinct().ToList();
+        }
+
+        private static bool WriteLocked(PowerPlanSetting setting, uint? ac, uint? dc, bool required, bool releasing = false)
         {
             if (!TryGetActiveScheme(out Guid scheme)) return false;
             bool ok = WriteScheme(scheme, setting, ac, dc) || !required;
-            if (TryGetActiveOverlay(out Guid overlay) && overlay != Guid.Empty && overlay != scheme)
-                WriteScheme(overlay, setting, ac, dc);
+            foreach (Guid overlay in OverlaysLocked(scheme))
+            {
+                var key = (overlay, setting);
+                if (releasing)
+                {
+                    // The overlay's own value if PreySense saw it; otherwise the plan's value from before.
+                    if (OverlayOriginals.Remove(key, out var original) && (original.Ac is not null || original.Dc is not null))
+                        WriteScheme(overlay, setting, original.Ac ?? ac, original.Dc ?? dc);
+                    else
+                        WriteScheme(overlay, setting, ac, dc);
+                }
+                else
+                {
+                    if (!OverlayOriginals.ContainsKey(key))
+                        OverlayOriginals[key] = (ReadScheme(overlay, setting, dc: false), ReadScheme(overlay, setting, dc: true));
+                    WriteScheme(overlay, setting, ac, dc);
+                }
+            }
             ScheduleActivateLocked();
             return ok;
+        }
+
+        private static void ForgetOverlayOriginalsLocked(PowerPlanSetting setting)
+        {
+            foreach (var key in OverlayOriginals.Keys.Where(k => k.Setting == setting).ToList())
+                OverlayOriginals.Remove(key);
+        }
+
+        private static uint? ReadScheme(Guid scheme, PowerPlanSetting setting, bool dc)
+        {
+            Guid sub = setting.Subgroup, id = setting.Setting;
+            uint value;
+            uint rc = dc
+                ? PowerReadDCValueIndex(IntPtr.Zero, in scheme, in sub, in id, out value)
+                : PowerReadACValueIndex(IntPtr.Zero, in scheme, in sub, in id, out value);
+            return rc == 0 ? value : null;
         }
 
         private static Timer? _activateTimer;
@@ -115,11 +177,17 @@ namespace PreySense.Mode
 
         private static bool AllHeldLocked()
         {
+            if (!TryGetActiveScheme(out Guid scheme)) return true;
+            var schemes = OverlaysLocked(scheme);
+            schemes.Insert(0, scheme);
             foreach (var (setting, value) in Held)
             {
-                // A setting this Windows build doesn't have reads as null: nothing to correct.
-                if (Read(setting, dc: false) is uint ac && ac != value) return false;
-                if (Read(setting, dc: true) is uint dc && dc != value) return false;
+                foreach (Guid s in schemes)
+                {
+                    // A setting this Windows build (or overlay) doesn't have reads as null: nothing to correct.
+                    if (ReadScheme(s, setting, dc: false) is uint ac && ac != value) return false;
+                    if (ReadScheme(s, setting, dc: true) is uint dc && dc != value) return false;
+                }
             }
             return true;
         }
@@ -211,6 +279,17 @@ namespace PreySense.Mode
             try { return PowerGetEffectiveOverlayScheme(out overlay) == 0; }
             catch (EntryPointNotFoundException) { return false; }
         }
+
+        /// <summary>The overlay Windows actually applies, which can differ from the selected (effective) one.</summary>
+        private static bool TryGetActualOverlay(out Guid overlay)
+        {
+            overlay = Guid.Empty;
+            try { return PowerGetActualOverlayScheme(out overlay) == 0; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerGetActualOverlayScheme(out Guid actualOverlayGuid);
 
         private const int RegNotifyChangeLastSet = 0x00000004;
         private const int RegNotifyThreadAgnostic = 0x10000000;
