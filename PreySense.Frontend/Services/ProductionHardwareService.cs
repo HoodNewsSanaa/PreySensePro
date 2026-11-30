@@ -19,18 +19,26 @@ namespace PreySense.Frontend.Services
 
         public event EventHandler<byte>? PowerModeChanged;
 
+        /// <summary>Fork: tells Battery Max apart from Eco, which the firmware reports for both.</summary>
+        private readonly SelectedPowerMode _selectedMode = new();
+
         public byte CurrentPowerMode
         {
             get
             {
-                if (_wmi.TryGetPowerProfile(out byte mode))
+                if (TryGetPowerMode(out byte mode))
                     return mode;
                 return byte.MaxValue; // Unavailable, never claim a hardware mode.
             }
         }
 
         private NvidiaGpuControl Gpu => NvidiaGpuControl.Shared;
-        public bool TryGetPowerMode(out byte mode) => _wmi.TryGetPowerProfile(out mode);
+        public bool TryGetPowerMode(out byte mode)
+        {
+            if (!_wmi.TryGetPowerProfile(out byte firmware)) { mode = firmware; return false; }
+            mode = _selectedMode.FromFirmware(firmware);
+            return true;
+        }
         public CustomLightingEffectsEngine LightingEngine => _lightingEngine.Value;
         public WmiController Wmi => _wmi;
 
@@ -158,9 +166,11 @@ namespace PreySense.Frontend.Services
 
         public bool SetPowerMode(byte mode)
         {
-            bool ok = _wmi.SetPowerMode(mode);
+            // Fork: Battery Max runs the firmware's Eco mode; the choice is remembered for readbacks.
+            bool ok = _wmi.SetPowerMode(SelectedPowerMode.ToFirmware(mode));
             if (ok)
             {
+                _selectedMode.Selected(mode);
                 PowerModeChanged?.Invoke(this, mode);
             }
             return ok;

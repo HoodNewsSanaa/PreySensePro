@@ -22,6 +22,7 @@ namespace PreySense.Frontend.ViewModels
                 case 2: CustomBalancedPl1 = pl1; CustomBalancedPl2 = pl2; break;
                 case 3: CustomPerfPl1 = pl1; CustomPerfPl2 = pl2; break;
                 case 4: CustomTurboPl1 = pl1; CustomTurboPl2 = pl2; break;
+                case 5: CustomBatteryMaxPl1 = pl1; CustomBatteryMaxPl2 = pl2; break;
             }
             SetTauForModeIndex(modeIndex, profile.TauSeconds.Value);
             if (profile.EffectiveCpuBoostMode is int boost)
@@ -38,11 +39,13 @@ namespace PreySense.Frontend.ViewModels
         [ObservableProperty] private int _customBalancedTau = CpuPowerLimitConfiguration.FactoryTauSeconds;
         [ObservableProperty] private int _customPerfTau = CpuPowerLimitConfiguration.FactoryTauSeconds;
         [ObservableProperty] private int _customTurboTau = CpuPowerLimitConfiguration.FactoryTauSeconds;
+        [ObservableProperty] private int _customBatteryMaxTau = CpuPowerLimitConfiguration.FactoryTauSeconds;
         [ObservableProperty] private int _customQuietCpuBoost = 1;
         [ObservableProperty] private int _customEcoCpuBoost = 1;
         [ObservableProperty] private int _customBalancedCpuBoost = 1;
         [ObservableProperty] private int _customPerfCpuBoost = 1;
         [ObservableProperty] private int _customTurboCpuBoost = 1;
+        [ObservableProperty] private int _customBatteryMaxCpuBoost = 1;
 
         // Driver tuning enable policy
         [ObservableProperty] private bool _isHardwareTuningEnabled = false;
@@ -78,6 +81,8 @@ namespace PreySense.Frontend.ViewModels
         [ObservableProperty] private int _customPerfPl2 = CpuPowerLimitConfiguration.FactoryPerformancePl2;
         [ObservableProperty] private int _customTurboPl1 = CpuPowerLimitConfiguration.FactoryTurboPl1;
         [ObservableProperty] private int _customTurboPl2 = CpuPowerLimitConfiguration.FactoryTurboPl2;
+        [ObservableProperty] private int _customBatteryMaxPl1 = CpuPowerLimitConfiguration.FactoryEcoPl1;
+        [ObservableProperty] private int _customBatteryMaxPl2 = CpuPowerLimitConfiguration.FactoryEcoPl2;
 
         public void RefreshLocalizedText()
         {

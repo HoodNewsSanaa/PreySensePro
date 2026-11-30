@@ -12,7 +12,7 @@ namespace PreySense.Mode
 
         public static int OverlaySchemeForMode(byte acerMode)
         {
-            return acerMode switch
+            return ProfileManager.FirmwareMode(acerMode) switch
             {
                 0x00 or 0x06 => OverlayEfficiency,
                 0x04 or 0x05 => OverlayPerformance,

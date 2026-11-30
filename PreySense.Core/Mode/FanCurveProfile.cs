@@ -23,7 +23,7 @@ public sealed class FanCurveProfile
     {
         5 => Clone(Turbo),
         4 => Clone(Performance),
-        0 or 6 => Clone(QuietEco),
+        0 or 6 or ProfileManager.BatteryMax => Clone(QuietEco),
         _ => Clone(Balanced)
     };
 
@@ -182,6 +182,7 @@ public static class FanCurveStorage
     {
         0 => cfg.Fans.Quiet,
         6 => cfg.Fans.Eco,
+        ProfileManager.BatteryMax => cfg.Fans.BatteryMax,
         4 => cfg.Fans.Performance,
         5 => cfg.Fans.Turbo,
         _ => cfg.Fans.Balanced

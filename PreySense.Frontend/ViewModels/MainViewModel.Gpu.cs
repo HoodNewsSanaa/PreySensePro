@@ -177,9 +177,21 @@ namespace PreySense.Frontend.ViewModels
                 return;
             }
 
+            // Fork: moving the screen to the RTX: lift the mode's deep PCIe link saving first, so the RTX wakes quickly.
+            if (muxVal == (int)DdsDisplayMode.NvidiaGpuOnly)
+            {
+                byte mode = ActivePowerMode;
+                await Task.Run(() => ApplyPcieLinkPowerSavingForMode(mode, forceWindowsSetting: true));
+            }
             // NVIDIA's display-switch API needs the RTX enabled in Windows.
             await EnsureDiscreteGpuEnabledAsync("mode", restoreGpuMode: false);
             await ApplyGpuMuxModeCoreAsync(muxVal, persistPreference: true);
+            // The switch didn't happen (the screen is still on Intel): the mode's PCIe link saving goes back on.
+            if (muxVal == (int)DdsDisplayMode.NvidiaGpuOnly && !ScreenOnRtxNow())
+            {
+                byte mode = ActivePowerMode;
+                await Task.Run(() => ApplyPcieLinkPowerSavingForMode(mode));
+            }
         }
 
         private async Task ApplyGpuMuxModeCoreAsync(int muxVal, bool persistPreference)
@@ -220,7 +232,10 @@ namespace PreySense.Frontend.ViewModels
                 }
                 if (current?.IsSupported != true)
                 {
-                    DiagnosticMessage = "NVIDIA Advanced Optimus is not available.";
+                    // After a restart of the RTX, NVIDIA's display switching API keeps failing until Windows restarts.
+                    DiagnosticMessage = await Task.Run(RtxGuard.RtxRestartedSinceBoot)
+                        ? "NVIDIA Advanced Optimus is not available until Windows restarts (the RTX was restarted)."
+                        : "NVIDIA Advanced Optimus is not available.";
                     return;
                 }
                 var targetDdsMode = (DdsDisplayMode)muxVal;

@@ -8,7 +8,7 @@ namespace PreySense.Frontend.ViewModels;
 
 public partial class MainViewModel
 {
-    public string[] FanCurveModeNames { get; } = { "Eco", "Quiet", "Balanced", "Performance", "Turbo" };
+    public string[] FanCurveModeNames { get; } = { "Eco", "Quiet", "Balanced", "Performance", "Turbo", "Battery Max" };
 
     private readonly object _fanControlGate = new();
     private readonly FanCurveFollower _fanFollower = new();

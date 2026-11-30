@@ -77,6 +77,43 @@ public static class RtxGuard
         return false;
     }
 
+    /// <summary>
+    /// True when Windows started the RTX well after boot, i.e. it was restarted (Move apps off the RTX, Device Manager)
+    /// or dropped off the bus and came back. NVIDIA's display switching API then fails until Windows restarts.
+    /// Reads Windows' device record only; never wakes the RTX.
+    /// </summary>
+    public static bool RtxRestartedSinceBoot()
+    {
+        try
+        {
+            DateTime boot = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT * FROM Win32_PnPEntity WHERE PNPClass = 'Display' AND DeviceID LIKE 'PCI\\\\VEN_10DE%'");
+            foreach (ManagementObject device in searcher.Get())
+            {
+                using (device)
+                {
+                    var args = device.GetMethodParameters("GetDeviceProperties");
+                    args["devicePropertyKeys"] = new[] { "DEVPKEY_Device_LastArrivalDate" };
+                    using var result = device.InvokeMethod("GetDeviceProperties", args, null);
+                    if (result?["deviceProperties"] is not ManagementBaseObject[] properties) continue;
+                    foreach (var property in properties)
+                    {
+                        DateTime? arrival = property["Data"] switch
+                        {
+                            DateTime value => value,
+                            string text when text.Length >= 14 => ManagementDateTimeConverter.ToDateTime(text),
+                            _ => null
+                        };
+                        if (arrival > boot + TimeSpan.FromMinutes(3)) return true;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { AppLogger.Error("[RTX guard] Could not read the RTX's start time: " + ex.Message); }
+        return false;
+    }
+
     /// <summary>The service NVIDIA's display switching (Hybrid / Auto / Advanced Optimus) goes through.</summary>
     public const string DisplayContainerService = "NVDisplay.ContainerLocalSystem";
 
@@ -137,6 +174,106 @@ public static class RtxGuard
         catch (Exception ex)
         {
             AppLogger.Error("[RTX guard] Could not set the graphics preference: " + ex.Message);
+            return false;
+        }
+    }
+
+    // ---- Overriding "High performance" while the RTX is meant to sleep ----
+    // The RTX never reaches D3cold on this laptop, so it can't be switched off; it can only be kept from being called.
+    // An app set to "High performance" wakes it whenever it starts, so in Intel-preferred modes PreySense switches
+    // those apps to Power saving and puts the user's choice back afterwards.
+
+    private const string PreferenceField = "GpuPreference=";
+    private const int HighPerformancePreference = 2, PowerSavingPreference = 1;
+
+    /// <summary>The GpuPreference number in a graphics-settings value such as "AutoHDREnable=2097;GpuPreference=2;".</summary>
+    internal static int? PreferenceOf(string value)
+    {
+        foreach (string part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (part.StartsWith(PreferenceField, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(part.AsSpan(PreferenceField.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+                return n;
+        return null;
+    }
+
+    /// <summary>The same value with its GpuPreference set to <paramref name="preference"/>; other settings are kept.</summary>
+    internal static string WithPreference(string value, int preference)
+    {
+        var parts = value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        int index = parts.FindIndex(p => p.StartsWith(PreferenceField, StringComparison.OrdinalIgnoreCase));
+        string field = PreferenceField + preference.ToString(CultureInfo.InvariantCulture);
+        if (index >= 0) parts[index] = field; else parts.Add(field);
+        return string.Join(";", parts) + ";";
+    }
+
+    /// <summary>
+    /// Entries that may be switched: anything but Windows' global settings, NVIDIA's own driver components and
+    /// PreySense. Packaged (Microsoft Store) apps are included; their entries are named by app ID.
+    /// </summary>
+    internal static bool IsOverridableEntry(string name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && !name.Equals("DirectXUserGlobalSettings", StringComparison.OrdinalIgnoreCase)
+        && !name.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)
+        && !name.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)
+        && !name.EndsWith("\\PreySense.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Apps set to "High performance" that may be switched: entry name → its current value.</summary>
+    public static Dictionary<string, string> HighPerformanceApps()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(GpuPreferencesKey);
+            return key is null ? new(StringComparer.OrdinalIgnoreCase) : HighPerformanceApps(key);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[RTX guard] Could not read the graphics preferences: " + ex.Message);
+            return new(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    internal static Dictionary<string, string> HighPerformanceApps(RegistryKey key)
+    {
+        var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in key.GetValueNames())
+            if (IsOverridableEntry(name) && key.GetValue(name) is string value && PreferenceOf(value) == HighPerformancePreference)
+                apps[name] = value;
+        return apps;
+    }
+
+    /// <summary>Switches a "High performance" entry to Power saving. False when it is no longer High performance.</summary>
+    public static bool OverrideToPowerSaving(string name, string original) =>
+        WithPreferencesKey(key => OverrideToPowerSaving(key, name, original));
+
+    internal static bool OverrideToPowerSaving(RegistryKey key, string name, string original)
+    {
+        if (!IsOverridableEntry(name) || key.GetValue(name) is not string current || current != original
+            || PreferenceOf(current) != HighPerformancePreference)
+            return false;
+        key.SetValue(name, WithPreference(original, PowerSavingPreference), RegistryValueKind.String);
+        return true;
+    }
+
+    /// <summary>Puts an overridden entry back, unless the user changed or removed it since.</summary>
+    public static void RestoreOverride(string name, string original) =>
+        WithPreferencesKey(key => { RestoreOverride(key, name, original); return true; });
+
+    internal static void RestoreOverride(RegistryKey key, string name, string original)
+    {
+        if (key.GetValue(name) is string current && current == WithPreference(original, PowerSavingPreference))
+            key.SetValue(name, original, RegistryValueKind.String);
+    }
+
+    private static bool WithPreferencesKey(Func<RegistryKey, bool> action)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(GpuPreferencesKey, writable: true);
+            return action(key);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[RTX guard] Could not change the graphics preference: " + ex.Message);
             return false;
         }
     }

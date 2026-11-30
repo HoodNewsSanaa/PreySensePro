@@ -41,7 +41,7 @@ namespace PreySense.Frontend.ViewModels
             else ModeToastWindow.ShowConfirmedMode(mode, GetModeTitle(mode));
         }
 
-        // Power Profiles (0=Quiet, 1=Balanced, 4=Performance, 5=Turbo, 6=Eco)
+        // Power Profiles (0=Quiet, 1=Balanced, 4=Performance, 5=Turbo, 6=Eco, 0x10=Battery Max)
         [ObservableProperty] private byte _activePowerMode = 0x01; // Balanced
         [ObservableProperty] private string _powerModeName = "Balanced";
         [ObservableProperty] private string _activeModeWattageInfo = "PL1: 55W | PL2: 115W (Factory EC)";
@@ -51,6 +51,7 @@ namespace PreySense.Frontend.ViewModels
         public bool IsBalancedActive => ActivePowerMode == 1;
         public bool IsPerformActive => ActivePowerMode == 4;
         public bool IsTurboActive => ActivePowerMode == 5;
+        public bool IsBatteryMaxActive => ActivePowerMode == ProfileManager.BatteryMax;
         public bool IsEcoOrQuietActive => IsAcConnected ? IsQuietActive : (IsEcoActive || IsQuietActive);
         public string EcoOrQuietModeName => Services.LocalizationService.Translate(IsAcConnected ? "Quiet" : "Eco");
         public string EcoOrQuietModeParam => IsAcConnected ? "0" : "6";
@@ -227,6 +228,7 @@ namespace PreySense.Frontend.ViewModels
         internal byte CyclePerformanceMode(byte current) => current switch
         {
             0x06 => 0x00, // Eco → Quiet
+            ProfileManager.BatteryMax => 0x00, // Battery Max → Quiet (Battery Max itself is not in the cycle)
             0x00 => 0x01, // Quiet → Balanced
             0x01 => 0x04, // Balanced → Performance
             0x04 => 0x05, // Performance → Turbo
@@ -369,7 +371,6 @@ namespace PreySense.Frontend.ViewModels
                 }
             }
             NotifyConfirmedPowerMode(mode);
-            ScheduleRtxReleaseCheck(mode);
             if (!await ApplyCpuBoostForModeAsync(mode))
                 DiagnosticMessage = "Mode selected, but CPU boost failed.";
             // OnPowerModeChanged skips RestoreFanMode while the mode-switch gate is held — load here.
@@ -474,6 +475,7 @@ namespace PreySense.Frontend.ViewModels
             OnPropertyChanged(nameof(IsBalancedActive));
             OnPropertyChanged(nameof(IsPerformActive));
             OnPropertyChanged(nameof(IsTurboActive));
+            OnPropertyChanged(nameof(IsBatteryMaxActive));
             OnPropertyChanged(nameof(IsEcoOrQuietActive));
             OnPropertyChanged(nameof(EcoOrQuietModeName));
             OnPropertyChanged(nameof(EcoOrQuietModeParam));

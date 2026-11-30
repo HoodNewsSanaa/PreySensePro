@@ -55,6 +55,7 @@ public static class ModeKeyLighting
     /// <summary>Effective display/apply color: stored override or default. Never invents a stored override.</summary>
     public static string ColorFor(DeviceLightingConfig settings, byte powerMode)
     {
+        powerMode = PreySense.Mode.ProfileManager.FirmwareMode(powerMode); // Battery Max shows Eco's color
         if (settings.PowerModeColors != null
             && settings.PowerModeColors.TryGetValue(Key(powerMode), out var stored)
             && !string.IsNullOrWhiteSpace(stored)

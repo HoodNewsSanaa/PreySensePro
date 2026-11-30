@@ -213,7 +213,7 @@ public partial class MainViewModel
         var profile = new GameProfile { ExecutablePath = path, DisplayName = System.IO.Path.GetFileNameWithoutExtension(path) };
         var tuning = TuningStore.GetCurrent().Tuning;
         var saved = ProfileForMode(tuning, profile.PowerMode);
-        tuning.FactoryDefaults.TryGetValue(ProfileManager.ModeToProfileName(profile.PowerMode), out var factory);
+        tuning.FactoryDefaults.TryGetValue(ProfileManager.FactoryProfileName(profile.PowerMode), out var factory);
         profile.CpuPl1Watts = saved.CpuPl1Watts ?? factory?.CpuPl1Watts;
         profile.CpuPl2Watts = saved.CpuPl2Watts ?? factory?.CpuPl2Watts;
         profile.TauSeconds = saved.TauSeconds ?? factory?.TauSeconds;

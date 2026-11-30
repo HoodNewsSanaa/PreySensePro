@@ -37,7 +37,7 @@ public static class AcerErm4Table
         lock (Gate) _resolvedBase = baseAddress;
     }
 
-    public static ulong ModeDbOffset(byte mode) => mode switch
+    public static ulong ModeDbOffset(byte mode) => PreySense.Mode.ProfileManager.FirmwareMode(mode) switch
     {
         0x00 => 0xA4, 0x01 => 0xAC, 0x04 => 0xB4,
         0x05 => 0xBC, 0x06 => 0xC4,

@@ -34,7 +34,25 @@
                 <TextBlock Text="{Binding CpuFanText, Mode=OneWay}" Style="{StaticResource OriginalStatusTextStyle}" FontWeight="SemiBold"/>
               </StackPanel>
             </Grid>
-            <UniformGrid Columns="5" Rows="1" Margin="0,2,0,2">
+            <UniformGrid Columns="6" Rows="1" Margin="0,2,0,2">
+              <Button AutomationProperties.AutomationId="BtnModeBatteryMax" Command="{Binding SetModeCommand}" CommandParameter="16">
+                <FrameworkElement.Style>
+                  <Style BasedOn="{StaticResource OriginalRButtonTileStyle}" TargetType="{x:Type Button}">
+                    <Setter Property="BorderBrush" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                    <Style.Triggers>
+                      <DataTrigger Value="True" Binding="{Binding IsBatteryMaxActive}">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ModeBatteryMaxBrush}" />
+                        <Setter Property="BorderThickness" Value="2" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </FrameworkElement.Style>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Data="{x:Static local:ModeIconData.BatteryMaxGeometry}" Fill="{DynamicResource IconForegroundBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,0,5" />
+                  <TextBlock FontSize="{DynamicResource FontSizeTile}" HorizontalAlignment="Center" Text="Battery Max" />
+                </StackPanel>
+              </Button>
               <Button AutomationProperties.AutomationId="BtnModeEco" Command="{Binding SetModeCommand}" CommandParameter="6">
                 <FrameworkElement.Style>
                   <Style BasedOn="{StaticResource OriginalRButtonTileStyle}" TargetType="{x:Type Button}">

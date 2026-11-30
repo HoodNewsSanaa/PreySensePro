@@ -51,6 +51,7 @@
                                 <ComboBoxItem Content="Balanced"/>
                                 <ComboBoxItem Content="Performance"/>
                                 <ComboBoxItem Content="Turbo"/>
+                                <ComboBoxItem Content="Battery Max"/>
                             </ComboBox>
                         </Grid>
                     </StackPanel>

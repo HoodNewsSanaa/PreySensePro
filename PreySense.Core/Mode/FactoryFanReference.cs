@@ -24,7 +24,7 @@ public static class FactoryFanReference
         if (variantBit is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(variantBit));
         int table = wmiMode switch
         {
-            5 => 0, 4 => 1, 1 => 2, 0 => 3, 6 => 4,
+            5 => 0, 4 => 1, 1 => 2, 0 => 3, 6 or ProfileManager.BatteryMax => 4,
             _ => throw new ArgumentOutOfRangeException(nameof(wmiMode))
         };
         return Tables[variantBit * 5 + table];

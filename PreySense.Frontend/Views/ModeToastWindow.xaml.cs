@@ -166,6 +166,7 @@ namespace PreySense.Frontend.Views
             0x04 => ModeIconData.PerformanceGeometry,
             0x05 => ModeIconData.TurboGeometry,
             0x06 => ModeIconData.EcoGeometry,
+            PreySense.Mode.ProfileManager.BatteryMax => ModeIconData.BatteryMaxGeometry,
             _ => ModeIconData.BalancedGeometry
         };
 

@@ -28,7 +28,7 @@ public partial class MainViewModel
         bool applyGpu = tuning.EnableGpuPowerLimitControl && game.ApplyGpuLimits;
         int? gpuCap = applyGpu ? game.GpuPowerCapWatts : null;
         bool applyBoost = tuning.EnableCpuBoostTuningControl && game.ApplyCpuBoost;
-        tuning.FactoryDefaults.TryGetValue(ProfileManager.ModeToProfileName(game.PowerMode), out var factory);
+        tuning.FactoryDefaults.TryGetValue(ProfileManager.FactoryProfileName(game.PowerMode), out var factory);
         if ((applyCpu || applyGpu) && (!IsHardwareTuningEnabled || !tuning.HasFactoryDefaults || factory is null))
         { status = "Tuning is unavailable until factory defaults are ready."; return false; }
         factory ??= new();

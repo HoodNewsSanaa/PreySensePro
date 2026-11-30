@@ -239,6 +239,7 @@ namespace PreySense.Core.Configuration
             ValidateModeTuning("Balanced", config.Tuning.Balanced);
             ValidateModeTuning("Performance", config.Tuning.Performance);
             ValidateModeTuning("Turbo", config.Tuning.Turbo);
+            ValidateModeTuning("BatteryMax", config.Tuning.BatteryMax);
             config.Tuning.FactoryDefaults ??= new();
             if (config.Tuning.FactoryDefaults is { Count: > 0 })
             {
@@ -259,8 +260,8 @@ namespace PreySense.Core.Configuration
                 throw new ArgumentOutOfRangeException(nameof(config.Battery.UsbPowerOffChargingCutoffPercent), "USB power-off charging cutoff must be 0, 10, 20 or 30 percent.");
 
             // Session validation
-            if (config.Session.ActivePowerMode is not (0 or 1 or 4 or 5 or 6))
-                throw new ArgumentOutOfRangeException(nameof(config.Session.ActivePowerMode), "ActivePowerMode must be 0, 1, 4, 5, or 6.");
+            if (!PreySense.Mode.ProfileManager.IsSupportedMode(config.Session.ActivePowerMode))
+                throw new ArgumentOutOfRangeException(nameof(config.Session.ActivePowerMode), "ActivePowerMode must be 0, 1, 4, 5, or 6 (or 16 for Battery Max).");
 
             if (config.Session.GpuModePreference is < 0 or > 2)
                 throw new ArgumentOutOfRangeException(nameof(config.Session.GpuModePreference), "GpuModePreference must be 0, 1, or 2.");
@@ -404,6 +405,7 @@ namespace PreySense.Core.Configuration
                 loaded.Tuning.Balanced ??= new ModeTuningConfig();
                 loaded.Tuning.Performance ??= new ModeTuningConfig();
                 loaded.Tuning.Turbo ??= new ModeTuningConfig();
+                loaded.Tuning.BatteryMax ??= new ModeTuningConfig();
 
                 loaded.Lighting.Keyboard ??= new KeyboardLightingConfig();
                 loaded.Lighting.Cover ??= new CoverLightingConfig();
@@ -417,6 +419,7 @@ namespace PreySense.Core.Configuration
                 NormalizeModeTuning(loaded.Tuning.Balanced);
                 NormalizeModeTuning(loaded.Tuning.Performance);
                 NormalizeModeTuning(loaded.Tuning.Turbo);
+                NormalizeModeTuning(loaded.Tuning.BatteryMax);
                 if (loaded.Tuning.FactoryDefaults is { Count: > 0 })
                 {
                     foreach (var entry in loaded.Tuning.FactoryDefaults.Values)

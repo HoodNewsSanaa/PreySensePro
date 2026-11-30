@@ -216,6 +216,7 @@ public partial class MainViewModel
     private static string TuningModeName(int index) => index switch
     {
         0 => "Eco", 1 => "Quiet", 2 => "Balanced", 3 => "Performance", 4 => "Turbo",
+        5 => "Eco", // Battery Max runs the firmware's Eco mode, so it shares Eco's factory defaults
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
 
@@ -223,7 +224,7 @@ public partial class MainViewModel
     {
         var t = tuning ?? (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
         return index switch { 0 => t.Eco, 1 => t.Quiet, 2 => t.Balanced,
-            3 => t.Performance, 4 => t.Turbo, _ => throw new ArgumentOutOfRangeException(nameof(index)) };
+            3 => t.Performance, 4 => t.Turbo, 5 => t.BatteryMax, _ => throw new ArgumentOutOfRangeException(nameof(index)) };
     }
 
     internal ModeTuningConfig TuningEditorMode(int index, TuningConfig? tuning = null)

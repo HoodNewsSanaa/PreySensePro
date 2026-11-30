@@ -89,6 +89,7 @@ namespace PreySense.Frontend
                     {
                         byte mode = number switch
                         {
+                            0 => PreySense.Mode.ProfileManager.BatteryMax, // Battery Max
                             1 => 0x06, // Eco
                             2 => 0x00, // Quiet
                             3 => 0x01, // Balanced

@@ -75,11 +75,9 @@ public partial class MainViewModel
 
     /// <summary>
     /// True while the active mode's preferred GPU is Integrated graphics: apps found on the RTX are moved off it
-    /// automatically (set to Power saving, and the RTX restarted when only everyday apps hold it).
+    /// automatically (set to Power saving, so they use Intel from their next start; the RTX is never restarted).
     /// </summary>
     private volatile bool _autoMoveActive;
-    private DateTime _lastAutoRestart = DateTime.MinValue;
-    private static readonly TimeSpan AutoRestartMinInterval = TimeSpan.FromSeconds(60);
 
     internal bool IsAutoMoveActive => _autoMoveActive;
 
@@ -128,7 +126,12 @@ public partial class MainViewModel
                 UpdateWatcherTimerLocked();
                 // Apps PreySense set to Power saving only stay on Intel while Intel is the GPU in use; with the RTX
                 // driving the screen they go back to their own choice, so everything runs on one GPU.
-                SyncMovedAppPreferences(_rtxGuardActive || _autoMoveActive);
+                bool keepAppsOnIntel = (_rtxGuardActive || _autoMoveActive) && !ScreenOnRtxNow();
+                SyncMovedAppPreferences(keepAppsOnIntel);
+                // Apps the user set to High performance would call the RTX at every start: switched while guarded.
+                SyncHighPerformanceOverrides(keepAppsOnIntel);
+                // Apps that look at every Vulkan device at start would load NVIDIA's driver and wake the RTX.
+                SyncVulkanHide(keepAppsOnIntel);
             }
         }
         catch (Exception ex)
@@ -251,6 +254,12 @@ public partial class MainViewModel
                 }
                 RestoreNvidiaAudioForGuard();
             }
+            // Give the user's High performance choices back (also when only a crash-time record is left).
+            _highPerformanceOverridden = false;
+            RestoreHighPerformanceApps();
+            _vulkanHidden = null; // force the restore below even if this session never hid it
+            // The variable is saved at once; Windows' "environment changed" broadcast can be slow, so don't wait on it.
+            System.Threading.Tasks.Task.Run(() => SyncVulkanHide(false)).Wait(TimeSpan.FromSeconds(2));
         }
         catch { }
         finally { if (locked) Monitor.Exit(_rtxGuardGate); }
@@ -328,6 +337,7 @@ public partial class MainViewModel
                 moved.Add(path!);
                 AppLogger.Log($"[RTX guard] {Path.GetFileName(path)} was on the RTX; set to Power saving.");
             }
+            else TryOverrideCaughtApp(path!); // it had a choice of its own: switched only if that was High performance
         }
         // Apps often draw through helper programs (Steam's built-in browser, a launcher's updater, Chromium's GPU
         // process). Running programs from the same install folder go with the one that was caught, so the whole
@@ -350,40 +360,6 @@ public partial class MainViewModel
             "RTX guard: {0} woke the RTX and now uses the integrated GPU. Restart it to finish moving it.", names);
         if (_dispatcher is null) DiagnosticMessage = message;
         else _dispatcher.BeginInvoke(() => DiagnosticMessage = message);
-    }
-
-    /// <summary>
-    /// Automatic moving (modes whose preferred GPU is Integrated graphics): whenever anything holds the RTX
-    /// (apps, games, or Windows' own desktop compositor), the RTX is restarted so everything lets go of it and it
-    /// can sleep. Apps were set to Power saving first, so they come back on Intel. Never while the RTX drives the
-    /// screen, and at most once a minute so an app that keeps grabbing it can't cause a restart loop.
-    /// </summary>
-    private void MaybeRestartRtxForMove(IEnumerable<int> pids)
-    {
-        if (DateTime.UtcNow - _lastAutoRestart < AutoRestartMinInterval) return;
-        var holders = new List<string>();
-        foreach (int pid in pids)
-        {
-            try { using var p = Process.GetProcessById(pid); holders.Add(p.ProcessName); }
-            catch { } // already gone
-        }
-        if (holders.Count == 0 || _dispatcher is null) return;
-        _lastAutoRestart = DateTime.UtcNow;
-        string names = string.Join(", ", holders.Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(name => IsWindowsGpuHolder(name) ? "Windows (" + name + ")" : name));
-        _dispatcher.BeginInvoke(async () =>
-        {
-            try
-            {
-                if (!_autoMoveActive || IsRtxAsleepOrOff()) return;
-                if (await IsDiscreteGpuDrivingScreenAsync()) return;
-                AppLogger.Log("[RTX guard] Kicking everything off the RTX: " + names);
-                string result = await MoveAppsOffDiscreteGpuAsync();
-                DiagnosticMessage = PreySense.Frontend.Services.LocalizationService.Format(
-                    "Moved off the RTX: {0}.", names) + " " + PreySense.Frontend.Services.LocalizationService.Translate(result);
-            }
-            catch (Exception ex) { AppLogger.Error("[RTX guard] " + ex.Message); }
-        });
     }
 
     private bool? _movedAppsApplied;

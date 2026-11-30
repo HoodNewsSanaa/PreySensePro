@@ -4,7 +4,7 @@ public partial class MainViewModel
 {
     private async Task<bool> ApplyCpuBoostOnlyAsync(byte mode, bool persist, bool persistApplySwitches)
     {
-        if (mode is not (0 or 1 or 4 or 5 or 6))
+        if (!PreySense.Mode.ProfileManager.IsSupportedMode(mode))
         {
             DiagnosticMessage = "Invalid power mode.";
             return false;

@@ -27,6 +27,9 @@ namespace PreySense.Core.Configuration
         public ModeFanCurveConfig Performance { get; set; } = ModeFanCurveConfig.CreateDefaultPerformance();
         [JsonPropertyOrder(6)]
         public ModeFanCurveConfig Turbo { get; set; } = ModeFanCurveConfig.CreateDefaultTurbo();
+        /// <summary>Fork: Battery Max starts from Eco's curve.</summary>
+        [JsonPropertyOrder(6)]
+        public ModeFanCurveConfig BatteryMax { get; set; } = ModeFanCurveConfig.CreateDefaultEco();
 
         public FanConfig Clone() => new()
         {
@@ -37,7 +40,8 @@ namespace PreySense.Core.Configuration
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
             Performance = Performance?.Clone()!,
-            Turbo = Turbo?.Clone()!
+            Turbo = Turbo?.Clone()!,
+            BatteryMax = BatteryMax?.Clone()!
         };
     }
 

@@ -139,6 +139,21 @@ namespace PreySense.Core.Configuration
         public List<string> RtxGuardMovedApps { get; set; } = new();
 
         /// <summary>
+        /// Fork: apps the user had set to "High performance" that PreySense switched to Power saving while an
+        /// Intel-preferred mode is active: entry name → the user's original value, put back afterwards (also after a crash).
+        /// </summary>
+        [JsonPropertyOrder(15)]
+        public Dictionary<string, string> RtxGuardOverriddenApps { get; set; } = new();
+
+        /// <summary>Fork: true while PreySense hides NVIDIA's Vulkan driver (VK_LOADER_DRIVERS_DISABLE), so a crash can't leave it hidden.</summary>
+        [JsonPropertyOrder(15)]
+        public bool RtxGuardVulkanHidden { get; set; }
+
+        /// <summary>Fork: the user's own VK_LOADER_DRIVERS_DISABLE before PreySense added NVIDIA's driver (null when unset).</summary>
+        [JsonPropertyOrder(15)]
+        public string? RtxGuardVulkanOriginal { get; set; }
+
+        /// <summary>
         /// Fork: true while the RTX guard has the RTX's HDMI/DisplayPort audio controller turned off, so
         /// it is turned back on after a crash or forced shutdown.
         /// </summary>
@@ -186,6 +201,10 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(6)]
         public ModeTuningConfig Turbo { get; set; } = new();
 
+        /// <summary>Fork: Battery Max, the PreySense-only mode on top of the firmware's Eco mode.</summary>
+        [JsonPropertyOrder(7)]
+        public ModeTuningConfig BatteryMax { get; set; } = new();
+
         public TuningConfig Clone() => new()
         {
             AdditionalSettings = AdditionalSettings is not null ? new Dictionary<string, System.Text.Json.JsonElement>(AdditionalSettings) : null,
@@ -216,13 +235,17 @@ namespace PreySense.Core.Configuration
             HeldPlanSettings = HeldPlanSettings?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value?.Clone()!)!,
             RtxGuardStoppedServices = RtxGuardStoppedServices?.ToList()!,
             RtxGuardMovedApps = RtxGuardMovedApps?.ToList()!,
+            RtxGuardOverriddenApps = RtxGuardOverriddenApps is null ? null! : new(RtxGuardOverriddenApps, StringComparer.OrdinalIgnoreCase),
+            RtxGuardVulkanHidden = RtxGuardVulkanHidden,
+            RtxGuardVulkanOriginal = RtxGuardVulkanOriginal,
             RtxGuardDisabledAudio = RtxGuardDisabledAudio,
             FactoryDefaults = FactoryDefaults?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value?.Clone()!)!,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
             Performance = Performance?.Clone()!,
-            Turbo = Turbo?.Clone()!
+            Turbo = Turbo?.Clone()!,
+            BatteryMax = BatteryMax?.Clone()!
         };
     }
 

@@ -65,7 +65,8 @@ public partial class MainViewModel
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
             var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
-            int? limit = ProfileForMode(tuning, mode).GpuMaxClockMhz;
+            // Fork: the cap is for an RTX that should idle; while it drives the screen it would cap the desktop.
+            int? limit = ScreenOnRtxNow() ? null : ProfileForMode(tuning, mode).GpuMaxClockMhz;
             var request = GpuClockLockRequester ?? GpuClockLock.Request;
             if (GpuClockLock.IsValid(limit))
             {
@@ -156,13 +157,15 @@ public partial class MainViewModel
     /// Writes the mode's PCIe link power level. The first time, Windows' own values are saved, and they are
     /// written back when PreySense switches to a mode that leaves the setting alone.
     /// </summary>
-    internal void ApplyPcieLinkPowerSavingForMode(byte mode)
+    internal void ApplyPcieLinkPowerSavingForMode(byte mode, bool forceWindowsSetting = false)
     {
         try
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
             var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
-            int? level = ProfileForMode(tuning, mode).PcieLinkPowerSaving;
+            // Fork: deep link power saving makes the RTX slow to wake and costs frame time while it drives the
+            // screen, so Windows' own setting is used then (and right before a switch to the RTX).
+            int? level = forceWindowsSetting || ScreenOnRtxNow() ? null : ProfileForMode(tuning, mode).PcieLinkPowerSaving;
             if (PcieLinkPowerSaving.IsValid(level))
             {
                 int? originalAc = tuning.OriginalPcieLinkPowerSavingAc, originalDc = tuning.OriginalPcieLinkPowerSavingDc;

@@ -85,25 +85,42 @@ So when you change the GPU tile:
   it checks Windows' cached RTX state; when the RTX is awake it reads Windows' GPU counters to see which apps are
   on it and sets each to "Power saving" in Windows' graphics settings, so it won't use the RTX again after it
   restarts. Other running programs from the same install folder (helpers such as Steam's built-in browser) are
-  set to Power saving with it. Apps that already have a graphics choice of yours, Windows' own apps and NVIDIA's
-  are never changed.
+  set to Power saving with it. Windows' own apps and NVIDIA's are never moved.
   Settings → "Apps moved by RTX guard" lists them and gives them their old setting back.
+- **High performance apps switched while guarded**: the RTX never reaches D3cold on this laptop, so it can't be
+  switched off, only kept from being called. An app you set to "High performance" calls it every time it starts
+  (Windows' per-app choice beats NVIDIA's global setting), so while the RTX guard or an Intel-preferred mode is
+  active and Intel drives the screen, every such app, Store apps and games included, is switched to Power saving
+  up front. Your choices come back when you switch to a mode that uses the RTX, move the screen to the RTX, quit
+  PreySense, or at the next start after a crash; one you change yourself in the meantime is left as you set it.
+  NVIDIA's own driver components keep theirs.
+- **NVIDIA's Vulkan driver hidden while guarded**: Chromium and Electron apps (browsers, Discord, Steam's built-in
+  browser) look at every Vulkan device when they start, which loads NVIDIA's driver and wakes the RTX even when
+  the app then draws on Intel. Under the same conditions as above, PreySense sets the user variable
+  `VK_LOADER_DRIVERS_DISABLE` to hide NVIDIA's Vulkan driver (`*nv-vk*`), keeping any filters of your own, and
+  puts the variable back when that ends, when PreySense quits, or at the next start after a crash. It only affects
+  apps started while it is set: a Vulkan game launched in Eco runs on Intel until you restart it in another mode.
 
 All of these save and apply as soon as you pick a value.
+
+**Battery Max** (sixth mode tile, Predator + 0): a PreySense-only mode for the most battery. The firmware has
+nothing below Eco, so Battery Max runs the firmware's Eco mode with its own tuning profile (power limits, boost,
+Mode Extras) and its own fan curve, so Eco stays as it is. It starts out identical to stock Eco; set it up in
+Mode settings and the fan curve window. Factory defaults are shared with Eco. It can be picked as the battery or
+AC mode, but isn't part of the Turbo-key cycle. If the firmware changes mode by itself (Mode key), PreySense
+follows it and Battery Max is left. Moving between Eco and Battery Max doesn't change the firmware's mode, so
+PreySense writes the CPU limits itself: the mode's own, or Eco's factory limits when it has none.
 
 **Battery widget** (Settings, temporary): a small always-on-top readout of battery drain (now and 30-second
 average), battery percent, estimated time left, CPU package power and whether the RTX is awake. It reads every
 2 seconds while shown and never wakes the RTX. Drag to move; double-click or right-click to close.
 
-**RTX still awake** (automatic): about 25 seconds after switching to Eco, or to any mode with the RTX guard on,
-PreySense checks whether the RTX is still awake with no app on it. That usually means Windows' desktop
-compositor (dwm) kept memory on it after the screen was on the RTX. PreySense then asks whether to restart the
-RTX, which releases it; the screen stays on Intel.
-
 **Move apps off the RTX** (Settings): lists the apps using the RTX and, after you confirm, restarts it so they
 move to the integrated GPU (like Legion Toolkit's "deactivate GPU"). Most apps carry on; games and some apps may
 close. Set the mode's preferred GPU to Integrated graphics first, or apps may pick the RTX again. It isn't offered
-while the RTX drives a screen.
+while the RTX drives a screen. Use it sparingly: after a restart of the RTX, NVIDIA's display switching API
+(NvCplApiGetInfo) and the screen's brightness control can stop working until Windows restarts, so the GPU tile
+stays on its current mode. PreySense never restarts the RTX by itself, and no longer offers to after a mode switch.
 
 **Predator key**: also minimizes PreySense when a settings page or dialog is open (it hides it otherwise). Hold it for about a second to black out every screen (on OLED the pixels are off, so it saves power and avoids burn-in): the laptop stays awake, apps, downloads and audio keep running, and any key, touchpad or mouse input brings the screen back without a sign-in. A real display-off request isn't used because on Modern Standby laptops it puts the laptop to sleep.
 

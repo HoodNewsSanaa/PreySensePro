@@ -13,7 +13,7 @@ namespace PreySense.Frontend.Views
 {
     public partial class ModeSettingsWindow : Window
     {
-        private int _selectedModeIndex = 2; // 0=Eco, 1=Quiet, 2=Balanced, 3=Perf, 4=Turbo
+        private int _selectedModeIndex = 2; // 0=Eco, 1=Quiet, 2=Balanced, 3=Perf, 4=Turbo, 5=Battery Max
         private bool _isUpdatingUi;
         private readonly Dictionary<int, ModeTuningConfig> _drafts = new();
         private ModeTuningConfig Draft => _drafts[_selectedModeIndex];
@@ -133,6 +133,7 @@ namespace PreySense.Frontend.Views
                     0x00 => 1,
                     0x04 => 3,
                     0x05 => 4,
+                    PreySense.Mode.ProfileManager.BatteryMax => 5,
                     _ => 2
                 };
             }
@@ -163,6 +164,7 @@ namespace PreySense.Frontend.Views
             2 => "Balanced",
             3 => "Performance",
             4 => "Turbo",
+            5 => "Battery Max",
             _ => "Custom"
         };
 
@@ -350,6 +352,7 @@ namespace PreySense.Frontend.Views
                 case 2: vm.CustomBalancedPl1 = pl1; vm.CustomBalancedPl2 = pl2; break;
                 case 3: vm.CustomPerfPl1 = pl1; vm.CustomPerfPl2 = pl2; break;
                 case 4: vm.CustomTurboPl1 = pl1; vm.CustomTurboPl2 = pl2; break;
+                case 5: vm.CustomBatteryMaxPl1 = pl1; vm.CustomBatteryMaxPl2 = pl2; break;
             }
         }
 

@@ -15,7 +15,7 @@ public partial class FanCurveWindow : Window
 {
     private readonly FanWindowTelemetry _fanTelemetry = new();
     private int _fanTelemetryRevision;
-    private static readonly byte[] Modes = [6, 0, 1, 4, 5];
+    private static readonly byte[] Modes = [6, 0, 1, 4, 5, PreySense.Mode.ProfileManager.BatteryMax];
     private readonly Dictionary<byte, FanCurveProfile> _drafts = new();
     private readonly List<int> _visibleStageIndices = new();
     private int[] _dutyValues = Array.Empty<int>();
@@ -488,6 +488,7 @@ public partial class FanCurveWindow : Window
                     {
                         0 => cfg.Fans.Quiet,
                         6 => cfg.Fans.Eco,
+                        PreySense.Mode.ProfileManager.BatteryMax => cfg.Fans.BatteryMax,
                         4 => cfg.Fans.Performance,
                         5 => cfg.Fans.Turbo,
                         _ => cfg.Fans.Balanced

@@ -32,10 +32,13 @@ public partial class MainViewModel
         catch { return false; }
     }
 
+    /// <summary>Screen on the RTX right now (never in tests that run without a dispatcher or with a config seam).</summary>
+    private bool ScreenOnRtxNow() => TuningConfigurationReader is null && _dispatcher is not null && ScreenOnRtxSelected();
+
     /// <summary>The preferred GPU to use now: NVIDIA while the RTX drives the screen, else the mode's own setting.</summary>
     internal int? EffectivePreferredGpu(TuningConfig tuning, byte mode)
     {
-        if (TuningConfigurationReader is null && _dispatcher is not null && ScreenOnRtxSelected())
+        if (ScreenOnRtxNow())
             return (int)NvidiaPreferredGpu.Nvidia;
         return ProfileForMode(tuning, mode).PreferredGpu;
     }
@@ -51,6 +54,9 @@ public partial class MainViewModel
         {
             try
             {
+                // The GPU clock cap and PCIe link saving are for an idle RTX: off while it drives the screen.
+                ApplyPcieLinkPowerSavingForMode(mode);
+                ApplyGpuClockLockForMode(mode);
                 ApplyPreferredGpuForMode(mode);
                 ApplyRtxGuardForMode(mode);
                 await Task.Delay(TimeSpan.FromSeconds(4)); // let the switch settle and apps redraw
@@ -163,6 +169,12 @@ public partial class MainViewModel
             }
             finally { App.SuppressAutoHide = previousSuppression; }
         }).Task;
+    }
+
+    private void SetDiagnosticFromAnyThread(string message)
+    {
+        if (_dispatcher is null || _dispatcher.CheckAccess()) DiagnosticMessage = message;
+        else _dispatcher.BeginInvoke(() => DiagnosticMessage = message);
     }
 
     private const uint WmClose = 0x0010;

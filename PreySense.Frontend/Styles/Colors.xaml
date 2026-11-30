@@ -40,6 +40,7 @@
   <Color x:Key="SuccessTextColor">#82E0AA</Color>
   <!-- Predator Sense performance-mode palette, matching the supplied EC colors. -->
   <Color x:Key="PredatorSenseEcoColor">#10FF10</Color>
+  <Color x:Key="PreySenseBatteryMaxColor">#00E0B0</Color>
   <Color x:Key="PredatorSenseQuietColor">#A0FF90</Color>
   <Color x:Key="PredatorSenseBalancedColor">#00AEC7</Color>
   <Color x:Key="PredatorSensePerformanceColor">#2E09D0</Color>
@@ -92,6 +93,7 @@
   <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSecondColor}" />
   <SolidColorBrush x:Key="ElevatedCardBgBrush" Color="{StaticResource ButtonSecondColor}" />
   <SolidColorBrush x:Key="ModeEcoBrush" Color="{StaticResource PredatorSenseEcoColor}" />
+  <SolidColorBrush x:Key="ModeBatteryMaxBrush" Color="{StaticResource PreySenseBatteryMaxColor}" />
   <SolidColorBrush x:Key="ModeQuietBrush" Color="{StaticResource PredatorSenseQuietColor}" />
   <SolidColorBrush x:Key="ModeBalancedBrush" Color="{StaticResource PredatorSenseBalancedColor}" />
   <SolidColorBrush x:Key="ModePerformanceBrush" Color="{StaticResource PredatorSensePerformanceColor}" />

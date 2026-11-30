@@ -264,12 +264,12 @@ namespace PreySense.Frontend.Services
                         return (IntPtr)1;
                     }
 
-                    // Predator key + number row (1-5) selects a performance mode directly
+                    // Predator key + number row (0-5) selects a performance mode directly (0 = Battery Max)
                     if (_isPredatorKeyPressed && _onPredatorNumberPressed != null &&
-                        ((hookStruct.vkCode >= 0x31 && hookStruct.vkCode <= 0x35) ||   // top-row 1-5
-                         (hookStruct.vkCode >= 0x61 && hookStruct.vkCode <= 0x65)))    // numpad 1-5
+                        ((hookStruct.vkCode >= 0x30 && hookStruct.vkCode <= 0x35) ||   // top-row 0-5
+                         (hookStruct.vkCode >= 0x60 && hookStruct.vkCode <= 0x65)))    // numpad 0-5
                     {
-                        int number = hookStruct.vkCode >= 0x61
+                        int number = hookStruct.vkCode >= 0x60
                             ? (int)(hookStruct.vkCode - 0x60)
                             : (int)(hookStruct.vkCode - 0x30);
 

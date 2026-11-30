@@ -199,6 +199,7 @@ namespace PreySense.Frontend.ViewModels
                 0x04 => CustomPerfPl1,
                 0x01 => CustomBalancedPl1,
                 0x06 => CustomEcoPl1,
+                PreySense.Mode.ProfileManager.BatteryMax => CustomBatteryMaxPl1,
                 _ => CustomQuietPl1
             };
             int startupPl2 = ActivePowerMode switch
@@ -207,6 +208,7 @@ namespace PreySense.Frontend.ViewModels
                 0x04 => CustomPerfPl2,
                 0x01 => CustomBalancedPl2,
                 0x06 => CustomEcoPl2,
+                PreySense.Mode.ProfileManager.BatteryMax => CustomBatteryMaxPl2,
                 _ => CustomQuietPl2
             };
             Pl1Watts = startupPl1;
@@ -372,6 +374,7 @@ namespace PreySense.Frontend.ViewModels
             0x04 => "Performance",
             0x05 => "Turbo",
             0x06 => "Eco",
+            PreySense.Mode.ProfileManager.BatteryMax => "Battery Max",
             _ => "—"
         });
     }

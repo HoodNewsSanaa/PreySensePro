@@ -183,9 +183,10 @@
             1,
             4,
             5,
-            6
+            6,
+            16
           ],
-          "description": "0 = Quiet, 1 = Balanced, 4 = Performance, 5 = Turbo, 6 = Eco.",
+          "description": "0 = Quiet, 1 = Balanced, 4 = Performance, 5 = Turbo, 6 = Eco, 16 = Battery Max (PreySense mode on top of Eco).",
           "title": "Active Power Mode"
         },
         "AcPowerMode": {
@@ -195,7 +196,8 @@
             1,
             4,
             5,
-            6
+            6,
+            16
           ],
           "title": "Ac Power Mode"
         },
@@ -206,7 +208,8 @@
             1,
             4,
             5,
-            6
+            6,
+            16
           ],
           "title": "Battery Power Mode"
         },
@@ -260,6 +263,10 @@
         "Turbo": {
           "$ref": "#/definitions/ModeTuning",
           "title": "Turbo"
+        },
+        "BatteryMax": {
+          "$ref": "#/definitions/ModeTuning",
+          "title": "Battery Max"
         },
         "FactoryDefaults": {
           "type": "object",
@@ -336,6 +343,10 @@
         "Turbo": {
           "$ref": "#/definitions/ModeFanCurve",
           "title": "Turbo"
+        },
+        "BatteryMax": {
+          "$ref": "#/definitions/ModeFanCurve",
+          "title": "Battery Max"
         }
       },
       "title": "Fans"
