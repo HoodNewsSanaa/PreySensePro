@@ -260,7 +260,13 @@ public partial class MainViewModel
         var stragglerPids = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         var byHand = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); // can't be restarted from here
         bool restartExplorer = false;
-        foreach (int pid in StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia)))
+        // Fork: moving onto the RTX, an app counts as left on Intel when it draws mostly there, also if it has a little
+        // on the RTX too (Explorer, Steam): "nothing on the RTX at all" missed those.
+        IEnumerable<int> candidates = toRtx && RtxGuard.GraphicsMemoryByAdapter() is { } memory
+            ? DrawingMostlyOnIntel(memory, nvidia)
+            : StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia));
+        var stragglerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // entry → process name
+        foreach (int pid in candidates)
         {
             string? path = null;
             string? entry = null;
@@ -288,6 +294,7 @@ public partial class MainViewModel
                     ? processName : Path.GetFileNameWithoutExtension(entry!);
                 if (!stragglerPids.TryGetValue(entry!, out var list)) stragglerPids[entry!] = list = new List<int>();
                 list.Add(pid);
+                stragglerNames[entry!] = processName;
             }
             else if (ByHandName(path, processName, toRtx) is { } name)
                 byHand.Add(name);
@@ -295,7 +302,7 @@ public partial class MainViewModel
         // Fork: only apps with a window of their own are restarted. A helper with no window (a browser's web view,
         // a background host) is started again by its app, and restarting it on its own would open a bare copy.
         foreach (string entry in stragglers.Keys.ToList())
-            if (!HasVisibleWindow(stragglerPids[entry]))
+            if (!HasVisibleWindow(AppProcessIds(entry, stragglerNames[entry], stragglerPids[entry])))
             {
                 AppLogger.Log($"[GPU follow] {stragglers[entry]} has no window of its own; left for its app to restart.");
                 stragglers.Remove(entry);
@@ -382,6 +389,45 @@ public partial class MainViewModel
             foreach (string path in moved)
                 if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
         });
+    }
+
+    /// <summary>Graphics memory (bytes) an app must have on Intel before it counts as drawing there.</summary>
+    internal const ulong IntelDrawingMinBytes = 16UL * 1024 * 1024;
+
+    /// <summary>
+    /// Fork: processes drawing mostly on Intel: at least <see cref="IntelDrawingMinBytes"/> of graphics memory there,
+    /// and more than on the RTX. (A browser keeps a few MB on Intel for video while it draws on the RTX.)
+    /// </summary>
+    internal static List<int> DrawingMostlyOnIntel(IEnumerable<(int Pid, string Luid, ulong Bytes)> memory, ISet<string> nvidia)
+    {
+        var byPid = new Dictionary<int, (ulong Intel, ulong Rtx)>();
+        foreach (var (pid, luid, bytes) in memory)
+        {
+            byPid.TryGetValue(pid, out var sum);
+            byPid[pid] = nvidia.Contains(luid) ? (sum.Intel, sum.Rtx + bytes) : (sum.Intel + bytes, sum.Rtx);
+        }
+        return byPid.Where(p => p.Value.Intel >= IntelDrawingMinBytes && p.Value.Intel > p.Value.Rtx)
+            .Select(p => p.Key).OrderBy(p => p).ToList();
+    }
+
+    /// <summary>
+    /// Fork: every running process of an app, not only the ones found drawing: Chromium-based apps (Claude, Steam,
+    /// browsers) draw in a GPU process with no window, while their windows belong to the main process.
+    /// </summary>
+    private static List<int> AppProcessIds(string entry, string processName, List<int> found)
+    {
+        var ids = new HashSet<int>(found);
+        if (string.IsNullOrEmpty(processName)) return ids.ToList();
+        bool packaged = RtxGuard.IsPackagedAppId(entry);
+        foreach (var process in Process.GetProcessesByName(processName))
+            using (process)
+                try
+                {
+                    if (packaged || string.Equals(process.MainModule?.FileName, entry, StringComparison.OrdinalIgnoreCase))
+                        ids.Add(process.Id);
+                }
+                catch { }
+        return ids.ToList();
     }
 
     /// <summary>Fork: moving onto the RTX never asks; moving off it asks unless the mode moves apps automatically.</summary>

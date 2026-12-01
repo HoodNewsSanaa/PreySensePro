@@ -403,6 +403,35 @@ public static class RtxGuard
         }
     }
 
+    /// <summary>
+    /// Fork: each process's graphics memory in use per GPU (bytes, "Local Usage": video memory on the RTX, the shared
+    /// memory the Intel GPU draws in), or null when the counters can't be read.
+    /// </summary>
+    public static List<(int Pid, string Luid, ulong Bytes)>? GraphicsMemoryByAdapter()
+    {
+        var list = new List<(int, string, ulong)>();
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\cimv2",
+                "SELECT Name, LocalUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory");
+            foreach (ManagementObject item in searcher.Get())
+            {
+                using (item)
+                {
+                    if (item["Name"] is not string name) continue;
+                    ulong bytes = Convert.ToUInt64(item["LocalUsage"] ?? 0UL);
+                    if (bytes > 0 && TryParseCounterInstance(name, out int pid, out string luid)) list.Add((pid, luid, bytes));
+                }
+            }
+            return list;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[GPU follow] GPU memory counters: " + ex.Message);
+            return null;
+        }
+    }
+
     private static void CollectPairs(string query, string[] properties, HashSet<(int, string)> pairs)
     {
         using var searcher = new ManagementObjectSearcher(@"root\cimv2", query);

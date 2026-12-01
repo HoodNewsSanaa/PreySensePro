@@ -823,6 +823,18 @@ public class ForkModeExtrasTests
         Assert.IsTrue(MainViewModel.IsShellExplorer(@"C:\Windows\explorer.exe", win));
         Assert.IsFalse(MainViewModel.IsShellExplorer(@"C:\Windows\System32\Taskmgr.exe", win));
         Assert.IsFalse(MainViewModel.IsShellExplorer(null, win));
+
+        // Drawing mostly on Intel: Explorer (98 MB Intel, 35 MB RTX) and Claude count; Brave (20 MB Intel for video,
+        // 960 MB RTX) and a process with only a few MB on Intel don't.
+        const ulong mb = 1024 * 1024;
+        var nvidiaLuids = new HashSet<string> { "rtx" };
+        CollectionAssert.AreEqual(new[] { 1, 2 }, MainViewModel.DrawingMostlyOnIntel(new[]
+        {
+            (1, "intel", 98 * mb), (1, "rtx", 35 * mb),
+            (2, "intel", 118 * mb),
+            (3, "intel", 20 * mb), (3, "rtx", 960 * mb),
+            (4, "intel", 5 * mb),
+        }, nvidiaLuids));
     }
 
     [TestMethod]
