@@ -157,7 +157,16 @@ public partial class MainViewModel
                 }
                 // Fork: with the RTX driving the screen there is never a reason to leave an app on Intel (each of its
                 // frames is copied across), so apps move to the RTX without asking.
-                await OfferToMoveStragglersAsync(toRtx, ask: AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode)));
+                bool ask = AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode));
+                await OfferToMoveStragglersAsync(toRtx, ask);
+                // Fork: a second look a little later, for apps that were still moving between the GPUs at the first one
+                // (Chromium-based apps follow the screen to the other GPU by themselves, some seconds after a switch).
+                // Only when nothing asks: a second prompt would just repeat the first.
+                if (ask) return;
+                await Task.Delay(SecondSweepDelay);
+                if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
+                if (ScreenOnRtxNow() != toRtx) return; // the screen moved again meanwhile
+                await OfferToMoveStragglersAsync(toRtx, ask: false, secondSweep: true);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -248,7 +257,10 @@ public partial class MainViewModel
 
     /// <param name="ask">False for a mode set to move apps off the RTX automatically: they are restarted without a
     /// prompt (each is closed as with its own close button, so an app with unsaved work can still keep itself open).</param>
-    private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true)
+    /// <summary>Fork: how long after a GPU switch the second look for apps on the wrong GPU runs.</summary>
+    internal static readonly TimeSpan SecondSweepDelay = TimeSpan.FromSeconds(20);
+
+    private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true, bool secondSweep = false)
     {
         // "Don't move apps" is about moving them off the RTX; apps always follow the screen onto it.
         if (!toRtx && NeverMoveAppsFor(ActivePowerMode))
@@ -272,6 +284,8 @@ public partial class MainViewModel
             ? DrawingMostlyOnIntel(memory, nvidia)
             : StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia));
         var stragglerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // entry → process name
+        // Fork: every app found on the wrong GPU and left there, with why, logged once at the end.
+        var skipped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (int pid in candidates)
         {
             string? path = null;
@@ -280,7 +294,8 @@ public partial class MainViewModel
             try
             {
                 using var process = Process.GetProcessById(pid);
-                if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
+                if (process.Id == Environment.ProcessId) continue;
+                if (process.SessionId == 0) { skipped.Add(process.ProcessName + " (Windows service)"); continue; }
                 processName = process.ProcessName;
                 path = process.MainModule?.FileName;
                 if (path is not null) entry = AppEntryFor(process, path, windowsDir);
@@ -303,14 +318,19 @@ public partial class MainViewModel
                 stragglerNames[entry!] = processName;
             }
             else if (ByHandName(path, processName, toRtx) is { } name)
+            {
                 byHand.Add(name);
+                skipped.Add(name + " (can't be restarted from here)");
+            }
+            else
+                skipped.Add((processName.Length > 0 ? processName : "process " + pid) + (path is null ? " (no access)" : " (part of Windows)"));
         }
         // Fork: only apps with a window of their own are restarted. A helper with no window (a browser's web view,
         // a background host) is started again by its app, and restarting it on its own would open a bare copy.
         foreach (string entry in stragglers.Keys.ToList())
             if (!HasVisibleWindow(AppProcessIds(entry, stragglerNames[entry], stragglerPids[entry])))
             {
-                AppLogger.Log($"[GPU follow] {stragglers[entry]} has no window of its own; left for its app to restart.");
+                skipped.Add(stragglers[entry] + " (no window of its own)");
                 stragglers.Remove(entry);
             }
         // Fork: an app restarted automatically isn't restarted again within a few minutes. (Brave and Settings were
@@ -321,12 +341,12 @@ public partial class MainViewModel
             foreach (string entry in stragglers.Keys.ToList())
                 if (RestartedRecently(entry, now))
                 {
-                    AppLogger.Log($"[GPU follow] {stragglers[entry]} was restarted a moment ago; left as it is.");
+                    skipped.Add(stragglers[entry] + " (restarted a moment ago)");
                     stragglers.Remove(entry);
                 }
             if (restartExplorer && RestartedRecently(ExplorerRestartKey, now))
             {
-                AppLogger.Log("[GPU follow] Windows Explorer was restarted a moment ago; left as it is.");
+                skipped.Add("explorer (restarted a moment ago)");
                 restartExplorer = false;
             }
         }
@@ -336,6 +356,9 @@ public partial class MainViewModel
             AppLogger.Error("[GPU follow] Windows Explorer is copying files; it isn't restarted now.");
             restartExplorer = false;
         }
+        if (skipped.Count > 0)
+            AppLogger.Error((toRtx ? "[GPU follow] " : "[Move off RTX] ") + (secondSweep ? "Second look: " : "")
+                + "left on " + (toRtx ? "Intel" : "the RTX") + ": " + string.Join(", ", skipped));
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
         if (restartExplorer)
         {
@@ -360,6 +383,7 @@ public partial class MainViewModel
         if (ask && !await AskOnUiAsync(message, "Restart apps")) return;
         if (!ask)
             AppLogger.Error((toRtx ? "[GPU follow] Restarting automatically on the RTX: " : "[Move off RTX] Restarting automatically on the integrated GPU: ")
+                + (secondSweep ? "(second look) " : "")
                 + string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)));
 
         // Moving off the RTX while apps are kept on Intel: set them to Power saving first, so they start on Intel.

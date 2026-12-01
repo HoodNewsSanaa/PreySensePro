@@ -830,6 +830,8 @@ public class ForkModeExtrasTests
         Assert.IsFalse(MainViewModel.WithinRestartCooldown(at, at + MainViewModel.RestartCooldown));
         Assert.IsFalse(MainViewModel.WithinRestartCooldown(at, at.AddSeconds(-5)), "Clock went back: not recent.");
         Assert.AreEqual(TimeSpan.FromSeconds(15), MainViewModel.StartupSweepDelay);
+        // The second look after a GPU switch runs well inside the cooldown, so it never restarts an app twice.
+        Assert.IsTrue(MainViewModel.SecondSweepDelay < MainViewModel.RestartCooldown);
 
         // Power plan values from before PreySense's are saved one per line and read back the same.
         var setting = PreySense.Mode.CpuMaxProcessorState.PerformanceCores;
