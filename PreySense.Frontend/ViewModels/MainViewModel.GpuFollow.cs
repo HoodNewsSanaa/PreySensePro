@@ -157,16 +157,7 @@ public partial class MainViewModel
                 }
                 // Fork: with the RTX driving the screen there is never a reason to leave an app on Intel (each of its
                 // frames is copied across), so apps move to the RTX without asking.
-                bool ask = AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode));
-                await OfferToMoveStragglersAsync(toRtx, ask);
-                // Fork: a second look a little later, for apps that were still moving between the GPUs at the first one
-                // (Chromium-based apps follow the screen to the other GPU by themselves, some seconds after a switch).
-                // Only when nothing asks: a second prompt would just repeat the first.
-                if (ask) return;
-                await Task.Delay(SecondSweepDelay);
-                if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
-                if (ScreenOnRtxNow() != toRtx) return; // the screen moved again meanwhile
-                await OfferToMoveStragglersAsync(toRtx, ask: false, secondSweep: true);
+                await MoveAppsUntilCleanAsync(toRtx, AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode)), generation);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -194,7 +185,7 @@ public partial class MainViewModel
                 if (_disposed || generation != Volatile.Read(ref _gpuFollowGeneration)) return; // a switch took over
                 await WaitForGpuSwitchToSettleAsync();
                 if (_disposed || _lastScreenOnRtx != true) return;
-                await OfferToMoveStragglersAsync(toRtx: true, ask: false);
+                await MoveAppsUntilCleanAsync(toRtx: true, ask: false, generation);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -249,7 +240,7 @@ public partial class MainViewModel
                 await Task.Delay(TimeSpan.FromSeconds(3)); // let the mode switch finish first
                 if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
                 if (ScreenOnRtxNow() || PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != false) return;
-                await OfferToMoveStragglersAsync(toRtx: false, ask: !AutoMoveAppsOffRtxFor(ActivePowerMode));
+                await MoveAppsUntilCleanAsync(toRtx: false, ask: !AutoMoveAppsOffRtxFor(ActivePowerMode), generation);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -257,21 +248,79 @@ public partial class MainViewModel
 
     /// <param name="ask">False for a mode set to move apps off the RTX automatically: they are restarted without a
     /// prompt (each is closed as with its own close button, so an app with unsaved work can still keep itself open).</param>
-    /// <summary>Fork: how long after a GPU switch the second look for apps on the wrong GPU runs.</summary>
-    internal static readonly TimeSpan SecondSweepDelay = TimeSpan.FromSeconds(20);
+    /// <summary>Fork: how often the apps are checked again while some are still on the wrong GPU.</summary>
+    internal static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// Fork: checking goes on at least this long, also when the first look is clean: Chromium-based apps (Claude,
+    /// browsers) follow the screen to the other GPU by themselves some seconds after a switch, or don't.
+    /// </summary>
+    internal static readonly TimeSpan SweepMinWatch = TimeSpan.FromSeconds(30);
+    /// <summary>Fork: checking stops after this long whatever is left, so a stuck case can't keep it running.</summary>
+    internal static readonly TimeSpan SweepTimeLimit = TimeSpan.FromMinutes(3);
+    /// <summary>Fork: an app that goes straight back to the wrong GPU is restarted at most this often per switch.</summary>
+    internal const int MaxRestartsPerSweep = 2;
 
-    private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true, bool secondSweep = false)
+    /// <summary>Fork: one round of checks after a switch: the restarts done, and what the user agreed to.</summary>
+    private sealed class AppSweep
     {
+        public readonly Dictionary<string, int> Restarts = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>"Ask first": the apps the user agreed to move (later checks restart only these, without asking).</summary>
+        public HashSet<string>? Approved;
+        public bool Declined;
+        public string? LastSkipped;
+        public int Check;
+    }
+
+    /// <summary>Fork: done when a check found nothing left to restart and the first moments after a switch are over.</summary>
+    internal static bool SweepDone(int restarted, TimeSpan elapsed) => restarted == 0 && elapsed >= SweepMinWatch;
+
+    /// <summary>
+    /// Fork: checks for apps on the wrong GPU and restarts them, again every <see cref="SweepInterval"/> until a check
+    /// finds nothing left to restart (each app at most <see cref="MaxRestartsPerSweep"/> times; what can't be moved
+    /// doesn't count), and then stops. Stops early on another switch or when the screen moves to the other GPU.
+    /// </summary>
+    private async Task MoveAppsUntilCleanAsync(bool toRtx, bool ask, int generation)
+    {
+        var sweep = new AppSweep();
+        var started = Stopwatch.StartNew();
+        string tag = toRtx ? "[GPU follow] " : "[Move off RTX] ";
+        while (true)
+        {
+            int restarted = await OfferToMoveStragglersAsync(toRtx, ask, sweep);
+            if (sweep.Declined) return;
+            if (SweepDone(restarted, started.Elapsed))
+            {
+                if (sweep.Restarts.Count > 0)
+                    AppLogger.Error(tag + $"Done after {sweep.Check + 1} checks: "
+                        + string.Join(", ", sweep.Restarts.Select(r => $"{ShortAppName(r.Key)} x{r.Value}")));
+                return;
+            }
+            if (started.Elapsed + SweepInterval > SweepTimeLimit)
+            {
+                AppLogger.Error(tag + "Stopped checking after 3 minutes; some apps are still on the wrong GPU.");
+                return;
+            }
+            sweep.Check++;
+            await Task.Delay(SweepInterval);
+            if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
+            if (ScreenOnRtxNow() != toRtx) return; // the screen moved again meanwhile
+        }
+    }
+
+    /// <returns>How many apps (Explorer included) were restarted; 0 when nothing was left to restart.</returns>
+    private async Task<int> OfferToMoveStragglersAsync(bool toRtx, bool ask = true, AppSweep? sweep = null)
+    {
+        bool later = sweep is { Check: > 0 };
         // "Don't move apps" is about moving them off the RTX; apps always follow the screen onto it.
         if (!toRtx && NeverMoveAppsFor(ActivePowerMode))
         {
             AppLogger.Log($"[GPU follow] {GetModeTitle(ActivePowerMode)} is set not to move apps between the GPUs.");
-            return;
+            return 0;
         }
         var nvidia = RtxGuard.NvidiaAdapterLuids();
-        if (nvidia.Count == 0) return;
+        if (nvidia.Count == 0) return 0;
         var pairs = RtxGuard.ProcessesByAdapter();
-        if (pairs is null) return;
+        if (pairs is null) return 0;
 
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var stragglers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // exe path → name
@@ -335,19 +384,36 @@ public partial class MainViewModel
             }
         // Fork: an app restarted automatically isn't restarted again within a few minutes. (Brave and Settings were
         // restarted twice, 25 s apart, when a second switch or sweep followed the first.)
-        if (!ask)
+        // Within one round of checks, each app is restarted at most MaxRestartsPerSweep times instead: one that goes
+        // straight back won't stay off by restarting it again. "Ask first": later checks restart only what was agreed.
+        if (sweep?.Approved is { } approved)
+            foreach (string entry in stragglers.Keys.Where(e => !approved.Contains(e)).ToList())
+                stragglers.Remove(entry);
+        if (!ask || sweep?.Approved is not null)
         {
             DateTime now = DateTime.UtcNow;
             foreach (string entry in stragglers.Keys.ToList())
-                if (RestartedRecently(entry, now))
+            {
+                int times = sweep?.Restarts.GetValueOrDefault(entry) ?? 0;
+                if (times >= MaxRestartsPerSweep)
+                {
+                    skipped.Add(stragglers[entry] + $" (won't stay off: restarted {times} times)");
+                    stragglers.Remove(entry);
+                }
+                else if (times == 0 && RestartedRecently(entry, now))
                 {
                     skipped.Add(stragglers[entry] + " (restarted a moment ago)");
                     stragglers.Remove(entry);
                 }
-            if (restartExplorer && RestartedRecently(ExplorerRestartKey, now))
+            }
+            if (restartExplorer)
             {
-                skipped.Add("explorer (restarted a moment ago)");
-                restartExplorer = false;
+                int times = sweep?.Restarts.GetValueOrDefault(ExplorerRestartKey) ?? 0;
+                if (times >= MaxRestartsPerSweep || (times == 0 && RestartedRecently(ExplorerRestartKey, now)))
+                {
+                    skipped.Add(times > 0 ? $"explorer (won't stay off: restarted {times} times)" : "explorer (restarted a moment ago)");
+                    restartExplorer = false;
+                }
             }
         }
         // Fork: restarting Explorer ends a file copy or move it is running, so it waits for the next switch.
@@ -356,23 +422,28 @@ public partial class MainViewModel
             AppLogger.Error("[GPU follow] Windows Explorer is copying files; it isn't restarted now.");
             restartExplorer = false;
         }
-        if (skipped.Count > 0)
-            AppLogger.Error((toRtx ? "[GPU follow] " : "[Move off RTX] ") + (secondSweep ? "Second look: " : "")
-                + "left on " + (toRtx ? "Intel" : "the RTX") + ": " + string.Join(", ", skipped));
+        // Logged when it changes, not at every check.
+        string skippedText = string.Join(", ", skipped);
+        if (skipped.Count > 0 && skippedText != sweep?.LastSkipped)
+            AppLogger.Error((toRtx ? "[GPU follow] " : "[Move off RTX] ") + (later ? $"Check {sweep!.Check + 1}: " : "")
+                + "left on " + (toRtx ? "Intel" : "the RTX") + ": " + skippedText);
+        if (sweep is not null) sweep.LastSkipped = skippedText;
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
         if (restartExplorer)
         {
             AppLogger.Error("[GPU follow] Restarting Windows Explorer on the RTX.");
             NoteRestarted(ExplorerRestartKey);
+            if (sweep is not null) sweep.Restarts[ExplorerRestartKey] = sweep.Restarts.GetValueOrDefault(ExplorerRestartKey) + 1;
             await Task.Run(RestartExplorer);
         }
         string byHandText = byHand.Count == 0 ? "" :
             LocalizationService.Format("Close and reopen these to move them: {0}.", string.Join(", ", byHand));
+        int explorerRestarted = restartExplorer ? 1 : 0;
         if (stragglers.Count == 0)
         {
-            if (byHandText.Length > 0) SetDiagnosticFromAnyThread(byHandText);
+            if (byHandText.Length > 0 && !later) SetDiagnosticFromAnyThread(byHandText);
             else if (restartExplorer) SetDiagnosticFromAnyThread(LocalizationService.Format("Apps restarted on {0}.", gpuName));
-            return;
+            return explorerRestarted;
         }
 
         string otherName = LocalizationService.Translate(toRtx ? "the integrated GPU" : "the RTX");
@@ -380,10 +451,18 @@ public partial class MainViewModel
             "These apps are still running on {0}: {1}. Restart them so they move to {2}? They will close and open again, so save your work first.",
             otherName, string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)), gpuName);
         if (byHandText.Length > 0) message += "\n\n" + byHandText;
-        if (ask && !await AskOnUiAsync(message, "Restart apps")) return;
-        if (!ask)
+        if (ask && sweep?.Approved is null)
+        {
+            if (!await AskOnUiAsync(message, "Restart apps"))
+            {
+                if (sweep is not null) sweep.Declined = true;
+                return explorerRestarted;
+            }
+            if (sweep is not null) sweep.Approved = new HashSet<string>(stragglers.Keys, StringComparer.OrdinalIgnoreCase);
+        }
+        else
             AppLogger.Error((toRtx ? "[GPU follow] Restarting automatically on the RTX: " : "[Move off RTX] Restarting automatically on the integrated GPU: ")
-                + (secondSweep ? "(second look) " : "")
+                + (later ? $"(check {sweep!.Check + 1}) " : "")
                 + string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)));
 
         // Moving off the RTX while apps are kept on Intel: set them to Power saving first, so they start on Intel.
@@ -394,12 +473,15 @@ public partial class MainViewModel
         foreach (var (path, name) in stragglers)
         {
             NoteRestarted(path);
+            if (sweep is not null) sweep.Restarts[path] = sweep.Restarts.GetValueOrDefault(path) + 1;
             if (!await Task.Run(() => RestartApp(path))) notRestarted.Add(name);
         }
         string result = notRestarted.Count == 0
             ? LocalizationService.Format("Apps restarted on {0}.", gpuName)
             : LocalizationService.Format("Close these from their tray icon to move them: {0}.", string.Join(", ", notRestarted));
         SetDiagnosticFromAnyThread(byHandText.Length > 0 ? result + " " + byHandText : result);
+        // An app that wouldn't close isn't counted: checking again would only ask it to close again.
+        return stragglers.Count - notRestarted.Count + explorerRestarted;
     }
 
     /// <summary>
