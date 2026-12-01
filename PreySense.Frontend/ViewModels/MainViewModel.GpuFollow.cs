@@ -435,6 +435,7 @@ public partial class MainViewModel
             NoteRestarted(ExplorerRestartKey);
             if (sweep is not null) sweep.Restarts[ExplorerRestartKey] = sweep.Restarts.GetValueOrDefault(ExplorerRestartKey) + 1;
             await Task.Run(RestartExplorer);
+            _ = Task.Run(RestoreNvidiaTrayIconAfterExplorer);
         }
         string byHandText = byHand.Count == 0 ? "" :
             LocalizationService.Format("Close and reopen these to move them: {0}.", string.Join(", ", byHand));
@@ -618,6 +619,36 @@ public partial class MainViewModel
         }
         try { Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true }); }
         catch (Exception ex) { AppLogger.Error("[GPU follow] Could not start Windows Explorer: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Fork: after Explorer restarts, the taskbar is new and every tray icon must be added again by its program.
+    /// NVIDIA's display container doesn't do that (its GPU activity icon was gone), so once the taskbar is back it's
+    /// restarted, only when its icon is turned on and the service is running.
+    /// </summary>
+    private void RestoreNvidiaTrayIconAfterExplorer()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\NVIDIA Corporation\Global\CoprocManager");
+            if (key?.GetValue("ShowTrayIcon") is not int shown || shown == 0) return;
+            for (int waited = 0; waited < 40 && FindWindow("Shell_TrayWnd", null) == IntPtr.Zero; waited++)
+                Thread.Sleep(250);
+            Thread.Sleep(TimeSpan.FromSeconds(3)); // let the taskbar finish starting
+            if (GpuSwitchUnsettled()) return; // never next to a display switch
+            using var service = new System.ServiceProcess.ServiceController(RtxGuard.DisplayContainerService);
+            if (service.Status != System.ServiceProcess.ServiceControllerStatus.Running) return;
+            service.Stop();
+            service.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+            service.Start();
+            service.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
+            AppLogger.Error("[GPU follow] Restarted NVIDIA's display container so its tray icon comes back.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[GPU follow] NVIDIA tray icon: " + ex.Message);
+            try { RtxGuard.StartAndWait(RtxGuard.DisplayContainerService, TimeSpan.FromSeconds(15)); } catch { }
+        }
     }
 
     /// <summary>

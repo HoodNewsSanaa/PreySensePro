@@ -245,6 +245,12 @@ public class RtxWakeTracingTests
         Assert.IsTrue(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(1, 0));
         Assert.IsFalse(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(2, 1), "Picked by hand meanwhile.");
         Assert.IsFalse(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(0, 0));
+        // On battery the GPU mode waits for the charger; picked by hand meanwhile, it's forgotten.
+        Assert.AreEqual(MainViewModel.GpuRestoreStep.None, MainViewModel.GpuRestoreFor(null, 0, onBattery: false));
+        Assert.AreEqual(MainViewModel.GpuRestoreStep.WaitForCharger, MainViewModel.GpuRestoreFor(2, 0, onBattery: true));
+        Assert.AreEqual(MainViewModel.GpuRestoreStep.Restore, MainViewModel.GpuRestoreFor(2, 0, onBattery: false));
+        Assert.AreEqual(MainViewModel.GpuRestoreStep.Forget, MainViewModel.GpuRestoreFor(2, 1, onBattery: true));
+        Assert.AreEqual(1024 * 1024, PreySense.AppLogger.MaxLogBytes);
         Assert.IsNull(config.General.GpuModeBeforeBatteryMax);
         Assert.IsTrue(config.General.SwitchModeWithPowerSource, "Switching with the power source is on by default.");
     }

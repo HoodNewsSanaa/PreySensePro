@@ -143,7 +143,7 @@ public partial class MainViewModel
                 {
                     // Optimus moves the screen to Intel; once it has settled, OnGpuModeSwitched re-applies what
                     // follows the screen and offers to restart the apps still on the RTX.
-                    try { await _dispatcher.InvokeAsync(() => SetGpuMuxModeAsync((int)DdsDisplayMode.Optimus)).Task.Unwrap(); }
+                    try { await _dispatcher.InvokeAsync(() => SetGpuModeAutomaticallyAsync((int)DdsDisplayMode.Optimus)).Task.Unwrap(); }
                     finally { _gpuSwitchQueued = false; }
                 }
                 await WaitForGpuSwitchToSettleAsync();
@@ -156,9 +156,11 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// Fork: called once a mode other than Battery Max is confirmed. If Battery Max had switched the GPU mode to
-    /// Optimus, the GPU mode from before (Auto or dGPU Only) comes back, unless a GPU mode was picked by hand since.
-    /// (After a power cut Battery Max took the screen to Intel, and nothing gave it back when power returned.)
+    /// Fork: called once a mode other than Battery Max is confirmed, and when the laptop is plugged in. If Battery Max
+    /// had switched the GPU mode to Optimus, the GPU mode from before (Auto or dGPU Only) comes back, unless a GPU mode
+    /// was picked by hand since. On battery it waits for the charger: leaving Battery Max for Eco while unplugged
+    /// mustn't put the screen on the RTX. (After a power cut Battery Max took the screen to Intel, and nothing gave it
+    /// back when power returned.)
     /// </summary>
     private void RestoreGpuModeAfterBatteryMax(byte mode)
     {
@@ -172,9 +174,16 @@ public partial class MainViewModel
             now = config.Session.GpuModePreference;
         }
         catch { return; }
-        if (saved is not int target) return;
+        var step = GpuRestoreFor(saved, now, _currentPowerSource == PowerSourceKind.Battery);
+        if (step == GpuRestoreStep.None) return;
+        if (step == GpuRestoreStep.WaitForCharger)
+        {
+            AppLogger.Error($"[Battery Max] {GetModeTitle(mode)} on battery: {GetGpuModeName(saved!.Value)} comes back when plugged in.");
+            return;
+        }
         TuningStore.Update(cfg => cfg.General.GpuModeBeforeBatteryMax = null);
-        if (!ShouldRestoreGpuModeAfterBatteryMax(target, now)) return;
+        if (step == GpuRestoreStep.Forget) return;
+        int target = saved!.Value;
         AppLogger.Error($"[Battery Max] {GetModeTitle(mode)}: GPU mode back to {GetGpuModeName(target)}.");
         _ = Task.Run(async () =>
         {
@@ -182,10 +191,49 @@ public partial class MainViewModel
             {
                 await Task.Delay(TimeSpan.FromSeconds(1)); // let the mode switch itself finish first
                 if (_disposed || ActivePowerMode == ProfileManager.BatteryMax) return;
-                await _dispatcher.InvokeAsync(() => SetGpuMuxModeAsync(target)).Task.Unwrap();
+                await _dispatcher.InvokeAsync(() => SetGpuModeAutomaticallyAsync(target)).Task.Unwrap();
             }
             catch (Exception ex) { AppLogger.Error("[Battery Max] GPU mode restore failed: " + ex.Message); }
         });
+    }
+
+    internal enum GpuRestoreStep { None, WaitForCharger, Forget, Restore }
+
+    /// <summary>
+    /// Fork: what happens to the GPU mode Battery Max switched away from: nothing saved, wait for the charger, forget it
+    /// (a GPU mode was picked since), or put it back.
+    /// </summary>
+    internal static GpuRestoreStep GpuRestoreFor(int? saved, int current, bool onBattery)
+    {
+        if (saved is not int target) return GpuRestoreStep.None;
+        if (!ShouldRestoreGpuModeAfterBatteryMax(target, current)) return GpuRestoreStep.Forget;
+        return onBattery ? GpuRestoreStep.WaitForCharger : GpuRestoreStep.Restore;
+    }
+
+    /// <summary>Fork: true while PreySense itself switches the GPU mode (Battery Max), not the GPU tiles.</summary>
+    private bool _gpuSwitchAutomatic;
+
+    /// <summary>Fork: a GPU mode switch PreySense makes by itself; it doesn't count as one picked by hand.</summary>
+    private async Task SetGpuModeAutomaticallyAsync(int mode)
+    {
+        _gpuSwitchAutomatic = true;
+        try { await SetGpuMuxModeAsync(mode); }
+        finally { _gpuSwitchAutomatic = false; }
+    }
+
+    /// <summary>
+    /// Fork: a GPU mode picked by hand wins over the one Battery Max would put back: the pending restore is dropped.
+    /// </summary>
+    private void ForgetGpuRestoreForHandPick(int picked)
+    {
+        if (_gpuSwitchAutomatic || TuningConfigurationReader is not null) return;
+        try
+        {
+            if (TuningStore.GetCurrent().General.GpuModeBeforeBatteryMax is not int saved) return;
+            TuningStore.Update(cfg => cfg.General.GpuModeBeforeBatteryMax = null);
+            AppLogger.Error($"[Battery Max] {GetGpuModeName(picked)} picked by hand: {GetGpuModeName(saved)} won't be put back.");
+        }
+        catch { }
     }
 
     /// <summary>Only Auto or dGPU Only come back, and only while the GPU mode is still the Optimus Battery Max set.</summary>

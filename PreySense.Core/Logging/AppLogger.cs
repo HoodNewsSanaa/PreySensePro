@@ -12,6 +12,10 @@ namespace PreySense
         private static StreamWriter? _writer;
         private static string _activeLogPath = LogPath;
 
+        /// <summary>Fork: past this size the log moves to debug.old.log (one older file is kept) and starts afresh.</summary>
+        internal const long MaxLogBytes = 1024 * 1024;
+        private static int _linesSinceSizeCheck;
+
         public static void Log(string message)
         {
             if (!IsError(message))
@@ -63,6 +67,11 @@ namespace PreySense
                     }
                     _writer.WriteLine(logLine);
                     System.Diagnostics.Debug.WriteLine(logLine);
+                    if (++_linesSinceSizeCheck >= 50 || _writer.BaseStream.Length > MaxLogBytes)
+                    {
+                        _linesSinceSizeCheck = 0;
+                        if (_writer.BaseStream.Length > MaxLogBytes) RotateLocked();
+                    }
                 }
                 catch
                 {
@@ -70,6 +79,19 @@ namespace PreySense
                     _writer = null;
                 }
             }
+        }
+
+        /// <summary>Fork: keeps the log from growing without end: the current one becomes debug.old.log.</summary>
+        private static void RotateLocked()
+        {
+            try
+            {
+                _writer?.Dispose();
+                _writer = null;
+                string old = Path.Combine(Path.GetDirectoryName(_activeLogPath) ?? "", "debug.old.log");
+                File.Move(_activeLogPath, old, overwrite: true);
+            }
+            catch { }
         }
 
         public static void Clear()

@@ -169,6 +169,7 @@ namespace PreySense.Frontend.ViewModels
                 _ => -1
             };
             if (muxVal < 0 || muxVal > 2) return;
+            ForgetGpuRestoreForHandPick(muxVal); // Fork
 
             if (IsBiosDiscreteGpuActive)
             {

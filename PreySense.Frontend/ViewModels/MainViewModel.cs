@@ -120,6 +120,8 @@ namespace PreySense.Frontend.ViewModels
             _lastAcState = onAc;
             AppLogger.Log($"Power source transition: {source}; applying {(onAc ? "AC" : "battery")} profile.");
             ApplyPowerProfileForSource(source);
+            // Fork: a GPU mode Battery Max switched away from, kept while on battery, comes back on the charger.
+            if (onAc && ActivePowerMode != PreySense.Mode.ProfileManager.BatteryMax) RestoreGpuModeAfterBatteryMax(ActivePowerMode);
         }
 
         public MainViewModel(IHardwareService hw)
