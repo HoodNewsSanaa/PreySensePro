@@ -497,10 +497,23 @@ public partial class MainViewModel
         try
         {
             string name = ShortAppName(path);
-            string message = PreySense.Frontend.Services.LocalizationService.Format(
-                "{0} has kept the RTX awake for over a minute. Restart it so it moves to the integrated GPU? It will close and open again, so save your work first.",
-                name);
-            if (!await AskOnUiAsync(message, "Restart app")) return;
+            // Fork: the mode's "Move apps off the RTX" choice applies here too: "Don't move apps" never offers, and
+            // "Automatically" restarts it without asking (once per few minutes, like the other automatic restarts).
+            byte mode = ActivePowerMode;
+            if (NeverMoveAppsFor(mode)) return;
+            if (AutoMoveAppsOffRtxFor(mode))
+            {
+                if (RestartedRecently(path, DateTime.UtcNow)) return;
+                AppLogger.Error($"[RTX guard] {name} kept the RTX awake for over a minute; restarting it on the integrated GPU.");
+                NoteRestarted(path);
+            }
+            else
+            {
+                string message = PreySense.Frontend.Services.LocalizationService.Format(
+                    "{0} has kept the RTX awake for over a minute. Restart it so it moves to the integrated GPU? It will close and open again, so save your work first.",
+                    name);
+                if (!await AskOnUiAsync(message, "Restart app")) return;
+            }
             // Still guarded with the screen on Intel? Otherwise moving it would be wrong now.
             if (!(_rtxGuardActive || _autoMoveActive) || ScreenOnRtxNow()) return;
             SetPowerSavingBeforeRestart(new List<string> { path });
