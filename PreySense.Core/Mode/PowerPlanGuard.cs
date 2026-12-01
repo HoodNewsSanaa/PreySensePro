@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -35,6 +37,7 @@ namespace PreySense.Mode
         {
             lock (Gate)
             {
+                LoadOriginalsLocked();
                 bool ok = WriteLocked(setting, value, value, required);
                 Held[setting] = value;
                 StartWatchLocked();
@@ -47,6 +50,7 @@ namespace PreySense.Mode
         {
             lock (Gate)
             {
+                LoadOriginalsLocked();
                 Held.Remove(setting);
                 if (Held.Count == 0) StopWatchLocked();
                 if (acValue is null && dcValue is null)
@@ -110,7 +114,90 @@ namespace PreySense.Mode
             return overlays.Distinct().ToList();
         }
 
+        /// <summary>
+        /// Fork: where the plans' and overlays' own values are kept between runs. Without it a restart, crash or power
+        /// cut forgot them, and the next release could only write the caller's values to the active plan: the other
+        /// plans kept PreySense's values for good.
+        /// </summary>
+        internal static string OriginalsPath =
+            Path.Combine(PreySense.Core.Configuration.ConfigurationService.DefaultConfigDirectory, "power-plan-originals.txt");
+
+        private static bool _originalsLoaded;
+
+        /// <summary>One line per value: kind (plan/overlay), scheme, subgroup, setting, AC, DC, name.</summary>
+        internal static string FormatOriginal(string kind, Guid scheme, PowerPlanSetting setting, uint? ac, uint? dc) =>
+            string.Join("|", kind, scheme.ToString("D"), setting.Subgroup.ToString("D"), setting.Setting.ToString("D"),
+                ac?.ToString(CultureInfo.InvariantCulture) ?? "", dc?.ToString(CultureInfo.InvariantCulture) ?? "",
+                setting.Name.Replace("|", "/"));
+
+        internal static bool TryParseOriginal(string line, out string kind, out Guid scheme, out PowerPlanSetting setting,
+            out uint? ac, out uint? dc)
+        {
+            kind = ""; scheme = Guid.Empty; setting = default; ac = dc = null;
+            var parts = line.Split('|');
+            if (parts.Length < 7 || (parts[0] != "plan" && parts[0] != "overlay")) return false;
+            if (!Guid.TryParse(parts[1], out scheme) || !Guid.TryParse(parts[2], out Guid sub) || !Guid.TryParse(parts[3], out Guid id))
+                return false;
+            uint value;
+            if (parts[4].Length > 0) { if (!uint.TryParse(parts[4], NumberStyles.None, CultureInfo.InvariantCulture, out value)) return false; ac = value; }
+            if (parts[5].Length > 0) { if (!uint.TryParse(parts[5], NumberStyles.None, CultureInfo.InvariantCulture, out value)) return false; dc = value; }
+            kind = parts[0];
+            setting = new PowerPlanSetting(sub, id, parts[6]);
+            return true;
+        }
+
+        /// <summary>
+        /// Fork: once per run, the own values saved by an earlier run come back into memory (not written: the held
+        /// values stay until released, and then each plan gets its own value back).
+        /// </summary>
+        private static void LoadOriginalsLocked()
+        {
+            if (_originalsLoaded) return;
+            _originalsLoaded = true;
+            try
+            {
+                if (!File.Exists(OriginalsPath)) return;
+                int loaded = 0;
+                foreach (string line in File.ReadAllLines(OriginalsPath))
+                {
+                    if (!TryParseOriginal(line, out string kind, out Guid scheme, out var setting, out uint? ac, out uint? dc)) continue;
+                    var key = (scheme, setting);
+                    if (kind == "plan" ? PlanOriginals.TryAdd(key, (ac, dc)) : OverlayOriginals.TryAdd(key, (ac, dc))) loaded++;
+                }
+                if (loaded > 0) AppLogger.Log($"[Power plan] {loaded} power plan values from before PreySense's settings were read back.");
+            }
+            catch (Exception ex) { AppLogger.Error("[Power plan] Could not read the saved power plan values: " + ex.Message); }
+        }
+
+        private static void SaveOriginalsLocked()
+        {
+            try
+            {
+                if (PlanOriginals.Count == 0 && OverlayOriginals.Count == 0)
+                {
+                    if (File.Exists(OriginalsPath)) File.Delete(OriginalsPath);
+                    return;
+                }
+                var lines = PlanOriginals.Select(p => FormatOriginal("plan", p.Key.Scheme, p.Key.Setting, p.Value.Ac, p.Value.Dc))
+                    .Concat(OverlayOriginals.Select(o => FormatOriginal("overlay", o.Key.Overlay, o.Key.Setting, o.Value.Ac, o.Value.Dc)));
+                string temp = OriginalsPath + ".tmp";
+                File.WriteAllLines(temp, lines);
+                File.Move(temp, OriginalsPath, overwrite: true);
+            }
+            catch (Exception ex) { AppLogger.Error("[Power plan] Could not save the power plan values: " + ex.Message); }
+        }
+
         private static bool WriteLocked(PowerPlanSetting setting, uint? ac, uint? dc, bool required, bool releasing = false)
+        {
+            int saved = PlanOriginals.Count + OverlayOriginals.Count;
+            try { return WriteSchemesLocked(setting, ac, dc, required, releasing); }
+            finally
+            {
+                if (PlanOriginals.Count + OverlayOriginals.Count != saved) SaveOriginalsLocked();
+            }
+        }
+
+        private static bool WriteSchemesLocked(PowerPlanSetting setting, uint? ac, uint? dc, bool required, bool releasing)
         {
             if (!TryGetActiveScheme(out Guid scheme)) return false;
             bool ok;
@@ -157,6 +244,13 @@ namespace PreySense.Mode
         }
 
         private static void ForgetOverlayOriginalsLocked(PowerPlanSetting setting)
+        {
+            int saved = PlanOriginals.Count + OverlayOriginals.Count;
+            ForgetLocked(setting);
+            if (PlanOriginals.Count + OverlayOriginals.Count != saved) SaveOriginalsLocked();
+        }
+
+        private static void ForgetLocked(PowerPlanSetting setting)
         {
             foreach (var key in OverlayOriginals.Keys.Where(k => k.Setting == setting).ToList())
                 OverlayOriginals.Remove(key);

@@ -48,6 +48,34 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>Fork: plugging in or unplugging switches to that power source's mode (Settings).</summary>
+    public bool SwitchModeWithPowerSource
+    {
+        get
+        {
+            try { return TuningStore.GetCurrent().General.SwitchModeWithPowerSource; }
+            catch { return true; }
+        }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ToggleSwitchModeWithPowerSource()
+    {
+        bool enabled = !SwitchModeWithPowerSource;
+        try { TuningStore.Update(cfg => cfg.General.SwitchModeWithPowerSource = enabled); }
+        catch (Exception ex)
+        {
+            DiagnosticMessage = $"Could not save the setting: {ex.Message}";
+            return;
+        }
+        OnPropertyChanged(nameof(SwitchModeWithPowerSource));
+        DiagnosticMessage = enabled
+            ? "Plugging in or unplugging switches to the mode chosen for that power source."
+            : "The mode stays the same when you plug in or unplug.";
+        // Turned back on: go to this power source's mode now.
+        if (enabled) ApplyPowerProfileForSource(_currentPowerSource);
+    }
+
     /// <summary>True when this mode is Battery Max and "Battery Max on Intel only" is on.</summary>
     internal static bool BatteryMaxOnIntel(PreySenseConfig config, byte mode) =>
         mode == ProfileManager.BatteryMax && config.General.BatteryMaxIntelOnly;
@@ -99,7 +127,10 @@ public partial class MainViewModel
         if (switching)
         {
             _gpuSwitchQueued = true;
-            AppLogger.Log("[Battery Max] Switching the GPU mode to Optimus.");
+            // Remembered so leaving Battery Max can put the screen back where it was.
+            if (preference is 1 or 2)
+                TuningStore.Update(cfg => cfg.General.GpuModeBeforeBatteryMax ??= preference);
+            AppLogger.Error("[Battery Max] Switching the GPU mode to Optimus.");
         }
         _ = Task.Run(async () =>
         {
@@ -123,6 +154,42 @@ public partial class MainViewModel
             finally { _gpuSwitchQueued = false; }
         });
     }
+
+    /// <summary>
+    /// Fork: called once a mode other than Battery Max is confirmed. If Battery Max had switched the GPU mode to
+    /// Optimus, the GPU mode from before (Auto or dGPU Only) comes back, unless a GPU mode was picked by hand since.
+    /// (After a power cut Battery Max took the screen to Intel, and nothing gave it back when power returned.)
+    /// </summary>
+    private void RestoreGpuModeAfterBatteryMax(byte mode)
+    {
+        if (TuningConfigurationReader is not null || _dispatcher is null || _hw is not ProductionHardwareService) return; // tests
+        int? saved;
+        int now;
+        try
+        {
+            var config = TuningStore.GetCurrent();
+            saved = config.General.GpuModeBeforeBatteryMax;
+            now = config.Session.GpuModePreference;
+        }
+        catch { return; }
+        if (saved is not int target) return;
+        TuningStore.Update(cfg => cfg.General.GpuModeBeforeBatteryMax = null);
+        if (!ShouldRestoreGpuModeAfterBatteryMax(target, now)) return;
+        AppLogger.Error($"[Battery Max] {GetModeTitle(mode)}: GPU mode back to {GetGpuModeName(target)}.");
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1)); // let the mode switch itself finish first
+                if (_disposed || ActivePowerMode == ProfileManager.BatteryMax) return;
+                await _dispatcher.InvokeAsync(() => SetGpuMuxModeAsync(target)).Task.Unwrap();
+            }
+            catch (Exception ex) { AppLogger.Error("[Battery Max] GPU mode restore failed: " + ex.Message); }
+        });
+    }
+
+    /// <summary>Only Auto or dGPU Only come back, and only while the GPU mode is still the Optimus Battery Max set.</summary>
+    internal static bool ShouldRestoreGpuModeAfterBatteryMax(int saved, int current) => saved is 1 or 2 && current == 0;
 
     /// <summary>The screen's lowest refresh rate, read now (the list depends on which GPU drives it).</summary>
     private async Task SetLowestRefreshRateAsync()

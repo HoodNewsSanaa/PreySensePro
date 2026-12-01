@@ -34,7 +34,10 @@ namespace PreySense.Frontend.Services
             {
                 var session = ConfigurationService.Instance.GetCurrent().Session;
                 using var wmi = new WmiController();
-                byte? mode = ModeFor(wmi.ReadPowerSource(), session.AcPowerMode, session.BatteryPowerMode);
+                // Fork: with switching off, the last mode comes back at boot, whatever the power source.
+                byte? mode = ConfigurationService.Instance.GetCurrent().General.SwitchModeWithPowerSource
+                    ? ModeFor(wmi.ReadPowerSource(), session.AcPowerMode, session.BatteryPowerMode)
+                    : ProfileManager.IsSupportedMode(session.ActivePowerMode) ? session.ActivePowerMode : null;
                 if (mode is null) return 0;
                 byte firmware = ProfileManager.FirmwareMode(mode.Value);
                 if (wmi.TryGetPowerProfile(out byte current) && current == firmware) return 0;

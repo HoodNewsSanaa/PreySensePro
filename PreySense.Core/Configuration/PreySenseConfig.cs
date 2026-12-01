@@ -123,6 +123,18 @@ namespace PreySense.Core.Configuration
         /// </summary>
         public bool BatteryMaxIntelOnly { get; set; } = true;
 
+        /// <summary>
+        /// Fork: the GPU mode (1 = Auto, 2 = dGPU Only) Battery Max switched away from to put the screen on Intel; put
+        /// back when Battery Max ends, unless another GPU mode was picked meanwhile. Null when nothing is pending.
+        /// </summary>
+        public int? GpuModeBeforeBatteryMax { get; set; }
+
+        /// <summary>
+        /// Fork: plugging in or unplugging switches to the mode chosen for that power source. Off keeps the current mode
+        /// until it's changed by hand.
+        /// </summary>
+        public bool SwitchModeWithPowerSource { get; set; } = true;
+
         public string? SkippedUpdateVersion { get; set; }
         public GeneralConfig Clone() => (GeneralConfig)MemberwiseClone();
     }

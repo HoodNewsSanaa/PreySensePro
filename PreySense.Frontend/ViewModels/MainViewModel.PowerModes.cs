@@ -373,6 +373,7 @@ namespace PreySense.Frontend.ViewModels
             NotifyConfirmedPowerMode(mode);
             // Fork: before the extras are queued, so they wait for a GPU switch Battery Max starts.
             if (mode == ProfileManager.BatteryMax) StartBatteryMaxGpuSwitch(mode);
+            else RestoreGpuModeAfterBatteryMax(mode);
             MoveAppsOffRtxIfModeWantsIt(mode);
             if (!await ApplyCpuBoostForModeAsync(mode))
                 DiagnosticMessage = "Mode selected, but CPU boost failed.";
@@ -403,6 +404,8 @@ namespace PreySense.Frontend.ViewModels
         {
             if (source == PowerSourceKind.Unknown || _suppressPowerProfile || _isRestoringSession || _disposed)
                 return;
+            // Fork: Settings can turn off switching modes with the power source.
+            if (!SwitchModeWithPowerSource) return;
 
             byte mode = ProfileManager.SourceProfileMode(ProfileIndexFor(source));
             if (PeekPendingOrActiveMode() == mode)
@@ -420,7 +423,8 @@ namespace PreySense.Frontend.ViewModels
 
         private void RememberSourceProfile(byte mode)
         {
-            if (_suppressPowerProfile)
+            // Fork: with switching off, a mode picked by hand doesn't change the per-source choices.
+            if (_suppressPowerProfile || !SwitchModeWithPowerSource)
                 return;
 
             int index = ProfileManager.SourceProfileIndex(mode);

@@ -71,6 +71,12 @@
                                                       Command="{Binding ToggleSleepInBackgroundCommand}"
                                                       SwitchWidth="92"/>
 
+                            <!-- Fork: plugging in or unplugging switches to that power source's mode. -->
+                            <controls:SettingSwitchRow Title="Switch modes when plugged in or unplugged"
+                                                      IsChecked="{Binding SwitchModeWithPowerSource, Mode=OneWay}"
+                                                      Command="{Binding ToggleSwitchModeWithPowerSourceCommand}"
+                                                      SwitchWidth="92"/>
+
                             <!-- Fork: Battery Max switches to Optimus and keeps everything on Intel. -->
                             <controls:SettingSwitchRow Title="Battery Max on Intel only"
                                                       IsChecked="{Binding IsBatteryMaxIntelOnlyEnabled, Mode=OneWay}"

@@ -824,6 +824,26 @@ public class ForkModeExtrasTests
         Assert.IsFalse(MainViewModel.IsShellExplorer(@"C:\Windows\System32\Taskmgr.exe", win));
         Assert.IsFalse(MainViewModel.IsShellExplorer(null, win));
 
+        // An app restarted automatically isn't restarted again for a few minutes; the startup sweep runs at 15 s.
+        var at = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+        Assert.IsTrue(MainViewModel.WithinRestartCooldown(at, at.AddSeconds(25)));
+        Assert.IsFalse(MainViewModel.WithinRestartCooldown(at, at + MainViewModel.RestartCooldown));
+        Assert.IsFalse(MainViewModel.WithinRestartCooldown(at, at.AddSeconds(-5)), "Clock went back: not recent.");
+        Assert.AreEqual(TimeSpan.FromSeconds(15), MainViewModel.StartupSweepDelay);
+
+        // Power plan values from before PreySense's are saved one per line and read back the same.
+        var setting = PreySense.Mode.CpuMaxProcessorState.PerformanceCores;
+        var scheme = Guid.NewGuid();
+        string line = PreySense.Mode.PowerPlanGuard.FormatOriginal("plan", scheme, setting, 100, null);
+        Assert.IsTrue(PreySense.Mode.PowerPlanGuard.TryParseOriginal(line, out string kind, out Guid readScheme,
+            out var readSetting, out uint? readAc, out uint? readDc));
+        Assert.AreEqual("plan", kind);
+        Assert.AreEqual(scheme, readScheme);
+        Assert.AreEqual(setting, readSetting);
+        Assert.AreEqual(100u, readAc);
+        Assert.IsNull(readDc);
+        Assert.IsFalse(PreySense.Mode.PowerPlanGuard.TryParseOriginal("junk|1|2", out _, out _, out _, out _, out _));
+
         // Drawing mostly on Intel: Explorer (98 MB Intel, 35 MB RTX) and Claude count; Brave (20 MB Intel for video,
         // 960 MB RTX) and a process with only a few MB on Intel don't.
         const ulong mb = 1024 * 1024;

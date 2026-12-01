@@ -354,10 +354,12 @@ public static class RtxGuard
         var pids = new HashSet<int>();
         try
         {
-            Collect("SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory",
-                "DedicatedUsage", luids, pids);
-            Collect("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
-                "UtilizationPercentage", luids, pids);
+            if (!CollectFast(GpuCounters.DedicatedUsage, luids, pids))
+                Collect("SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory",
+                    "DedicatedUsage", luids, pids);
+            if (!CollectFast(GpuCounters.EngineUtilization, luids, pids))
+                Collect("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
+                    "UtilizationPercentage", luids, pids);
             return pids;
         }
         catch (Exception ex)
@@ -365,6 +367,16 @@ public static class RtxGuard
             AppLogger.Error("[RTX guard] GPU counters: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Fork: the same as <see cref="Collect"/>, read without WMI. False when the counter can't be read.</summary>
+    private static bool CollectFast(string counter, ISet<string> luids, HashSet<int> pids)
+    {
+        if (GpuCounters.Read(counter) is not { } values) return false;
+        foreach (var (name, value) in values)
+            if (value > 0 && TryParseCounterInstance(name, out int pid, out string luid) && luids.Contains(luid))
+                pids.Add(pid);
+        return true;
     }
 
     private static void Collect(string query, string property, ISet<string> luids, HashSet<int> pids)
@@ -390,10 +402,13 @@ public static class RtxGuard
         var pairs = new HashSet<(int, string)>();
         try
         {
-            CollectPairs("SELECT Name, DedicatedUsage, SharedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory",
-                new[] { "DedicatedUsage", "SharedUsage" }, pairs);
-            CollectPairs("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
-                new[] { "UtilizationPercentage" }, pairs);
+            bool fast = CollectPairsFast(GpuCounters.DedicatedUsage, pairs) && CollectPairsFast(GpuCounters.SharedUsage, pairs);
+            if (!fast)
+                CollectPairs("SELECT Name, DedicatedUsage, SharedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory",
+                    new[] { "DedicatedUsage", "SharedUsage" }, pairs);
+            if (!CollectPairsFast(GpuCounters.EngineUtilization, pairs))
+                CollectPairs("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
+                    new[] { "UtilizationPercentage" }, pairs);
             return pairs.ToList();
         }
         catch (Exception ex)
@@ -410,6 +425,12 @@ public static class RtxGuard
     public static List<(int Pid, string Luid, ulong Bytes)>? GraphicsMemoryByAdapter()
     {
         var list = new List<(int, string, ulong)>();
+        if (GpuCounters.Read(GpuCounters.LocalUsage) is { } values)
+        {
+            foreach (var (name, value) in values)
+                if (value >= 1 && TryParseCounterInstance(name, out int pid, out string luid)) list.Add((pid, luid, (ulong)value));
+            return list;
+        }
         try
         {
             using var searcher = new ManagementObjectSearcher(@"root\cimv2",
@@ -430,6 +451,15 @@ public static class RtxGuard
             AppLogger.Error("[GPU follow] GPU memory counters: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Fork: the same as <see cref="CollectPairs"/>, read without WMI. False when the counter can't be read.</summary>
+    private static bool CollectPairsFast(string counter, HashSet<(int, string)> pairs)
+    {
+        if (GpuCounters.Read(counter) is not { } values) return false;
+        foreach (var (name, value) in values)
+            if (value > 0 && TryParseCounterInstance(name, out int pid, out string luid)) pairs.Add((pid, luid));
+        return true;
     }
 
     private static void CollectPairs(string query, string[] properties, HashSet<(int, string)> pairs)

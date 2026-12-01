@@ -239,5 +239,13 @@ public class RtxWakeTracingTests
 
         config.General.BatteryMaxIntelOnly = false;
         Assert.IsFalse(MainViewModel.BatteryMaxOnIntel(config, PreySense.Mode.ProfileManager.BatteryMax));
+
+        // Leaving Battery Max puts Auto or dGPU Only back, only while the GPU mode is still Battery Max's Optimus.
+        Assert.IsTrue(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(2, 0));
+        Assert.IsTrue(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(1, 0));
+        Assert.IsFalse(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(2, 1), "Picked by hand meanwhile.");
+        Assert.IsFalse(MainViewModel.ShouldRestoreGpuModeAfterBatteryMax(0, 0));
+        Assert.IsNull(config.General.GpuModeBeforeBatteryMax);
+        Assert.IsTrue(config.General.SwitchModeWithPowerSource, "Switching with the power source is on by default.");
     }
 }

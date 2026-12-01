@@ -167,6 +167,12 @@ public partial class MainViewModel
     /// Fork: when PreySense starts with the RTX already driving the screen, apps that started on Intel (Explorer often
     /// does, early in sign-in) are moved onto it once sign-in has settled.
     /// </summary>
+    /// <summary>
+    /// Fork: how long after PreySense starts the sweep runs: sign-in has mostly settled by then (PreySense itself
+    /// starts with sign-in), and an app on Intel isn't left lagging for long.
+    /// </summary>
+    internal static readonly TimeSpan StartupSweepDelay = TimeSpan.FromSeconds(15);
+
     private void MoveAppsOntoRtxAfterStart()
     {
         if (_lastScreenOnRtx != true || TuningConfigurationReader is not null || _dispatcher is null) return;
@@ -175,7 +181,7 @@ public partial class MainViewModel
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(30));
+                await Task.Delay(StartupSweepDelay);
                 if (_disposed || generation != Volatile.Read(ref _gpuFollowGeneration)) return; // a switch took over
                 await WaitForGpuSwitchToSettleAsync();
                 if (_disposed || _lastScreenOnRtx != true) return;
@@ -307,10 +313,34 @@ public partial class MainViewModel
                 AppLogger.Log($"[GPU follow] {stragglers[entry]} has no window of its own; left for its app to restart.");
                 stragglers.Remove(entry);
             }
+        // Fork: an app restarted automatically isn't restarted again within a few minutes. (Brave and Settings were
+        // restarted twice, 25 s apart, when a second switch or sweep followed the first.)
+        if (!ask)
+        {
+            DateTime now = DateTime.UtcNow;
+            foreach (string entry in stragglers.Keys.ToList())
+                if (RestartedRecently(entry, now))
+                {
+                    AppLogger.Log($"[GPU follow] {stragglers[entry]} was restarted a moment ago; left as it is.");
+                    stragglers.Remove(entry);
+                }
+            if (restartExplorer && RestartedRecently(ExplorerRestartKey, now))
+            {
+                AppLogger.Log("[GPU follow] Windows Explorer was restarted a moment ago; left as it is.");
+                restartExplorer = false;
+            }
+        }
+        // Fork: restarting Explorer ends a file copy or move it is running, so it waits for the next switch.
+        if (restartExplorer && IsExplorerCopyingFiles())
+        {
+            AppLogger.Error("[GPU follow] Windows Explorer is copying files; it isn't restarted now.");
+            restartExplorer = false;
+        }
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
         if (restartExplorer)
         {
             AppLogger.Error("[GPU follow] Restarting Windows Explorer on the RTX.");
+            NoteRestarted(ExplorerRestartKey);
             await Task.Run(RestartExplorer);
         }
         string byHandText = byHand.Count == 0 ? "" :
@@ -338,7 +368,10 @@ public partial class MainViewModel
             await Task.Run(() => SetPowerSavingBeforeRestart(stragglers.Keys.ToList()));
         var notRestarted = new List<string>();
         foreach (var (path, name) in stragglers)
+        {
+            NoteRestarted(path);
             if (!await Task.Run(() => RestartApp(path))) notRestarted.Add(name);
+        }
         string result = notRestarted.Count == 0
             ? LocalizationService.Format("Apps restarted on {0}.", gpuName)
             : LocalizationService.Format("Close these from their tray icon to move them: {0}.", string.Join(", ", notRestarted));
@@ -432,6 +465,30 @@ public partial class MainViewModel
 
     /// <summary>Fork: moving onto the RTX never asks; moving off it asks unless the mode moves apps automatically.</summary>
     internal static bool AskBeforeMovingApps(bool toRtx, bool autoMoveOffRtx) => !toRtx && !autoMoveOffRtx;
+
+    /// <summary>Fork: an app restarted automatically isn't restarted again for this long.</summary>
+    internal static readonly TimeSpan RestartCooldown = TimeSpan.FromMinutes(3);
+    private const string ExplorerRestartKey = "explorer";
+    private static readonly Dictionary<string, DateTime> LastRestarted = new(StringComparer.OrdinalIgnoreCase);
+
+    private static void NoteRestarted(string entry)
+    {
+        lock (LastRestarted) LastRestarted[entry] = DateTime.UtcNow;
+    }
+
+    private static bool RestartedRecently(string entry, DateTime now)
+    {
+        lock (LastRestarted)
+            return LastRestarted.TryGetValue(entry, out DateTime at) && WithinRestartCooldown(at, now);
+    }
+
+    internal static bool WithinRestartCooldown(DateTime restartedAt, DateTime now) =>
+        now >= restartedAt && now - restartedAt < RestartCooldown;
+
+    /// <summary>
+    /// Fork: true while Explorer shows a file operation (copy, move, delete): its progress window, open or minimized.
+    /// </summary>
+    private static bool IsExplorerCopyingFiles() => FindWindow("OperationStatusWindow", null) != IntPtr.Zero;
 
     /// <summary>Fork: the Windows shell's Explorer (C:\Windows\explorer.exe).</summary>
     internal static bool IsShellExplorer(string? path, string windowsDir) =>
@@ -606,5 +663,6 @@ public partial class MainViewModel
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? className, string? windowName);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 }

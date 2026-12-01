@@ -309,6 +309,8 @@ namespace PreySense.Frontend.ViewModels
             finally
             {
                 IsBusy = false;
+                // Fork: GPU switches are rare, so every outcome goes in the log (a failed switch left no trace before).
+                AppLogger.Error($"[GPU mode] To {GetGpuModeName(muxVal)}: {DiagnosticMessage}");
                 MarkGpuSwitchEnded();
                 System.Threading.Volatile.Write(ref _gpuSwitchInProgress, 0);
                 if (resumedDisplayService)

@@ -65,7 +65,10 @@ namespace PreySense.Frontend.ViewModels
                     if (source != PowerSourceKind.Unknown)
                     {
                         UpdatePowerSourceState(source);
-                        ActivePowerMode = source == PowerSourceKind.Battery
+                        // Fork: with switching off, the last mode stays (not the one chosen for this power source).
+                        ActivePowerMode = !SwitchModeWithPowerSource && ProfileManager.IsSupportedMode(cfg.Session.ActivePowerMode)
+                            ? cfg.Session.ActivePowerMode
+                            : source == PowerSourceKind.Battery
                             ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
                             : ProfileManager.SourceProfileMode(AcPowerModeIndex);
                         UpdateModeName(ActivePowerMode);
@@ -234,9 +237,11 @@ namespace PreySense.Frontend.ViewModels
                         restoreWarning = "Power source: —. Source-specific settings were not applied.";
                         return;
                     }
-                    mode = source == PowerSourceKind.Battery
-                        ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
-                        : ProfileManager.SourceProfileMode(AcPowerModeIndex);
+                    // Fork: with switching off, the mode in use stays across restarts and resumes.
+                    if (SwitchModeWithPowerSource || !ProfileManager.IsSupportedMode(mode))
+                        mode = source == PowerSourceKind.Battery
+                            ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
+                            : ProfileManager.SourceProfileMode(AcPowerModeIndex);
 
                     if (!string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase))
                         ApplySavedLighting();

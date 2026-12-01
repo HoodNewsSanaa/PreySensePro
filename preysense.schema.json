@@ -188,6 +188,16 @@
           "type": "boolean",
           "description": "Fork: selecting Battery Max switches to Optimus, keeps every app on the integrated GPU, offers to restart apps still on the RTX and sets the lowest refresh rate.",
           "title": "Battery Max on Intel only"
+        },
+        "GpuModeBeforeBatteryMax": {
+          "type": ["integer", "null"], "enum": [1, 2, null],
+          "description": "Fork: the GPU mode (1 = Auto, 2 = dGPU Only) Battery Max switched away from; put back when Battery Max ends. Managed by PreySense.",
+          "title": "GPU mode before Battery Max"
+        },
+        "SwitchModeWithPowerSource": {
+          "type": "boolean",
+          "description": "Fork: plugging in or unplugging switches to the mode chosen for that power source. False keeps the current mode until it's changed by hand.",
+          "title": "Switch modes when plugged in or unplugged"
         }
       },
       "title": "General"
