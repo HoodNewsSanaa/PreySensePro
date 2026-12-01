@@ -155,7 +155,31 @@ public partial class MainViewModel
                     if (PreySense.Helpers.DeviceHelper.IsDesktopScreenOnAdapter("NVIDIA") != true) return;
                     toRtx = true;
                 }
-                await OfferToMoveStragglersAsync(toRtx, ask: toRtx || !AutoMoveAppsOffRtxFor(mode));
+                // Fork: with the RTX driving the screen there is never a reason to leave an app on Intel (each of its
+                // frames is copied across), so apps move to the RTX without asking.
+                await OfferToMoveStragglersAsync(toRtx, ask: AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode)));
+            }
+            catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
+        });
+    }
+
+    /// <summary>
+    /// Fork: when PreySense starts with the RTX already driving the screen, apps that started on Intel (Explorer often
+    /// does, early in sign-in) are moved onto it once sign-in has settled.
+    /// </summary>
+    private void MoveAppsOntoRtxAfterStart()
+    {
+        if (_lastScreenOnRtx != true || TuningConfigurationReader is not null || _dispatcher is null) return;
+        int generation = Volatile.Read(ref _gpuFollowGeneration);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                if (_disposed || generation != Volatile.Read(ref _gpuFollowGeneration)) return; // a switch took over
+                await WaitForGpuSwitchToSettleAsync();
+                if (_disposed || _lastScreenOnRtx != true) return;
+                await OfferToMoveStragglersAsync(toRtx: true, ask: false);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -220,7 +244,8 @@ public partial class MainViewModel
     /// prompt (each is closed as with its own close button, so an app with unsaved work can still keep itself open).</param>
     private async Task OfferToMoveStragglersAsync(bool toRtx, bool ask = true)
     {
-        if (NeverMoveAppsFor(ActivePowerMode))
+        // "Don't move apps" is about moving them off the RTX; apps always follow the screen onto it.
+        if (!toRtx && NeverMoveAppsFor(ActivePowerMode))
         {
             AppLogger.Log($"[GPU follow] {GetModeTitle(ActivePowerMode)} is set not to move apps between the GPUs.");
             return;
@@ -232,7 +257,9 @@ public partial class MainViewModel
 
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var stragglers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // exe path → name
+        var stragglerPids = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         var byHand = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); // can't be restarted from here
+        bool restartExplorer = false;
         foreach (int pid in StragglerPids(pairs, nvidia, toRtx, toRtx ? null : RtxGuard.ProcessesOnAdapters(nvidia)))
         {
             string? path = null;
@@ -247,19 +274,44 @@ public partial class MainViewModel
                 if (path is not null) entry = AppEntryFor(process, path, windowsDir);
             }
             catch { }
+            // Fork: Explorer (taskbar, desktop, folders) drawing on Intel while the RTX drives the screen is restarted
+            // the way Task Manager does it.
+            if (toRtx && IsShellExplorer(path, windowsDir))
+            {
+                restartExplorer = true;
+                continue;
+            }
             // Fork: Store apps and Windows' own apps (Settings, …) come as app IDs and restart from the Start menu.
             if (IsMovableApp(entry, windowsDir))
+            {
                 stragglers[entry!] = RtxGuard.IsPackagedAppId(entry) && processName.Length > 0
                     ? processName : Path.GetFileNameWithoutExtension(entry!);
+                if (!stragglerPids.TryGetValue(entry!, out var list)) stragglerPids[entry!] = list = new List<int>();
+                list.Add(pid);
+            }
             else if (ByHandName(path, processName, toRtx) is { } name)
                 byHand.Add(name);
         }
+        // Fork: only apps with a window of their own are restarted. A helper with no window (a browser's web view,
+        // a background host) is started again by its app, and restarting it on its own would open a bare copy.
+        foreach (string entry in stragglers.Keys.ToList())
+            if (!HasVisibleWindow(stragglerPids[entry]))
+            {
+                AppLogger.Log($"[GPU follow] {stragglers[entry]} has no window of its own; left for its app to restart.");
+                stragglers.Remove(entry);
+            }
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
+        if (restartExplorer)
+        {
+            AppLogger.Error("[GPU follow] Restarting Windows Explorer on the RTX.");
+            await Task.Run(RestartExplorer);
+        }
         string byHandText = byHand.Count == 0 ? "" :
             LocalizationService.Format("Close and reopen these to move them: {0}.", string.Join(", ", byHand));
         if (stragglers.Count == 0)
         {
             if (byHandText.Length > 0) SetDiagnosticFromAnyThread(byHandText);
+            else if (restartExplorer) SetDiagnosticFromAnyThread(LocalizationService.Format("Apps restarted on {0}.", gpuName));
             return;
         }
 
@@ -270,7 +322,7 @@ public partial class MainViewModel
         if (byHandText.Length > 0) message += "\n\n" + byHandText;
         if (ask && !await AskOnUiAsync(message, "Restart apps")) return;
         if (!ask)
-            AppLogger.Error("[Move off RTX] Restarting automatically on the integrated GPU: "
+            AppLogger.Error((toRtx ? "[GPU follow] Restarting automatically on the RTX: " : "[Move off RTX] Restarting automatically on the integrated GPU: ")
                 + string.Join(", ", stragglers.Values.Distinct(StringComparer.OrdinalIgnoreCase)));
 
         // Moving off the RTX while apps are kept on Intel: set them to Power saving first, so they start on Intel.
@@ -330,6 +382,59 @@ public partial class MainViewModel
             foreach (string path in moved)
                 if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
         });
+    }
+
+    /// <summary>Fork: moving onto the RTX never asks; moving off it asks unless the mode moves apps automatically.</summary>
+    internal static bool AskBeforeMovingApps(bool toRtx, bool autoMoveOffRtx) => !toRtx && !autoMoveOffRtx;
+
+    /// <summary>Fork: the Windows shell's Explorer (C:\Windows\explorer.exe).</summary>
+    internal static bool IsShellExplorer(string? path, string windowsDir) =>
+        path is not null && string.Equals(path, windowsDir + "explorer.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Fork: restarts Windows Explorer as Task Manager's Restart does: ends it, and Windows starts the shell again by
+    /// itself (started here if it hasn't come back after 5 s). Open folder windows close.
+    /// </summary>
+    private static void RestartExplorer()
+    {
+        int sessionId = Process.GetCurrentProcess().SessionId;
+        foreach (var process in Process.GetProcessesByName("explorer"))
+            using (process)
+                try { if (process.SessionId == sessionId) process.Kill(); } catch { }
+        for (int waited = 0; waited < 20; waited++)
+        {
+            Thread.Sleep(250);
+            bool back = Process.GetProcessesByName("explorer").Any(p => { using (p) try { return p.SessionId == sessionId; } catch { return false; } });
+            if (back) return;
+        }
+        try { Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true }); }
+        catch (Exception ex) { AppLogger.Error("[GPU follow] Could not start Windows Explorer: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Fork: true when one of the processes shows a window: a visible top-level window of its own, or (classic Store
+    /// apps such as Settings) a window inside one of Windows' app frames.
+    /// </summary>
+    private static bool HasVisibleWindow(IReadOnlyCollection<int> processIds)
+    {
+        var pids = new HashSet<uint>(processIds.Select(p => (uint)p));
+        bool found = false;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd)) return true;
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pids.Contains(pid)) { found = true; return false; }
+            var className = new System.Text.StringBuilder(64);
+            if (GetClassName(hwnd, className, className.Capacity) > 0 && className.ToString() == "ApplicationFrameWindow")
+                EnumChildWindows(hwnd, (child, _) =>
+                {
+                    GetWindowThreadProcessId(child, out uint childPid);
+                    if (pids.Contains(childPid)) { found = true; return false; }
+                    return true;
+                }, IntPtr.Zero);
+            return !found;
+        }, IntPtr.Zero);
+        return found;
     }
 
     /// <summary>
@@ -451,6 +556,8 @@ public partial class MainViewModel
     private const uint WmClose = 0x0010;
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);

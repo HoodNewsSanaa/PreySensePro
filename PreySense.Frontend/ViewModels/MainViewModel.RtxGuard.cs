@@ -194,7 +194,7 @@ public partial class MainViewModel
             _rtxGuardTimer ??= new Timer(_ => RtxGuardTick(), null, Timeout.Infinite, Timeout.Infinite);
             var interval = _backgroundAsleep ? RtxGuardBackgroundInterval : RtxGuardInterval;
             _rtxGuardTimer.Change(interval, interval);
-            StartWakeTracer();
+            if (!ScreenOnRtxCached) StartWakeTracer(); // nothing to trace while the RTX drives the screen
         }
         else
         {
@@ -305,6 +305,17 @@ public partial class MainViewModel
         {
             if (!WatcherWanted || _disposed) return;
             if (GpuSwitchUnsettled()) return; // leave the GPU alone while it switches and settles
+            // Fork: while the RTX drives the screen it is meant to be awake and every app is meant to be on it, so
+            // there is nothing to watch: the wake trace pauses and the tick ends here (it's back once Intel has the
+            // screen again).
+            bool screenOnRtx = ScreenOnRtxCached;
+            SyncWakeTracer(!screenOnRtx);
+            if (screenOnRtx)
+            {
+                _rtxHolders.Clear();
+                _rtxGuardSawAsleep = false;
+                return;
+            }
             if (_rtxGuardActive && _rtxGuardServicesPending)
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
@@ -371,6 +382,29 @@ public partial class MainViewModel
         if (RtxGuardServiceStopper is not null || _dispatcher is null) return; // tests
         try { (_wakeTracer ??= new RtxWakeTracer()).Start(); }
         catch (Exception ex) { AppLogger.Error("[RTX wake trace] " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Fork: where the screen was at the last display change (cheap: no display enumeration), or moving to the RTX.
+    /// Never true in tests.
+    /// </summary>
+    private bool ScreenOnRtxCached => TuningConfigurationReader is null && _dispatcher is not null
+        && (_screenMovingToRtx || _lastScreenOnRtx == true);
+
+    /// <summary>Fork: runs the wake trace only while it can be useful (guard on, screen on Intel).</summary>
+    private void SyncWakeTracer(bool wanted)
+    {
+        bool running = _wakeTracer is { IsRunning: true };
+        if (wanted && !running)
+        {
+            lock (_rtxGuardGate)
+                if (WatcherWanted) StartWakeTracer();
+        }
+        else if (!wanted && running)
+        {
+            StopWakeTracer();
+            _pendingCulprits.Clear();
+        }
     }
 
     private void StopWakeTracer()

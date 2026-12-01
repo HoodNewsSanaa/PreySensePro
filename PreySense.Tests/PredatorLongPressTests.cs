@@ -22,9 +22,13 @@ public class PredatorLongPressTests
     }
 
     [TestMethod]
-    public void Blackout_WaitsForTheKeyToSettle()
+    public void Blackout_IgnoresTinyMouseMovement()
     {
-        Assert.IsTrue(ScreenBlackoutWindow.SettleDelay >= TimeSpan.FromMilliseconds(300));
+        // Fork: a resting finger or a nudged desk (a few pixels) doesn't end the black screen; real movement does.
+        long travelled = 0;
+        Assert.IsFalse(ScreenBlackoutWindow.IsRealMouseMovement(ref travelled, 100, 100, 101, 100));
+        Assert.IsFalse(ScreenBlackoutWindow.IsRealMouseMovement(ref travelled, 101, 100, 101, 102));
+        Assert.IsTrue(ScreenBlackoutWindow.IsRealMouseMovement(ref travelled, 101, 102, 111, 102));
     }
 
     [TestMethod]

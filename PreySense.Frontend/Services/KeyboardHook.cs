@@ -43,6 +43,14 @@ namespace PreySense.Frontend.Services
         private bool _suppressPredatorReleaseAction;
         private int? _activePredatorNumber;
 
+        /// <summary>
+        /// Fork: fires the long-press action once the Predator key has been held <see cref="PredatorLongPressMs"/>,
+        /// while it is still down, instead of waiting for it to be let go.
+        /// </summary>
+        private System.Threading.Timer? _longPressTimer;
+        private int _predatorPressId;
+        private volatile bool _longPressFired;
+
         public KeyboardHook(
             Action onPredatorSensePressed,
             Action<int>? onPredatorNumberPressed = null,
@@ -241,20 +249,25 @@ namespace PreySense.Frontend.Services
                                 _isPredatorKeyPressed = true;
                                 _predatorDownTick = now;
                                 _predatorUsedInCombo = false;
+                                _longPressFired = false;
+                                StartLongPressTimer();
                             }
                         }
                         else if (isKeyUp)
                         {
-                            if (!_predatorUsedInCombo && !_suppressPredatorReleaseAction)
+                            Interlocked.Increment(ref _predatorPressId); // a pending long-press timer no longer counts
+                            if (!_predatorUsedInCombo && !_suppressPredatorReleaseAction && !_longPressFired)
                             {
                                 long heldMs = now - _predatorDownTick;
                                 PreySense.AppLogger.Log($"[Predator key] held {heldMs} ms");
-                                // Fork: a long press blacks out the screens; a tap opens/hides PreySense as before.
+                                // Fork: a long press blacks out the screens (normally already done while held, by the
+                                // timer); a tap opens/hides PreySense as before.
                                 if (_onPredatorLongPress != null && _isPredatorKeyPressed && IsPredatorLongPress(_predatorDownTick, now))
                                     SafeInvoke(_onPredatorLongPress);
                                 else
                                     SafeInvoke(_onPredatorSensePressed);
                             }
+                            _longPressFired = false;
                             _isPredatorKeyPressed = false;
                             _predatorUsedInCombo = false;
                             _predatorRComboDown = false;
@@ -311,6 +324,27 @@ namespace PreySense.Frontend.Services
                 }
             }
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
+        }
+
+        private void StartLongPressTimer()
+        {
+            if (_onPredatorLongPress == null) return;
+            int pressId = Interlocked.Increment(ref _predatorPressId);
+            _longPressTimer ??= new System.Threading.Timer(_ => OnLongPressTimer(), null, Timeout.Infinite, Timeout.Infinite);
+            Volatile.Write(ref _longPressTimerPressId, pressId);
+            _longPressTimer.Change(PredatorLongPressMs, Timeout.Infinite);
+        }
+
+        private int _longPressTimerPressId;
+
+        /// <summary>Still the same press, still held and not part of a Predator+key combo: it's a long press.</summary>
+        private void OnLongPressTimer()
+        {
+            if (_isDisposed || Volatile.Read(ref _longPressTimerPressId) != Volatile.Read(ref _predatorPressId)) return;
+            if (!_isPredatorKeyPressed || _predatorUsedInCombo || _suppressPredatorReleaseAction || _longPressFired) return;
+            _longPressFired = true;
+            PreySense.AppLogger.Log("[Predator key] long press (still held)");
+            SafeInvoke(_onPredatorLongPress);
         }
 
         private static void SafeInvoke(Action? action)
@@ -387,6 +421,7 @@ namespace PreySense.Frontend.Services
                 PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
 
             _hookThread?.Join(TimeSpan.FromSeconds(1));
+            _longPressTimer?.Dispose();
             _hookReady.Dispose();
         }
     }

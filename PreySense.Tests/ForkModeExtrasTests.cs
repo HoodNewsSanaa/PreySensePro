@@ -815,6 +815,14 @@ public class ForkModeExtrasTests
         Assert.IsNull(MainViewModel.ByHandName(@"C:\Windows\explorer.exe", "explorer", toRtx: false));
         Assert.IsNull(MainViewModel.ByHandName(@"C:\Windows\System32\dwm.exe", "dwm", toRtx: true));
         Assert.IsNull(MainViewModel.ByHandName(null, "", toRtx: true));
+
+        // Apps always follow the screen onto the RTX without a prompt; Explorer is restarted like Task Manager does.
+        Assert.IsFalse(MainViewModel.AskBeforeMovingApps(toRtx: true, autoMoveOffRtx: false));
+        Assert.IsTrue(MainViewModel.AskBeforeMovingApps(toRtx: false, autoMoveOffRtx: false));
+        Assert.IsFalse(MainViewModel.AskBeforeMovingApps(toRtx: false, autoMoveOffRtx: true));
+        Assert.IsTrue(MainViewModel.IsShellExplorer(@"C:\Windows\explorer.exe", win));
+        Assert.IsFalse(MainViewModel.IsShellExplorer(@"C:\Windows\System32\Taskmgr.exe", win));
+        Assert.IsFalse(MainViewModel.IsShellExplorer(null, win));
     }
 
     [TestMethod]

@@ -92,6 +92,15 @@ namespace PreySense.Mode
         /// <summary>Each overlay's own values from before PreySense held a setting there, to put back on release.</summary>
         private static readonly Dictionary<(Guid Overlay, PowerPlanSetting Setting), (uint? Ac, uint? Dc)> OverlayOriginals = new();
 
+        /// <summary>
+        /// Fork: each power plan's own values from before PreySense held a setting there. A held setting follows the
+        /// active plan (a mode's own plan, Dynamic Boost's idle plan), so it can end up in several plans; on release
+        /// every one of them gets its own value back, not only the plan active at that moment. (Before, the plans
+        /// switched away from kept PreySense's values: a battery mode's 30% CPU cap and PCIe link saving stayed in
+        /// Balanced for good.)
+        /// </summary>
+        private static readonly Dictionary<(Guid Scheme, PowerPlanSetting Setting), (uint? Ac, uint? Dc)> PlanOriginals = new();
+
         private static List<Guid> OverlaysLocked(Guid scheme)
         {
             var overlays = new List<Guid>(KnownOverlays);
@@ -104,7 +113,27 @@ namespace PreySense.Mode
         private static bool WriteLocked(PowerPlanSetting setting, uint? ac, uint? dc, bool required, bool releasing = false)
         {
             if (!TryGetActiveScheme(out Guid scheme)) return false;
-            bool ok = WriteScheme(scheme, setting, ac, dc) || !required;
+            bool ok;
+            if (releasing)
+            {
+                // The active plan: its own value if PreySense saw it, else the caller's saved values.
+                ok = (PlanOriginals.Remove((scheme, setting), out var own) && (own.Ac is not null || own.Dc is not null)
+                    ? WriteScheme(scheme, setting, own.Ac ?? ac, own.Dc ?? dc)
+                    : WriteScheme(scheme, setting, ac, dc)) || !required;
+                // Plans the setting followed and that are no longer active: their own values back.
+                foreach (var key in PlanOriginals.Keys.Where(k => k.Setting == setting).ToList())
+                {
+                    PlanOriginals.Remove(key, out var original);
+                    if (original.Ac is not null || original.Dc is not null)
+                        WriteScheme(key.Scheme, setting, original.Ac, original.Dc);
+                }
+            }
+            else
+            {
+                if (!PlanOriginals.ContainsKey((scheme, setting)))
+                    PlanOriginals[(scheme, setting)] = (ReadScheme(scheme, setting, dc: false), ReadScheme(scheme, setting, dc: true));
+                ok = WriteScheme(scheme, setting, ac, dc) || !required;
+            }
             foreach (Guid overlay in OverlaysLocked(scheme))
             {
                 var key = (overlay, setting);
@@ -131,6 +160,8 @@ namespace PreySense.Mode
         {
             foreach (var key in OverlayOriginals.Keys.Where(k => k.Setting == setting).ToList())
                 OverlayOriginals.Remove(key);
+            foreach (var key in PlanOriginals.Keys.Where(k => k.Setting == setting).ToList())
+                PlanOriginals.Remove(key);
         }
 
         private static uint? ReadScheme(Guid scheme, PowerPlanSetting setting, bool dc)
