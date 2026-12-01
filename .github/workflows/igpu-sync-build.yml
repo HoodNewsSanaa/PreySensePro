@@ -32,6 +32,9 @@ env:
   UPSTREAM_URL: https://github.com/hammadzaigham/PreySense.git
   UPSTREAM_BRANCH: main
   FORK_BRANCH: preysense-pro
+  # Fork: "false" builds preysense-pro as it is, without merging the original project. Upstream v3.2.0 (Games tab,
+  # resource-file translations) conflicts with the fork in about 40 files and is left out on purpose.
+  MERGE_UPSTREAM: "false"
 
 jobs:
   sync:
@@ -56,6 +59,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "$UPSTREAM_URL"
           git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+          if [ "$MERGE_UPSTREAM" != "true" ]; then
+            echo "Upstream merging is off; building the fork as it is."
+            echo "upstream_sha=$(git rev-parse --short "$(git merge-base HEAD upstream/$UPSTREAM_BRANCH)")" >> "$GITHUB_OUTPUT"
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "upstream_sha=$(git rev-parse --short upstream/$UPSTREAM_BRANCH)" >> "$GITHUB_OUTPUT"
           if git merge-base --is-ancestor "upstream/$UPSTREAM_BRANCH" HEAD; then
             echo "Already up to date with upstream."
