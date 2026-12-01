@@ -838,6 +838,15 @@ public class ForkModeExtrasTests
         Assert.IsTrue(MainViewModel.SweepInterval < MainViewModel.SweepMinWatch);
         Assert.AreEqual(2, MainViewModel.MaxRestartsPerSweep);
 
+        // dwm is restarted only when it and other parts of Windows are all that hold the RTX.
+        Assert.IsTrue(MainViewModel.ShouldRestartDwm(new[] { "dwm", "csrss", "explorer", "process 4" }));
+        Assert.IsFalse(MainViewModel.ShouldRestartDwm(new[] { "dwm", "brave" }), "An app still holds it.");
+        Assert.IsFalse(MainViewModel.ShouldRestartDwm(new[] { "csrss" }), "dwm doesn't hold it.");
+
+        // Clicking Battery Max doesn't make it the mode for unplugging; other modes are remembered.
+        Assert.IsFalse(MainViewModel.ShouldRememberAsSourceMode(PreySense.Mode.ProfileManager.BatteryMax));
+        Assert.IsTrue(MainViewModel.ShouldRememberAsSourceMode(0x06));
+
         // Power plan values from before PreySense's are saved one per line and read back the same.
         var setting = PreySense.Mode.CpuMaxProcessorState.PerformanceCores;
         var scheme = Guid.NewGuid();

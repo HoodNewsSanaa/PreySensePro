@@ -293,6 +293,11 @@ public partial class MainViewModel
                 if (sweep.Restarts.Count > 0)
                     AppLogger.Error(tag + $"Done after {sweep.Check + 1} checks: "
                         + string.Join(", ", sweep.Restarts.Select(r => $"{ShortAppName(r.Key)} x{r.Value}")));
+                // Fork: off the RTX, the last thing holding it is often Windows' own compositor (dwm), with memory
+                // from when the RTX had the screen. Restarting dwm lets go of it without restarting the RTX's driver
+                // (which would break GPU mode switching and the brightness keys until Windows restarts).
+                if (!toRtx && !ask && generation == Volatile.Read(ref _gpuFollowGeneration) && !_disposed)
+                    await LetGoOfRtxAsync();
                 return;
             }
             if (started.Elapsed + SweepInterval > SweepTimeLimit)
@@ -305,6 +310,85 @@ public partial class MainViewModel
             if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
             if (ScreenOnRtxNow() != toRtx) return; // the screen moved again meanwhile
         }
+    }
+
+    /// <summary>Fork: how long the RTX gets to fall asleep once nothing should be holding it.</summary>
+    internal static readonly TimeSpan RtxSleepWait = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Fork: once the apps are off the RTX, checks that it falls asleep. If it stays awake and Windows' compositor
+    /// still holds it, dwm is restarted once (the screen blinks; Windows starts it again by itself), and the result is
+    /// logged with whatever still holds the RTX.
+    /// </summary>
+    private async Task LetGoOfRtxAsync()
+    {
+        try
+        {
+            if (await RtxAsleepWithinAsync(RtxSleepWait)) { AppLogger.Error("[Move off RTX] The RTX is asleep."); return; }
+            var holders = RtxHolderNames();
+            if (!ShouldRestartDwm(holders) || ScreenOnRtxNow() || GpuSwitchUnsettled())
+            {
+                AppLogger.Error("[Move off RTX] The RTX is still awake; held by: " + string.Join(", ", holders));
+                return;
+            }
+            AppLogger.Error("[Move off RTX] Only Windows holds the RTX (" + string.Join(", ", holders) + "); restarting the desktop compositor.");
+            await Task.Run(RestartDwm);
+            AppLogger.Error(await RtxAsleepWithinAsync(RtxSleepWait)
+                ? "[Move off RTX] The RTX is asleep."
+                : "[Move off RTX] The RTX is still awake; held by: " + string.Join(", ", RtxHolderNames()));
+        }
+        catch (Exception ex) { AppLogger.Error("[Move off RTX] " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Fork: dwm is restarted only when it holds the RTX and every other holder is part of Windows too: an app still
+    /// on the RTX would keep it awake anyway.
+    /// </summary>
+    internal static bool ShouldRestartDwm(IReadOnlyCollection<string> holders) =>
+        holders.Contains("dwm", StringComparer.OrdinalIgnoreCase)
+        && holders.All(h => ProtectedWindowsProgramName(h) || h.StartsWith("process ", StringComparison.Ordinal));
+
+    private async Task<bool> RtxAsleepWithinAsync(TimeSpan wait)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < wait)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+            int? state = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE");
+            if (state is int d && d != 1) return true; // D3: asleep
+        }
+        return false;
+    }
+
+    /// <summary>Names of the processes with work or memory on the RTX now ("process 123" when unreadable).</summary>
+    private static List<string> RtxHolderNames()
+    {
+        var nvidia = RtxGuard.NvidiaAdapterLuids();
+        var pids = nvidia.Count == 0 ? null : RtxGuard.ProcessesOnAdapters(nvidia);
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (int pid in pids ?? new HashSet<int>())
+        {
+            try { using var p = Process.GetProcessById(pid); names.Add(p.ProcessName); }
+            catch { names.Add("process " + pid); }
+        }
+        return names.ToList();
+    }
+
+    /// <summary>Fork: restarts Windows' desktop compositor in this session; Windows starts it again by itself.</summary>
+    private static void RestartDwm()
+    {
+        int sessionId = Process.GetCurrentProcess().SessionId;
+        foreach (var process in Process.GetProcessesByName("dwm"))
+            using (process)
+                try { if (process.SessionId == sessionId) process.Kill(); } catch (Exception ex) { AppLogger.Error("[Move off RTX] dwm: " + ex.Message); }
+        for (int waited = 0; waited < 40; waited++)
+        {
+            Thread.Sleep(250);
+            bool back = Process.GetProcessesByName("dwm").Any(p => { using (p) try { return p.SessionId == sessionId; } catch { return false; } });
+            if (back) return;
+        }
+        AppLogger.Error("[Move off RTX] dwm hasn't come back after 10 s.");
     }
 
     /// <returns>How many apps (Explorer included) were restarted; 0 when nothing was left to restart.</returns>
@@ -350,11 +434,13 @@ public partial class MainViewModel
                 if (path is not null) entry = AppEntryFor(process, path, windowsDir);
             }
             catch { }
-            // Fork: Explorer (taskbar, desktop, folders) drawing on Intel while the RTX drives the screen is restarted
-            // the way Task Manager does it.
-            if (toRtx && IsShellExplorer(path, windowsDir))
+            // Fork: Explorer (taskbar, desktop, folders) on the wrong GPU is restarted the way Task Manager does it:
+            // onto the RTX always, off it when the mode moves apps automatically (it started while the RTX had the
+            // screen and keeps it awake after a switch to Optimus).
+            if (IsShellExplorer(path, windowsDir))
             {
-                restartExplorer = true;
+                if (toRtx || !ask) restartExplorer = true;
+                else skipped.Add("explorer (restarted automatically only in modes that move apps automatically)");
                 continue;
             }
             // Fork: Store apps and Windows' own apps (Settings, …) come as app IDs and restart from the Start menu.
@@ -431,7 +517,7 @@ public partial class MainViewModel
         string gpuName = LocalizationService.Translate(toRtx ? "the RTX" : "the integrated GPU");
         if (restartExplorer)
         {
-            AppLogger.Error("[GPU follow] Restarting Windows Explorer on the RTX.");
+            AppLogger.Error(toRtx ? "[GPU follow] Restarting Windows Explorer on the RTX." : "[Move off RTX] Restarting Windows Explorer on the integrated GPU.");
             NoteRestarted(ExplorerRestartKey);
             if (sweep is not null) sweep.Restarts[ExplorerRestartKey] = sweep.Restarts.GetValueOrDefault(ExplorerRestartKey) + 1;
             await Task.Run(RestartExplorer);

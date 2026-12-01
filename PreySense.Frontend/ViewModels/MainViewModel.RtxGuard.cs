@@ -643,6 +643,9 @@ public partial class MainViewModel
         "SgrmBroker", "NisSrv", "PreySense",
     };
 
+    /// <summary>Fork: true for a process name that is part of Windows (never restarted as an app).</summary>
+    internal static bool ProtectedWindowsProgramName(string processName) => ProtectedWindowsPrograms.Contains(processName);
+
     /// <summary>Fork: Windows' own packaged shell pieces (app ID prefixes) that are never moved.</summary>
     private static readonly string[] ProtectedWindowsPackages =
     {

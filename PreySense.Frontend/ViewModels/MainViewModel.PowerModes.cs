@@ -421,10 +421,16 @@ namespace PreySense.Frontend.ViewModels
             _ => AcPowerModeIndex
         };
 
+        internal static bool ShouldRememberAsSourceMode(byte mode) => mode != ProfileManager.BatteryMax;
+
         private void RememberSourceProfile(byte mode)
         {
             // Fork: with switching off, a mode picked by hand doesn't change the per-source choices.
             if (_suppressPowerProfile || !SwitchModeWithPowerSource)
+                return;
+            // Fork: Battery Max is only ever picked by hand: clicking it doesn't make it the mode for unplugging (it
+            // switches the GPU), so unplugging keeps going to the battery mode chosen in Settings (Eco by default).
+            if (!ShouldRememberAsSourceMode(mode))
                 return;
 
             int index = ProfileManager.SourceProfileIndex(mode);
