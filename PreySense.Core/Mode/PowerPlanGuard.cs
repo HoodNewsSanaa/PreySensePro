@@ -327,15 +327,24 @@ namespace PreySense.Mode
             catch { return false; }
         }
 
-        /// <summary>Fork: takes a power mode's own value out, so it follows the plan's value again.</summary>
+        /// <summary>
+        /// Fork: takes a power mode's own value out, so it follows the plan's value again. Windows doesn't let programs
+        /// delete a single value from a power mode (its registry keys belong to the power service), so the power mode is
+        /// reset to Windows' defaults and the values PreySense still holds are written to it again.
+        /// </summary>
         private static bool DeleteOverlayValue(Guid overlay, PowerPlanSetting setting)
         {
+            if (!OverlayHasOwnValue(overlay, setting)) return true;
             try
             {
-                using var key = Registry.LocalMachine.OpenSubKey(OverlayKeyPath(overlay, setting), writable: true);
-                if (key is null) return true;
-                key.DeleteValue("ACSettingIndex", throwOnMissingValue: false);
-                key.DeleteValue("DCSettingIndex", throwOnMissingValue: false);
+                uint rc = PowerRestoreIndividualDefaultPowerScheme(in overlay);
+                if (rc != 0)
+                {
+                    AppLogger.Error($"[Power plan] Could not reset power mode {overlay:D} to take {setting.Name} out (error {rc}).");
+                    return false;
+                }
+                foreach (var (held, value) in Held)
+                    if (held != setting) WriteScheme(overlay, held, value, value);
                 return true;
             }
             catch (Exception ex)
@@ -526,6 +535,9 @@ namespace PreySense.Mode
         [DllImport("powrprof.dll")]
         private static extern uint PowerReadDCValueIndex(IntPtr rootPowerKey, in Guid schemeGuid,
             in Guid subGroupOfPowerSettingsGuid, in Guid powerSettingGuid, out uint dcValueIndex);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerRestoreIndividualDefaultPowerScheme(in Guid schemeGuid);
 
         [DllImport("powrprof.dll")]
         private static extern uint PowerReadACDefaultIndex(IntPtr rootPowerKey, in Guid schemePersonalityGuid,
