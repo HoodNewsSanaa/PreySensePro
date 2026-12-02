@@ -157,7 +157,7 @@ public partial class MainViewModel
                 }
                 // Fork: with the RTX driving the screen there is never a reason to leave an app on Intel (each of its
                 // frames is copied across), so apps move to the RTX without asking.
-                await MoveAppsUntilCleanAsync(toRtx, AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode)), generation);
+                await MoveAppsUntilCleanAsync(toRtx, AskBeforeMovingApps(toRtx, AutoMoveAppsOffRtxFor(mode)), generation, afterSwitch: true);
             }
             catch (Exception ex) { AppLogger.Error("[GPU follow] " + ex.Message); }
         });
@@ -269,7 +269,17 @@ public partial class MainViewModel
         public bool Declined;
         public string? LastSkipped;
         public int Check;
+        /// <summary>Fork: the last check found Windows' compositor (dwm) still on the GPU the screen left.</summary>
+        public bool DwmLeftBehind;
+        public bool DwmRestarted;
     }
+
+    /// <summary>
+    /// Fork: after a GPU switch, dwm is restarted once when it is still on the GPU the screen left: until then it
+    /// can keep drawing there, and the whole desktop lags (every frame copied across), apps already moved included.
+    /// </summary>
+    internal static bool ShouldRestartDwmAfterSwitch(bool afterSwitch, bool dwmLeftBehind, bool alreadyRestarted) =>
+        afterSwitch && dwmLeftBehind && !alreadyRestarted;
 
     /// <summary>Fork: done when a check found nothing left to restart and the first moments after a switch are over.</summary>
     internal static bool SweepDone(int restarted, TimeSpan elapsed) => restarted == 0 && elapsed >= SweepMinWatch;
@@ -279,7 +289,7 @@ public partial class MainViewModel
     /// finds nothing left to restart (each app at most <see cref="MaxRestartsPerSweep"/> times; what can't be moved
     /// doesn't count), and then stops. Stops early on another switch or when the screen moves to the other GPU.
     /// </summary>
-    private async Task MoveAppsUntilCleanAsync(bool toRtx, bool ask, int generation)
+    private async Task MoveAppsUntilCleanAsync(bool toRtx, bool ask, int generation, bool afterSwitch = false)
     {
         var sweep = new AppSweep();
         var started = Stopwatch.StartNew();
@@ -288,6 +298,14 @@ public partial class MainViewModel
         {
             int restarted = await OfferToMoveStragglersAsync(toRtx, ask, sweep);
             if (sweep.Declined) return;
+            if (ShouldRestartDwmAfterSwitch(afterSwitch, sweep.DwmLeftBehind, sweep.DwmRestarted)
+                && generation == Volatile.Read(ref _gpuFollowGeneration) && !_disposed
+                && ScreenOnRtxNow() == toRtx && !GpuSwitchUnsettled())
+            {
+                sweep.DwmRestarted = true;
+                AppLogger.Error(tag + $"dwm is still on {(toRtx ? "Intel" : "the RTX")}; restarting the desktop compositor (the screen blinks once).");
+                await Task.Run(RestartDwm);
+            }
             if (SweepDone(restarted, started.Elapsed))
             {
                 if (sweep.Restarts.Count > 0)
@@ -419,6 +437,7 @@ public partial class MainViewModel
         var stragglerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // entry → process name
         // Fork: every app found on the wrong GPU and left there, with why, logged once at the end.
         var skipped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (sweep is not null) sweep.DwmLeftBehind = false;
         foreach (int pid in candidates)
         {
             string? path = null;
@@ -430,6 +449,7 @@ public partial class MainViewModel
                 if (process.Id == Environment.ProcessId) continue;
                 if (process.SessionId == 0) { skipped.Add(process.ProcessName + " (Windows service)"); continue; }
                 processName = process.ProcessName;
+                if (sweep is not null && processName.Equals("dwm", StringComparison.OrdinalIgnoreCase)) sweep.DwmLeftBehind = true;
                 path = process.MainModule?.FileName;
                 if (path is not null) entry = AppEntryFor(process, path, windowsDir);
             }

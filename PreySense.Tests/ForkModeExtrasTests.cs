@@ -838,6 +838,12 @@ public class ForkModeExtrasTests
         Assert.IsTrue(MainViewModel.SweepInterval < MainViewModel.SweepMinWatch);
         Assert.AreEqual(2, MainViewModel.MaxRestartsPerSweep);
 
+        // After a GPU switch, dwm still on the old GPU is restarted once; not outside a switch, not twice.
+        Assert.IsTrue(MainViewModel.ShouldRestartDwmAfterSwitch(true, true, false));
+        Assert.IsFalse(MainViewModel.ShouldRestartDwmAfterSwitch(false, true, false), "Not after a switch.");
+        Assert.IsFalse(MainViewModel.ShouldRestartDwmAfterSwitch(true, false, false), "dwm already moved.");
+        Assert.IsFalse(MainViewModel.ShouldRestartDwmAfterSwitch(true, true, true), "Already restarted.");
+
         // dwm is restarted only when it and other parts of Windows are all that hold the RTX.
         Assert.IsTrue(MainViewModel.ShouldRestartDwm(new[] { "dwm", "csrss", "explorer", "process 4" }));
         Assert.IsFalse(MainViewModel.ShouldRestartDwm(new[] { "dwm", "brave" }), "An app still holds it.");
