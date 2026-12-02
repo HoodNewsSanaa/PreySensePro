@@ -12,7 +12,7 @@ namespace PreySense.Mode
         private static readonly Guid SubgroupProcessor = new("54533251-82be-4824-96c1-47b60b740d00");
 
         /// <summary>PROCFREQMAX (class 0), PROCFREQMAX1 (class 1) and PROCFREQMAX2 (class 2, newer Windows only).</summary>
-        private static readonly PowerPlanSetting[] Settings =
+        internal static readonly PowerPlanSetting[] Settings =
         {
             new(SubgroupProcessor, new("75b0ae3f-bce0-45a7-8c89-c9611c25e100"), "Max CPU frequency"),
             new(SubgroupProcessor, new("75b0ae3f-bce0-45a7-8c89-c9611c25e101"), "Max CPU frequency (class 1)"),

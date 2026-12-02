@@ -860,6 +860,14 @@ public class ForkModeExtrasTests
         Assert.IsNull(readDc);
         Assert.IsFalse(PreySense.Mode.PowerPlanGuard.TryParseOriginal("junk|1|2", out _, out _, out _, out _, out _));
 
+        // The startup repair covers the CPU settings battery modes hold (caps, scheduling, parking), not boost mode.
+        var managed = PreySense.Mode.PowerPlanGuard.ManagedCpuSettings;
+        CollectionAssert.Contains(managed, PreySense.Mode.CpuMaxProcessorState.PerformanceCores);
+        CollectionAssert.Contains(managed, PreySense.Mode.ProcessorPolicySettings.LongThreadScheduling);
+        CollectionAssert.Contains(managed, PreySense.Mode.ProcessorPolicySettings.MaxUnparkedCoresPerformance);
+        CollectionAssert.Contains(managed, PreySense.Mode.CpuFrequencyCap.Settings[0]);
+        CollectionAssert.DoesNotContain(managed, PreySense.Mode.ProcessorPolicySettings.BoostMode);
+
         // Drawing mostly on Intel: Explorer (98 MB Intel, 35 MB RTX) and Claude count; Brave (20 MB Intel for video,
         // 960 MB RTX) and a process with only a few MB on Intel don't.
         const ulong mb = 1024 * 1024;

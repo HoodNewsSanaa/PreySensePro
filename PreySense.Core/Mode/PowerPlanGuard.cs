@@ -53,11 +53,10 @@ namespace PreySense.Mode
                 LoadOriginalsLocked();
                 Held.Remove(setting);
                 if (Held.Count == 0) StopWatchLocked();
-                if (acValue is null && dcValue is null)
-                {
-                    ForgetOverlayOriginalsLocked(setting);
-                    return true;
-                }
+                // Fork: with no values to write, each plan and power mode still gets its own value back (before,
+                // the values from before were forgotten and the held value stayed in Windows' power modes for good:
+                // Battery Max's 50% CPU cap, 4 GHz cap and E-cores-only scheduling stayed in "Best performance",
+                // halving the CPU in Performance and Turbo).
                 return WriteLocked(setting, acValue, dcValue, required, releasing: true);
             }
         }
@@ -167,6 +166,73 @@ namespace PreySense.Mode
                 if (loaded > 0) AppLogger.Log($"[Power plan] {loaded} power plan values from before PreySense's settings were read back.");
             }
             catch (Exception ex) { AppLogger.Error("[Power plan] Could not read the saved power plan values: " + ex.Message); }
+            RepairLeftoversLocked();
+        }
+
+        internal static readonly Guid WindowsBalancedPlan = new("381b4222-f694-41f0-9685-ff5bb260df2e");
+
+        /// <summary>
+        /// Fork: the CPU settings PreySense's modes hold (CPU caps, energy preference, scheduling, core parking). Processor
+        /// boost mode and PCIe link power saving aren't here: each mode sets them itself.
+        /// </summary>
+        internal static PowerPlanSetting[] ManagedCpuSettings => new[]
+        {
+            CpuMaxProcessorState.PerformanceCores, CpuMaxProcessorState.EfficientCores,
+            ProcessorPolicySettings.EppEfficientCores, ProcessorPolicySettings.EppPerformanceCores,
+            ProcessorPolicySettings.LongThreadScheduling, ProcessorPolicySettings.ShortThreadScheduling,
+            ProcessorPolicySettings.UnparkedCoresEfficient, ProcessorPolicySettings.UnparkedCoresPerformance,
+            ProcessorPolicySettings.MinStateEfficientCores, ProcessorPolicySettings.MinStatePerformanceCores,
+            ProcessorPolicySettings.MaxUnparkedCoresEfficient, ProcessorPolicySettings.MaxUnparkedCoresPerformance,
+            ProcessorPolicySettings.ParkingIncreasePolicy, ProcessorPolicySettings.ParkingDecreasePolicy,
+            ProcessorPolicySettings.ParkingIncreaseTime, ProcessorPolicySettings.ParkingDecreaseTime,
+        }.Concat(CpuFrequencyCap.Settings).ToArray();
+
+        /// <summary>
+        /// Fork: once per run, before any mode holds a setting, puts back what earlier versions left behind: Windows'
+        /// Balanced plan gets Windows' defaults for the CPU settings PreySense manages, and Windows' power modes (Best
+        /// power efficiency, Better performance, Best performance) lose the values PreySense wrote to them, so no mode inherits a
+        /// battery mode's caps (Windows defines none of these settings in its power modes, so PreySense's values are taken
+        /// out and the power modes follow the plan again). Values saved from before for those settings are dropped: they
+        /// were the leftovers.
+        /// </summary>
+        private static void RepairLeftoversLocked()
+        {
+            try
+            {
+                int fixedCount = 0;
+                var settings = ManagedCpuSettings;
+                foreach (var setting in settings)
+                {
+                    PlanOriginals.Remove((WindowsBalancedPlan, setting));
+                    Guid sub = setting.Subgroup, id = setting.Setting;
+                    if (PowerReadACDefaultIndex(IntPtr.Zero, in WindowsBalancedPlan, in sub, in id, out uint defAc) != 0
+                        || PowerReadDCDefaultIndex(IntPtr.Zero, in WindowsBalancedPlan, in sub, in id, out uint defDc) != 0)
+                        continue;
+                    uint? curAc = ReadScheme(WindowsBalancedPlan, setting, dc: false);
+                    uint? curDc = ReadScheme(WindowsBalancedPlan, setting, dc: true);
+                    if ((curAc is not null && curAc != defAc) || (curDc is not null && curDc != defDc))
+                    {
+                        WriteScheme(WindowsBalancedPlan, setting, defAc, defDc);
+                        fixedCount++;
+                    }
+                }
+                var overlays = TryGetActiveScheme(out Guid scheme) ? OverlaysLocked(scheme) : new List<Guid>(KnownOverlays);
+                foreach (var setting in settings)
+                {
+                    foreach (Guid overlay in overlays)
+                    {
+                        OverlayOriginals.Remove((overlay, setting));
+                        if (OverlayHasOwnValue(overlay, setting) && DeleteOverlayValue(overlay, setting)) fixedCount++;
+                    }
+                }
+                SaveOriginalsLocked();
+                if (fixedCount > 0)
+                {
+                    AppLogger.Error($"[Power plan] Put back {fixedCount} CPU settings left behind in Windows' power plan and power modes.");
+                    ScheduleActivateLocked();
+                }
+            }
+            catch (Exception ex) { AppLogger.Error("[Power plan] Could not check for leftover CPU settings: " + ex.Message); }
         }
 
         private static void SaveOriginalsLocked()
@@ -226,16 +292,20 @@ namespace PreySense.Mode
                 var key = (overlay, setting);
                 if (releasing)
                 {
-                    // The overlay's own value if PreySense saw it; otherwise the plan's value from before.
+                    // The overlay's own value if it had one; otherwise PreySense's value is taken out, so the power
+                    // mode follows the plan again. (Before, a power mode with no value of its own kept PreySense's.)
                     if (OverlayOriginals.Remove(key, out var original) && (original.Ac is not null || original.Dc is not null))
                         WriteScheme(overlay, setting, original.Ac ?? ac, original.Dc ?? dc);
                     else
-                        WriteScheme(overlay, setting, ac, dc);
+                        DeleteOverlayValue(overlay, setting);
                 }
                 else
                 {
+                    // Fork: from the registry, not a read: a power mode with no value of its own reads as the plan's.
                     if (!OverlayOriginals.ContainsKey(key))
-                        OverlayOriginals[key] = (ReadScheme(overlay, setting, dc: false), ReadScheme(overlay, setting, dc: true));
+                        OverlayOriginals[key] = OverlayHasOwnValue(overlay, setting)
+                            ? (ReadScheme(overlay, setting, dc: false), ReadScheme(overlay, setting, dc: true))
+                            : (null, null);
                     WriteScheme(overlay, setting, ac, dc);
                 }
             }
@@ -243,19 +313,36 @@ namespace PreySense.Mode
             return ok;
         }
 
-        private static void ForgetOverlayOriginalsLocked(PowerPlanSetting setting)
+        private static string OverlayKeyPath(Guid overlay, PowerPlanSetting setting) =>
+            $@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{overlay:D}\{setting.Subgroup:D}\{setting.Setting:D}";
+
+        /// <summary>Fork: true when Windows' power mode has its own value for the setting (written by PreySense or by hand).</summary>
+        private static bool OverlayHasOwnValue(Guid overlay, PowerPlanSetting setting)
         {
-            int saved = PlanOriginals.Count + OverlayOriginals.Count;
-            ForgetLocked(setting);
-            if (PlanOriginals.Count + OverlayOriginals.Count != saved) SaveOriginalsLocked();
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(OverlayKeyPath(overlay, setting), writable: false);
+                return key is not null && (key.GetValue("ACSettingIndex") is not null || key.GetValue("DCSettingIndex") is not null);
+            }
+            catch { return false; }
         }
 
-        private static void ForgetLocked(PowerPlanSetting setting)
+        /// <summary>Fork: takes a power mode's own value out, so it follows the plan's value again.</summary>
+        private static bool DeleteOverlayValue(Guid overlay, PowerPlanSetting setting)
         {
-            foreach (var key in OverlayOriginals.Keys.Where(k => k.Setting == setting).ToList())
-                OverlayOriginals.Remove(key);
-            foreach (var key in PlanOriginals.Keys.Where(k => k.Setting == setting).ToList())
-                PlanOriginals.Remove(key);
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(OverlayKeyPath(overlay, setting), writable: true);
+                if (key is null) return true;
+                key.DeleteValue("ACSettingIndex", throwOnMissingValue: false);
+                key.DeleteValue("DCSettingIndex", throwOnMissingValue: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"[Power plan] Could not take {setting.Name} out of power mode {overlay:D}: {ex.Message}");
+                return false;
+            }
         }
 
         private static uint? ReadScheme(Guid scheme, PowerPlanSetting setting, bool dc)
@@ -439,6 +526,14 @@ namespace PreySense.Mode
         [DllImport("powrprof.dll")]
         private static extern uint PowerReadDCValueIndex(IntPtr rootPowerKey, in Guid schemeGuid,
             in Guid subGroupOfPowerSettingsGuid, in Guid powerSettingGuid, out uint dcValueIndex);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerReadACDefaultIndex(IntPtr rootPowerKey, in Guid schemePersonalityGuid,
+            in Guid subGroupOfPowerSettingsGuid, in Guid powerSettingGuid, out uint acDefaultIndex);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerReadDCDefaultIndex(IntPtr rootPowerKey, in Guid schemePersonalityGuid,
+            in Guid subGroupOfPowerSettingsGuid, in Guid powerSettingGuid, out uint dcDefaultIndex);
 
         [DllImport("powrprof.dll")]
         private static extern uint PowerWriteACValueIndex(IntPtr rootPowerKey, in Guid schemeGuid,
