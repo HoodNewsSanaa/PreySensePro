@@ -303,6 +303,17 @@ namespace PreySense.Frontend.ViewModels
                 if (_disposed)
                     return;
 
+                // Fork: while the keyboard follows Windows Dynamic Lighting it takes Windows' brightness, so Fn steps
+                // that one (the keyboard's own saved brightness was stepped before, and Windows' value then won: the
+                // keys seemed to do nothing). The Dynamic Lighting watcher applies the new value.
+                if (ReadFollowedWindowsLighting() is { } followed)
+                {
+                    int stepped = StepFnBrightness(followed.Brightness, delta);
+                    if (PreySense.Rgb.WindowsDynamicLightingState.TryWriteBrightness(stepped))
+                        DiagnosticMessage = $"Keyboard Brightness: {stepped}% (Windows Dynamic Lighting)";
+                    return;
+                }
+
                 var lighting = ConfigurationService.Instance.GetCurrent().Lighting;
                 var keyboardDevice = LightingDevices?.FirstOrDefault(d => d.Kind.Equals("Keyboard", StringComparison.OrdinalIgnoreCase));
                 bool keyboardMode = keyboardDevice?.HasNamedKeys == true

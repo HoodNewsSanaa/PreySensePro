@@ -838,6 +838,32 @@ public class ForkModeExtrasTests
         Assert.IsTrue(MainViewModel.SweepInterval < MainViewModel.SweepMinWatch);
         Assert.AreEqual(2, MainViewModel.MaxRestartsPerSweep);
 
+        // PreySense's Dynamic Lighting controls: effect list order, which effects take a color or a speed, and colors
+        // stored the way Settings stores them (0xAABBGGRR).
+        Assert.AreEqual(5, MainViewModel.WindowsLightingEffectIndex((int)PreySense.Rgb.WindowsLightingEffect.Gradient));
+        Assert.AreEqual(3, MainViewModel.WindowsLightingEffectIndex((int)PreySense.Rgb.WindowsLightingEffect.Wave));
+        Assert.AreEqual(0, MainViewModel.WindowsLightingEffectIndex(3), "Unknown effect: Solid.");
+        Assert.IsTrue(MainViewModel.WindowsLightingEffectUsesColor(PreySense.Rgb.WindowsLightingEffect.Breathing));
+        Assert.IsFalse(MainViewModel.WindowsLightingEffectUsesColor(PreySense.Rgb.WindowsLightingEffect.Rainbow));
+        Assert.IsTrue(MainViewModel.WindowsLightingEffectMoves(PreySense.Rgb.WindowsLightingEffect.Wheel));
+        Assert.IsFalse(MainViewModel.WindowsLightingEffectMoves(PreySense.Rgb.WindowsLightingEffect.Gradient));
+        var abgrColor = System.Drawing.Color.FromArgb(0x12, 0x34, 0x56);
+        Assert.AreEqual(abgrColor.ToArgb(), PreySense.Rgb.WindowsDynamicLightingState.FromAbgr(PreySense.Rgb.WindowsDynamicLightingState.ToAbgr(abgrColor)).ToArgb());
+        Assert.AreEqual(unchecked((int)0xFF563412), PreySense.Rgb.WindowsDynamicLightingState.ToAbgr(abgrColor));
+
+        // Content-based brightness is re-sent by passing through Off (or the next option when Off is the choice).
+        Assert.AreEqual(0, PreySense.Helpers.ContentBrightness.OtherOptionIndex(3, 2));
+        Assert.AreEqual(1, PreySense.Helpers.ContentBrightness.OtherOptionIndex(3, 0));
+        Assert.AreEqual(-1, PreySense.Helpers.ContentBrightness.OtherOptionIndex(1, 0));
+
+        // Chromium-based apps get only their graphics process ended, once per round of checks, before a restart.
+        Assert.IsTrue(MainViewModel.IsChromiumGpuProcess("\"C:\\Brave\\brave.exe\" --type=gpu-process --field-trial-handle=1"));
+        Assert.IsFalse(MainViewModel.IsChromiumGpuProcess("\"C:\\Brave\\brave.exe\" --type=renderer"));
+        Assert.IsFalse(MainViewModel.IsChromiumGpuProcess(null));
+        Assert.IsTrue(MainViewModel.ShouldResetGpuProcess(true, false));
+        Assert.IsFalse(MainViewModel.ShouldResetGpuProcess(true, true), "Tried already: restart as before.");
+        Assert.IsFalse(MainViewModel.ShouldResetGpuProcess(false, false), "Not Chromium-based.");
+
         // After a GPU switch, dwm still on the old GPU is restarted once; not outside a switch, not twice.
         Assert.IsTrue(MainViewModel.ShouldRestartDwmAfterSwitch(true, true, false));
         Assert.IsFalse(MainViewModel.ShouldRestartDwmAfterSwitch(false, true, false), "Not after a switch.");
@@ -865,6 +891,12 @@ public class ForkModeExtrasTests
         Assert.AreEqual(100u, readAc);
         Assert.IsNull(readDc);
         Assert.IsFalse(PreySense.Mode.PowerPlanGuard.TryParseOriginal("junk|1|2", out _, out _, out _, out _, out _));
+
+        // The startup repair runs once: only with no marker, or one from an older repair.
+        Assert.IsTrue(PreySense.Mode.PowerPlanGuard.ShouldRepairLeftovers(null));
+        Assert.IsTrue(PreySense.Mode.PowerPlanGuard.ShouldRepairLeftovers("0"));
+        Assert.IsTrue(PreySense.Mode.PowerPlanGuard.ShouldRepairLeftovers("junk"));
+        Assert.IsFalse(PreySense.Mode.PowerPlanGuard.ShouldRepairLeftovers(PreySense.Mode.PowerPlanGuard.LeftoverRepairVersion + " \r\n"));
 
         // The startup repair covers the CPU settings battery modes hold (caps, scheduling, parking), not boost mode.
         var managed = PreySense.Mode.PowerPlanGuard.ManagedCpuSettings;

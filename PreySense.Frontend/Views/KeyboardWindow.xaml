@@ -158,10 +158,72 @@
                     <StackPanel>
                         <controls:SettingSwitchRow Title="Windows Dynamic Lighting"
                                                   IsChecked="{Binding IsKeyboardFollowingWindowsLighting, Mode=TwoWay}"/>
-                        <TextBlock Text="The keyboard and lid logo follow the effect, color, brightness and speed set in Windows Settings &gt; Personalization &gt; Dynamic Lighting. If Dynamic Lighting is turned off in Windows, your saved PreySense Pro lighting is used."
+                        <TextBlock Text="The keyboard and lid logo use Windows' Dynamic Lighting settings, set here (Windows greys out its own Dynamic Lighting page on this laptop). The Fn lighting keys change its brightness. If Dynamic Lighting is turned off in Windows, your saved PreySense Pro lighting is used."
                                    TextWrapping="Wrap" Margin="0,4,0,0" FontSize="{DynamicResource FontSizeCaption}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding IsKeyboardFollowingWindowsLighting, Converter={StaticResource BoolToVis}}"/>
+                        <!-- Fork: Dynamic Lighting's own controls, written to the values Windows Settings stores. -->
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding IsKeyboardFollowingWindowsLighting, Converter={StaticResource BoolToVis}}">
+                            <Grid Margin="{StaticResource StandardRowMargin}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Effect" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" Width="210" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeControl}"
+                                          SelectedIndex="{Binding WindowsLightingEffectSelectedIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Solid color"/>
+                                    <ComboBoxItem Content="Breathing"/>
+                                    <ComboBoxItem Content="Rainbow"/>
+                                    <ComboBoxItem Content="Wave"/>
+                                    <ComboBoxItem Content="Wheel"/>
+                                    <ComboBoxItem Content="Gradient"/>
+                                </ComboBox>
+                            </Grid>
+                            <controls:SettingSwitchRow Title="Match my Windows accent color" Margin="0,0,0,6"
+                                                      IsChecked="{Binding WindowsLightingUseAccentColor, Mode=TwoWay}"
+                                                      Visibility="{Binding ShowWindowsLightingAccentSwitch, Converter={StaticResource BoolToVis}}"/>
+                            <StackPanel HorizontalAlignment="Center" Margin="0,4,0,6"
+                                        Visibility="{Binding ShowWindowsLightingColor, Converter={StaticResource BoolToVis}}">
+                                <controls:ColorWheelControl x:Name="WindowsLightingColorWheel" Width="140" Height="140" HorizontalAlignment="Center" Margin="0,4,0,10"
+                                    SelectedColor="{Binding WindowsLightingColorHex, Converter={StaticResource DeviceHexColorConverter}, Mode=TwoWay}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <TextBlock Text="Color:" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Border Width="22" Height="22" CornerRadius="3" BorderBrush="{DynamicResource BorderMainBrush}" BorderThickness="1"
+                                            Background="{Binding DraftHex, ElementName=WindowsLightingColorWheel, FallbackValue='#0078D4'}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding WindowsLightingColorHex, UpdateSourceTrigger=LostFocus}" Width="80" Height="26"
+                                             Style="{StaticResource HexTextBoxStyle}" MaxLength="7"
+                                             FontFamily="Consolas, Segoe UI" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <Grid Margin="{StaticResource StandardRowMargin}"
+                                  Visibility="{Binding ShowWindowsLightingColor2, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Second color" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Width="22" Height="22" CornerRadius="3" BorderBrush="{DynamicResource BorderMainBrush}" BorderThickness="1"
+                                        Background="{Binding WindowsLightingColor2Hex}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="2" Text="{Binding WindowsLightingColor2Hex, UpdateSourceTrigger=LostFocus}" Width="80" Height="26"
+                                         Style="{StaticResource HexTextBoxStyle}" MaxLength="7"
+                                         FontFamily="Consolas, Segoe UI" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock Text="Brightness" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Value, ElementName=SliderWindowsLightingBrightness, StringFormat='{}{0:0}%'}" HorizontalAlignment="Right"
+                                           FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Grid>
+                            <Slider x:Name="SliderWindowsLightingBrightness" Minimum="0" Maximum="100" SmallChange="1" LargeChange="25"
+                                    TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                    Value="{Binding WindowsLightingBrightness, Mode=TwoWay, Delay=150}"/>
+                            <StackPanel Visibility="{Binding ShowWindowsLightingSpeed, Converter={StaticResource BoolToVis}}">
+                                <Grid Margin="0,8,0,0">
+                                    <TextBlock Text="Speed" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Value, ElementName=SliderWindowsLightingSpeed, StringFormat='{}{0:0}'}" HorizontalAlignment="Right"
+                                               FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </Grid>
+                                <Slider x:Name="SliderWindowsLightingSpeed" Minimum="1" Maximum="10" SmallChange="1" LargeChange="1"
+                                        TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                        Value="{Binding WindowsLightingSpeed, Mode=TwoWay, Delay=150}"/>
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

@@ -145,6 +145,9 @@ public partial class MainViewModel
                 await WaitForGpuSwitchToSettleAsync();
                 if (_disposed) return;
                 ApplyScreenFollowingSettings(mode);
+                // Fork: the panel can keep content-based dimming (darker corners) from the other GPU.
+                if (TuningConfigurationReader is null && _dispatcher is not null) // not in tests
+                    PreySense.Helpers.ContentBrightness.ReapplySoon("GPU switch");
                 await Task.Delay(TimeSpan.FromSeconds(2)); // let apps redraw
                 if (generation != Volatile.Read(ref _gpuFollowGeneration) || _disposed) return;
                 bool toRtx = ScreenOnRtxSelected();
@@ -272,7 +275,39 @@ public partial class MainViewModel
         /// <summary>Fork: the last check found Windows' compositor (dwm) still on the GPU the screen left.</summary>
         public bool DwmLeftBehind;
         public bool DwmRestarted;
+        /// <summary>Fork: apps whose graphics process was ended this round (tried once per app, before a restart).</summary>
+        public readonly HashSet<string> GpuProcessReset = new(StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Fork: Chromium's graphics process (browsers, Claude, Discord, Steam's web helper, WebView2).</summary>
+    internal static bool IsChromiumGpuProcess(string? commandLine) =>
+        commandLine is not null && commandLine.Contains("--type=gpu-process", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Fork: the Chromium graphics processes among the given processes.</summary>
+    private static List<int> ChromiumGpuProcesses(IEnumerable<int> pids)
+    {
+        var result = new List<int>();
+        var ids = pids.Distinct().ToList();
+        if (ids.Count == 0) return result;
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                "SELECT ProcessId, CommandLine FROM Win32_Process WHERE " + string.Join(" OR ", ids.Select(id => "ProcessId=" + id)));
+            using var rows = searcher.Get();
+            foreach (System.Management.ManagementBaseObject row in rows)
+                using (row)
+                    if (IsChromiumGpuProcess(row["CommandLine"] as string))
+                        result.Add(Convert.ToInt32(row["ProcessId"]));
+        }
+        catch (Exception ex) { AppLogger.Error("[GPU follow] Could not read command lines: " + ex.Message); }
+        return result;
+    }
+
+    /// <summary>
+    /// Fork: whether an app found on the wrong GPU gets its graphics process ended instead of a restart: a Chromium-based
+    /// app (it has one), not yet tried this round of checks.
+    /// </summary>
+    internal static bool ShouldResetGpuProcess(bool hasGpuProcess, bool triedThisSweep) => hasGpuProcess && !triedThisSweep;
 
     /// <summary>
     /// Fork: after a GPU switch, dwm is restarted once when it is still on the GPU the screen left: until then it
@@ -308,9 +343,10 @@ public partial class MainViewModel
             }
             if (SweepDone(restarted, started.Elapsed))
             {
-                if (sweep.Restarts.Count > 0)
+                if (sweep.Restarts.Count > 0 || sweep.GpuProcessReset.Count > 0)
                     AppLogger.Error(tag + $"Done after {sweep.Check + 1} checks: "
-                        + string.Join(", ", sweep.Restarts.Select(r => $"{ShortAppName(r.Key)} x{r.Value}")));
+                        + string.Join(", ", sweep.Restarts.Select(r => $"{ShortAppName(r.Key)} x{r.Value}")
+                            .Concat(sweep.GpuProcessReset.Select(e => $"{ShortAppName(e)} (graphics only)"))));
                 // Fork: off the RTX, the last thing holding it is often Windows' own compositor (dwm), with memory
                 // from when the RTX had the screen. Restarting dwm lets go of it without restarting the RTX's driver
                 // (which would break GPU mode switching and the brightness keys until Windows restarts).
@@ -480,6 +516,43 @@ public partial class MainViewModel
             else
                 skipped.Add((processName.Length > 0 ? processName : "process " + pid) + (path is null ? " (no access)" : " (part of Windows)"));
         }
+        // Fork: Chromium-based apps (browsers, Claude, Discord, Steam, WebView2) draw in a graphics process of their own
+        // and start it again by themselves when it ends, on the GPU Windows gives them. Ending only that process moves
+        // the app in a second without closing anything (a new window, a tab being typed into, a call are all kept),
+        // so it's done without asking, also for helpers with no window. Tried once per app per round of checks: one
+        // that is still on the wrong GPU at the next check is restarted (or offered) as before.
+        int gpuResets = 0;
+        if (sweep is not null)
+        {
+            var resetPids = new List<int>();
+            var resetEntries = new List<string>();
+            foreach (string entry in stragglers.Keys.ToList())
+            {
+                // Also not within a few minutes of the last time: Chromium gives up on the GPU (software drawing until
+                // the app restarts) when its graphics process ends several times in a short while.
+                bool tried = sweep.GpuProcessReset.Contains(entry) || RestartedRecently(entry + GpuResetKeySuffix, DateTime.UtcNow);
+                var gpuPids = tried ? new List<int>()
+                    : ChromiumGpuProcesses(AppProcessIds(entry, stragglerNames[entry], stragglerPids[entry]));
+                if (!ShouldResetGpuProcess(gpuPids.Count > 0, tried)) continue;
+                sweep.GpuProcessReset.Add(entry);
+                NoteRestarted(entry + GpuResetKeySuffix);
+                resetEntries.Add(entry);
+                resetPids.AddRange(gpuPids);
+            }
+            if (resetEntries.Count > 0)
+            {
+                // Off the RTX, Power saving first, so the new graphics process starts on Intel.
+                if (!toRtx) await Task.Run(() => SetPowerSavingBeforeRestart(resetEntries));
+                AppLogger.Error((toRtx ? "[GPU follow] " : "[Move off RTX] ") + (later ? $"Check {sweep.Check + 1}: " : "")
+                    + "Restarting only the graphics process (no window closes): "
+                    + string.Join(", ", resetEntries.Select(e => stragglers[e]).Distinct(StringComparer.OrdinalIgnoreCase)));
+                foreach (int pid in resetPids.Distinct())
+                    try { using var gpuProcess = Process.GetProcessById(pid); gpuProcess.Kill(); }
+                    catch (Exception ex) { AppLogger.Error($"[GPU follow] Graphics process {pid}: {ex.Message}"); }
+                foreach (string entry in resetEntries) stragglers.Remove(entry);
+                gpuResets = resetEntries.Count;
+            }
+        }
         // Fork: only apps with a window of their own are restarted. A helper with no window (a browser's web view,
         // a background host) is started again by its app, and restarting it on its own would open a bare copy.
         foreach (string entry in stragglers.Keys.ToList())
@@ -545,7 +618,7 @@ public partial class MainViewModel
         }
         string byHandText = byHand.Count == 0 ? "" :
             LocalizationService.Format("Close and reopen these to move them: {0}.", string.Join(", ", byHand));
-        int explorerRestarted = restartExplorer ? 1 : 0;
+        int explorerRestarted = (restartExplorer ? 1 : 0) + gpuResets;
         if (stragglers.Count == 0)
         {
             if (byHandText.Length > 0 && !later) SetDiagnosticFromAnyThread(byHandText);
@@ -682,6 +755,7 @@ public partial class MainViewModel
     /// <summary>Fork: an app restarted automatically isn't restarted again for this long.</summary>
     internal static readonly TimeSpan RestartCooldown = TimeSpan.FromMinutes(3);
     private const string ExplorerRestartKey = "explorer";
+    private const string GpuResetKeySuffix = "|graphics";
     private static readonly Dictionary<string, DateTime> LastRestarted = new(StringComparer.OrdinalIgnoreCase);
 
     private static void NoteRestarted(string entry)

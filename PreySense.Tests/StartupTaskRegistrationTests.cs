@@ -267,6 +267,44 @@ public class StartupTaskRegistrationTests
         Assert.IsNull(BootRestore.ModeFor(PreySense.Core.Services.PowerSourceKind.Unknown, 4, 6));
     }
 
+    [TestMethod]
+    public void BootRestore_WritesOnlyTheModesOwnValidCpuLimits()
+    {
+        var config = new PreySense.Core.Configuration.PreySenseConfig();
+        config.General.HardwareTuningEnabled = true;
+        config.Tuning.EnableCpuPowerLimitControl = true;
+        config.Tuning.Turbo.ApplyCpuLimits = true;
+        config.Tuning.Turbo.CpuPl1Watts = 90;
+        config.Tuning.Turbo.CpuPl2Watts = 140;
+        config.Tuning.Turbo.TauSeconds = 56;
+        Assert.AreEqual((90, 140, 56), BootRestore.CpuLimitsFor(config, 5));
+        Assert.IsNull(BootRestore.CpuLimitsFor(config, 4), "Performance has none of its own: the firmware's stay.");
+
+        config.Tuning.Turbo.CpuPl2Watts = 80;
+        Assert.IsNull(BootRestore.CpuLimitsFor(config, 5), "PL2 below PL1: not written.");
+        config.Tuning.Turbo.CpuPl2Watts = 140;
+        config.Tuning.EnableCpuPowerLimitControl = false;
+        Assert.IsNull(BootRestore.CpuLimitsFor(config, 5), "CPU limits switched off.");
+        config.Tuning.EnableCpuPowerLimitControl = true;
+        config.General.HardwareTuningEnabled = false;
+        Assert.IsNull(BootRestore.CpuLimitsFor(config, 5), "Tuning switched off.");
+    }
+
+    [TestMethod]
+    public void BootRestore_SwitchesPlanOnlyOnceTheOriginalIsSaved()
+    {
+        Guid balanced = Guid.NewGuid(), fast = Guid.NewGuid();
+        var installed = new[] { balanced, fast };
+        var tuning = new PreySense.Core.Configuration.TuningConfig();
+        tuning.Turbo.PowerPlan = fast.ToString("D");
+        Assert.IsNull(BootRestore.PowerPlanFor(tuning, 5, balanced, installed), "No original saved yet: sign-in records it first.");
+        tuning.OriginalPowerPlan = balanced.ToString("D");
+        Assert.AreEqual(fast, BootRestore.PowerPlanFor(tuning, 5, balanced, installed));
+        Assert.IsNull(BootRestore.PowerPlanFor(tuning, 5, fast, installed), "Already active.");
+        Assert.IsNull(BootRestore.PowerPlanFor(tuning, 5, balanced, new[] { balanced }), "Plan no longer installed.");
+        Assert.IsNull(BootRestore.PowerPlanFor(tuning, 4, balanced, installed), "Performance sets no plan.");
+    }
+
     private StartupTaskRegistration Create(Scheduler fake) => new(fake.Run, () => _exe, () => User);
 
     private sealed class Scheduler

@@ -74,6 +74,9 @@ public partial class MainViewModel
                 AppLogger.Error($"[Power plan] {GetModeTitle(mode)}: Windows power mode was out of step for this power source; set again.");
         }
         catch (Exception ex) { AppLogger.Error("[Power plan] Overlay: " + ex.Message); }
+        // Fork: a mode switch or plugging in/unplugging could leave the OLED panel's content-based dimming (darker
+        // corners) in the wrong state for the power source; the setting is sent to the screen again.
+        PreySense.Helpers.ContentBrightness.ReapplySoon($"{GetModeTitle(mode)}");
     }
 
     /// <summary>

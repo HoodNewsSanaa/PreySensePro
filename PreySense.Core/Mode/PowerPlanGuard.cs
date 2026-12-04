@@ -123,6 +123,20 @@ namespace PreySense.Mode
 
         private static bool _originalsLoaded;
 
+        /// <summary>
+        /// Fork: marks that the leftover repair below has run. It used to run at every start, and then it also wiped the
+        /// values PreySense itself had saved for the Balanced plan and Windows' power modes, so each start logged
+        /// "Put back … CPU settings" and the plan lost its own values. Raise <see cref="LeftoverRepairVersion"/> to run it once more.
+        /// </summary>
+        internal static string LeftoverRepairMarkerPath =
+            Path.Combine(PreySense.Core.Configuration.ConfigurationService.DefaultConfigDirectory, "power-plan-repaired.txt");
+
+        internal const int LeftoverRepairVersion = 1;
+
+        /// <summary>True when the marker file is missing or was written for an older repair.</summary>
+        internal static bool ShouldRepairLeftovers(string? marker) =>
+            !int.TryParse(marker?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int done) || done < LeftoverRepairVersion;
+
         /// <summary>One line per value: kind (plan/overlay), scheme, subgroup, setting, AC, DC, name.</summary>
         internal static string FormatOriginal(string kind, Guid scheme, PowerPlanSetting setting, uint? ac, uint? dc) =>
             string.Join("|", kind, scheme.ToString("D"), setting.Subgroup.ToString("D"), setting.Setting.ToString("D"),
@@ -166,7 +180,15 @@ namespace PreySense.Mode
                 if (loaded > 0) AppLogger.Log($"[Power plan] {loaded} power plan values from before PreySense's settings were read back.");
             }
             catch (Exception ex) { AppLogger.Error("[Power plan] Could not read the saved power plan values: " + ex.Message); }
-            RepairLeftoversLocked();
+            string? marker = null;
+            try { if (File.Exists(LeftoverRepairMarkerPath)) marker = File.ReadAllText(LeftoverRepairMarkerPath); }
+            catch (Exception ex) { AppLogger.Error("[Power plan] Could not read the repair marker: " + ex.Message); }
+            if (!ShouldRepairLeftovers(marker)) return;
+            if (RepairLeftoversLocked())
+            {
+                try { File.WriteAllText(LeftoverRepairMarkerPath, LeftoverRepairVersion.ToString(CultureInfo.InvariantCulture)); }
+                catch (Exception ex) { AppLogger.Error("[Power plan] Could not save the repair marker: " + ex.Message); }
+            }
         }
 
         internal static readonly Guid WindowsBalancedPlan = new("381b4222-f694-41f0-9685-ff5bb260df2e");
@@ -195,7 +217,7 @@ namespace PreySense.Mode
         /// out and the power modes follow the plan again). Values saved from before for those settings are dropped: they
         /// were the leftovers.
         /// </summary>
-        private static void RepairLeftoversLocked()
+        private static bool RepairLeftoversLocked()
         {
             try
             {
@@ -231,8 +253,13 @@ namespace PreySense.Mode
                     AppLogger.Error($"[Power plan] Put back {fixedCount} CPU settings left behind in Windows' power plan and power modes.");
                     ScheduleActivateLocked();
                 }
+                return true;
             }
-            catch (Exception ex) { AppLogger.Error("[Power plan] Could not check for leftover CPU settings: " + ex.Message); }
+            catch (Exception ex)
+            {
+                AppLogger.Error("[Power plan] Could not check for leftover CPU settings: " + ex.Message);
+                return false;
+            }
         }
 
         private static void SaveOriginalsLocked()

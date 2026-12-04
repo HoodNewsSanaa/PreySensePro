@@ -41,6 +41,144 @@ public partial class MainViewModel
     {
         _followWindowsLighting = cfg?.Lighting.FollowWindowsDynamicLighting == true;
         UpdateWindowsLightingWatcher();
+        RefreshWindowsLightingControls();
+    }
+
+    // Fork: Dynamic Lighting's own controls in PreySense. Windows greys its Dynamic Lighting page out on this laptop
+    // (the keyboard isn't a LampArray device Windows can drive), so these write the same values Settings would; the
+    // watcher then applies them to the keyboard and lid logo.
+
+    /// <summary>The effects in the order the Effect list shows them.</summary>
+    internal static readonly WindowsLightingEffect[] WindowsLightingEffects =
+    {
+        WindowsLightingEffect.Solid, WindowsLightingEffect.Breathing, WindowsLightingEffect.Rainbow,
+        WindowsLightingEffect.Wave, WindowsLightingEffect.Wheel, WindowsLightingEffect.Gradient,
+    };
+
+    internal static int WindowsLightingEffectIndex(int effectType)
+    {
+        int index = Array.IndexOf(WindowsLightingEffects, (WindowsLightingEffect)effectType);
+        return index < 0 ? 0 : index;
+    }
+
+    /// <summary>Effects drawn in colors of their own (Rainbow, Wave, Wheel) take no color.</summary>
+    internal static bool WindowsLightingEffectUsesColor(WindowsLightingEffect effect) =>
+        effect is WindowsLightingEffect.Solid or WindowsLightingEffect.Breathing or WindowsLightingEffect.Gradient;
+
+    internal static bool WindowsLightingEffectMoves(WindowsLightingEffect effect) =>
+        effect is not (WindowsLightingEffect.Solid or WindowsLightingEffect.Gradient);
+
+    private int _windowsLightingEffectIndex;
+    private bool _windowsLightingUseAccent = true;
+    private string _windowsLightingColorHex = "#0078D4";
+    private string _windowsLightingColor2Hex = "#FFFFFF";
+    private int _windowsLightingBrightness = 100;
+    private int _windowsLightingSpeed = 5;
+    private bool _refreshingWindowsLighting;
+
+    private WindowsLightingEffect SelectedWindowsLightingEffect => WindowsLightingEffects[_windowsLightingEffectIndex];
+
+    public int WindowsLightingEffectSelectedIndex
+    {
+        get => _windowsLightingEffectIndex;
+        set
+        {
+            int index = Math.Clamp(value, 0, WindowsLightingEffects.Length - 1);
+            if (!SetProperty(ref _windowsLightingEffectIndex, index)) return;
+            OnWindowsLightingEffectChanged();
+            if (!_refreshingWindowsLighting)
+                WindowsDynamicLightingState.TryWrite("EffectType", (int)WindowsLightingEffects[index]);
+        }
+    }
+
+    public bool WindowsLightingUseAccentColor
+    {
+        get => _windowsLightingUseAccent;
+        set
+        {
+            if (!SetProperty(ref _windowsLightingUseAccent, value)) return;
+            OnPropertyChanged(nameof(ShowWindowsLightingColor));
+            if (!_refreshingWindowsLighting) WindowsDynamicLightingState.TryWrite("UseSystemAccentColor", value ? 1 : 0);
+        }
+    }
+
+    public string WindowsLightingColorHex
+    {
+        get => _windowsLightingColorHex;
+        set => SetWindowsLightingColor(ref _windowsLightingColorHex, value, "Color");
+    }
+
+    public string WindowsLightingColor2Hex
+    {
+        get => _windowsLightingColor2Hex;
+        set => SetWindowsLightingColor(ref _windowsLightingColor2Hex, value, "Color2");
+    }
+
+    public int WindowsLightingBrightness
+    {
+        get => _windowsLightingBrightness;
+        set
+        {
+            if (!SetProperty(ref _windowsLightingBrightness, Math.Clamp(value, 0, 100))) return;
+            if (!_refreshingWindowsLighting) WindowsDynamicLightingState.TryWriteBrightness(_windowsLightingBrightness);
+        }
+    }
+
+    public int WindowsLightingSpeed
+    {
+        get => _windowsLightingSpeed;
+        set
+        {
+            if (!SetProperty(ref _windowsLightingSpeed, Math.Clamp(value, 1, 10))) return;
+            if (!_refreshingWindowsLighting) WindowsDynamicLightingState.TryWrite("Speed", _windowsLightingSpeed);
+        }
+    }
+
+    /// <summary>The color picker: for effects drawn in a chosen color, unless the Windows accent color is used.</summary>
+    public bool ShowWindowsLightingColor => WindowsLightingEffectUsesColor(SelectedWindowsLightingEffect) && !_windowsLightingUseAccent;
+    public bool ShowWindowsLightingAccentSwitch => WindowsLightingEffectUsesColor(SelectedWindowsLightingEffect);
+    public bool ShowWindowsLightingColor2 => SelectedWindowsLightingEffect == WindowsLightingEffect.Gradient;
+    public bool ShowWindowsLightingSpeed => WindowsLightingEffectMoves(SelectedWindowsLightingEffect);
+
+    private void OnWindowsLightingEffectChanged()
+    {
+        OnPropertyChanged(nameof(ShowWindowsLightingColor));
+        OnPropertyChanged(nameof(ShowWindowsLightingAccentSwitch));
+        OnPropertyChanged(nameof(ShowWindowsLightingColor2));
+        OnPropertyChanged(nameof(ShowWindowsLightingSpeed));
+    }
+
+    private void SetWindowsLightingColor(ref string field, string? value, string registryName,
+        [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        System.Drawing.Color color;
+        try { color = System.Drawing.ColorTranslator.FromHtml(value.StartsWith('#') ? value : "#" + value); }
+        catch { return; }
+        string hex = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        if (string.Equals(field, hex, StringComparison.OrdinalIgnoreCase)) return;
+        field = hex;
+        OnPropertyChanged(property);
+        if (!_refreshingWindowsLighting) WindowsDynamicLightingState.TryWrite(registryName, WindowsDynamicLightingState.ToAbgr(color));
+    }
+
+    /// <summary>Reads the stored Dynamic Lighting values into the controls (at start and whenever they change).</summary>
+    private void RefreshWindowsLightingControls()
+    {
+        _refreshingWindowsLighting = true;
+        try
+        {
+            WindowsLightingEffectSelectedIndex = WindowsLightingEffectIndex(WindowsDynamicLightingState.ReadStored("EffectType", 0));
+            WindowsLightingUseAccentColor = WindowsDynamicLightingState.ReadStored("UseSystemAccentColor", 1) != 0;
+            var c1 = WindowsDynamicLightingState.FromAbgr(WindowsDynamicLightingState.ReadStored("Color", unchecked((int)0xFFD47800)));
+            var c2 = WindowsDynamicLightingState.FromAbgr(WindowsDynamicLightingState.ReadStored("Color2", unchecked((int)0xFFFFFFFF)));
+            WindowsLightingColorHex = $"#{c1.R:X2}{c1.G:X2}{c1.B:X2}";
+            WindowsLightingColor2Hex = $"#{c2.R:X2}{c2.G:X2}{c2.B:X2}";
+            WindowsLightingBrightness = WindowsDynamicLightingState.ReadStored("Brightness", 100);
+            WindowsLightingSpeed = WindowsDynamicLightingState.ReadStored("Speed", 5);
+        }
+        catch (Exception ex) { AppLogger.Log("Reading Dynamic Lighting settings failed: " + ex.Message); }
+        finally { _refreshingWindowsLighting = false; }
     }
 
     private void UpdateWindowsLightingWatcher()
@@ -66,7 +204,11 @@ public partial class MainViewModel
     private void OnWindowsLightingChanged()
     {
         if (_followWindowsLighting && !_disposed)
+        {
             _ = QueueLighting(LightingWork.Keyboard | LightingWork.Cover);
+            // Fork: keep PreySense's Dynamic Lighting controls showing the stored values (Fn brightness steps too).
+            _dispatcher?.InvokeAsync(() => { if (!_disposed) RefreshWindowsLightingControls(); });
+        }
     }
 
     /// <summary>

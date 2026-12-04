@@ -46,8 +46,48 @@ namespace PreySense.Rgb
             return new(enabled, effect, color, color2, brightness, speed);
         }
 
+        /// <summary>
+        /// Fork: sets the brightness Settings stores (0–100). Settings greys its Dynamic Lighting page out on this laptop
+        /// (no LampArray device), so the keyboard's Fn keys change it instead.
+        /// </summary>
+        public static bool TryWriteBrightness(int brightness) => TryWrite("Brightness", Math.Clamp(brightness, 0, 100));
+
+        /// <summary>
+        /// Fork: writes one of the values Settings stores for Dynamic Lighting (EffectType, Color, Color2,
+        /// UseSystemAccentColor, Brightness, Speed), for PreySense's own Dynamic Lighting controls.
+        /// </summary>
+        public static bool TryWrite(string name, int value)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(WindowsDynamicLightingWatcher.LightingKeyPath, writable: true);
+                key.SetValue(name, value, RegistryValueKind.DWord);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"[Lighting] Could not set the Dynamic Lighting {name}: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Fork: one stored value as Settings saved it (no accent color substituted), or the fallback.</summary>
+        public static int ReadStored(string name, int fallback)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(WindowsDynamicLightingWatcher.LightingKeyPath);
+                return key is null ? fallback : ReadInt(key, name, fallback);
+            }
+            catch { return fallback; }
+        }
+
+        /// <summary>Fork: a color in the 0xAABBGGRR form Settings stores (fully opaque).</summary>
+        public static int ToAbgr(Color color) =>
+            unchecked((int)(0xFF000000u | ((uint)color.B << 16) | ((uint)color.G << 8) | color.R));
+
         /// <summary>Settings stores colors as 0xAABBGGRR, like the DWM accent.</summary>
-        internal static Color FromAbgr(int abgr)
+        public static Color FromAbgr(int abgr)
         {
             uint v = unchecked((uint)abgr);
             return Color.FromArgb((int)(v & 0xFF), (int)((v >> 8) & 0xFF), (int)((v >> 16) & 0xFF));
