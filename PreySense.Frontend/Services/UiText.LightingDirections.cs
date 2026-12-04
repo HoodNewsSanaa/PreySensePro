@@ -24,6 +24,11 @@ internal static partial class UiText
         Spanish[WindowsLightingHint] = "El teclado y el logotipo de la tapa siguen el efecto, el color, el brillo y la velocidad configurados en Configuración de Windows > Personalización > Iluminación dinámica. Si la iluminación dinámica está desactivada en Windows, se usa la iluminación guardada de PreySense.";
         French[WindowsLightingHint] = "Le clavier et le logo du capot suivent l'effet, la couleur, la luminosité et la vitesse définis dans Paramètres Windows > Personnalisation > Éclairage dynamique. Si l'éclairage dynamique est désactivé dans Windows, votre éclairage PreySense Pro enregistré est utilisé.";
         Turkish[WindowsLightingHint] = "Klavye ve kapak logosu, Windows Ayarları > Kişiselleştirme > Dinamik Aydınlatma'da ayarlanan efekt, renk, parlaklık ve hızı izler. Windows'ta Dinamik Aydınlatma kapalıysa kayıtlı PreySense Pro aydınlatmanız kullanılır.";
+        Chinese["Lid logo light"] = "顶盖徽标灯";
+        Hindi["Lid logo light"] = "ढक्कन लोगो लाइट";
+        Spanish["Lid logo light"] = "Luz del logotipo de la tapa";
+        French["Lid logo light"] = "Éclairage du logo du capot";
+        Turkish["Lid logo light"] = "Kapak logosu ışığı";
         Chinese["Solid color"] = "纯色";
         Hindi["Solid color"] = "ठोस रंग";
         Spanish["Solid color"] = "Color sólido";

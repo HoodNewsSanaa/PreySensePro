@@ -59,7 +59,8 @@ public partial class MainViewModel
             }, new()
             {
                 Enabled = CoverBrightness > 0, Mode = CoverLightingMode, ColorHex = CoverHexColor,
-                Brightness = CoverBrightness, Speed = CoverSpeed, SyncWithKeyboard = IsCoverSyncWithKeyboard
+                Brightness = CoverBrightness, Speed = CoverSpeed, SyncWithKeyboard = IsCoverSyncWithKeyboard,
+                AlwaysOff = _logoLightOff
             }, work, SavedKeyboardBrightness: RgbBrightness, LightsOff: _modeLightingOff);
         }
         finally { _isApplyingLighting = false; }
@@ -97,7 +98,11 @@ public partial class MainViewModel
                 ApplyWindowsLightingToKeyboard(windowsLighting);
                 _hw.SetKbdBacklightTimeoutSeconds(keyboard.BacklightTimeoutSeconds);
             }
-            if (_hw.IsCoverLightingAvailable) ApplyWindowsLightingToCover(windowsLighting);
+            if (_hw.IsCoverLightingAvailable)
+            {
+                if (cover.AlwaysOff) _hw.SetCoverLogoLighting(0, Color.Black, 0, 1, enabled: false);
+                else ApplyWindowsLightingToCover(windowsLighting);
+            }
         }
         else if (fullKeyboard)
         {
@@ -166,7 +171,7 @@ public partial class MainViewModel
                 (keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
                 || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase));
             bool modeCover = syncKeyboardMode || cover.Mode == 4;
-            bool coverEnabled = !request.LightsOff && (modeCover ? sharedLighting.ModeBrightness > 0 : cover.Enabled);
+            bool coverEnabled = !request.LightsOff && !cover.AlwaysOff && (modeCover ? sharedLighting.ModeBrightness > 0 : cover.Enabled);
             int mode = !coverEnabled ? 0 : cover.SyncWithKeyboard
                 ? SyncedCoverModeFromKeyboardEffect(keyboard.EffectTag)
                 : cover.Mode == 4 ? 1 : cover.Mode;

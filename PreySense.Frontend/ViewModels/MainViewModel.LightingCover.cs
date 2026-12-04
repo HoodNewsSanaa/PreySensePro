@@ -188,6 +188,24 @@ public partial class MainViewModel
 
     public void SaveLightingSettings() => _ = QueueLighting(LightingWork.Save);
 
+    private bool _logoLightOff;
+
+    /// <summary>
+    /// Fork: "Lid logo light". Off keeps the logo dark in every lighting mode, also while it is synced with the
+    /// keyboard or follows Windows Dynamic Lighting (both used to light it whenever the keyboard was lit).
+    /// </summary>
+    public bool IsLogoLightOn
+    {
+        get => !_logoLightOff;
+        set
+        {
+            if (_logoLightOff == !value) return;
+            _logoLightOff = !value;
+            OnPropertyChanged();
+            if (!_isLoadingLighting) _ = QueueLighting(LightingWork.Cover | LightingWork.Save);
+        }
+    }
+
     public void LoadCoverLightingSettings(PreySenseConfig? initialConfig = null)
     {
         _isLoadingLighting = true;
@@ -201,6 +219,8 @@ public partial class MainViewModel
             IsCoverLightingEnabled = CoverBrightness > 0;
             CoverSpeed = SnapBrightness(cover.Speed);
             IsCoverSyncWithKeyboard = cover.SyncWithKeyboard;
+            _logoLightOff = cover.AlwaysOff;
+            OnPropertyChanged(nameof(IsLogoLightOn));
             CoverModeName = CoverLightingMode switch
             {
                 4 => "Mode",

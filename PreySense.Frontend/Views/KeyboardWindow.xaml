@@ -227,6 +227,13 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Fork: the lid logo can stay dark in every lighting mode (synced, Dynamic Lighting or Mode lighting). -->
+                <Border Style="{StaticResource OriginalSectionPanelStyle}" Margin="0,0,0,8"
+                        Visibility="{Binding HasCoverLighting, Converter={StaticResource BoolToVis}}">
+                    <controls:SettingSwitchRow Title="Lid logo light"
+                                              IsChecked="{Binding IsLogoLightOn, Mode=TwoWay}"/>
+                </Border>
+
                 <StackPanel x:Name="SectionKeyboard" Visibility="{Binding IsLegacyKeyboardEditorShown, Converter={StaticResource BoolToVis}}">
 
 

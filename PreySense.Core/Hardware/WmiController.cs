@@ -303,10 +303,22 @@ namespace PreySense.Helpers
             }
         }
 
+        /// <summary>
+        /// The keyboard's firmware already changed its brightness (Fn+F11/F12): only remember it. Fork: the EC timeout
+        /// re-arm sends a brightness too, and it kept the level from before the key press, so the keyboard dimmed and
+        /// came straight back.
+        /// </summary>
         public void NoteBrightness(byte brightness)
         {
             _brightness = (byte)Math.Clamp((int)brightness, 0, 100);
+            if (_appliedKeyboardBrightness >= 0) _appliedKeyboardBrightness = _brightness;
         }
+
+        /// <summary>Fork, for tests: the brightness the next EC timeout re-arm sends.</summary>
+        internal int TimeoutRearmBrightness => _appliedKeyboardBrightness >= 0 ? _appliedKeyboardBrightness : _brightness;
+
+        /// <summary>Fork, for tests: as after a lighting device write.</summary>
+        internal void NoteAppliedKeyboardBrightness(int brightness) => _appliedKeyboardBrightness = brightness;
 
         public void SetBrightness(byte brightness)
         {
@@ -650,8 +662,7 @@ namespace PreySense.Helpers
             bool wmiApplied = SendApgeCommand(AcerWmi.ApgeMethods.SetFunction, val).HasValue;
             // Acer's services arm the EC countdown through the EC HID channel; the APGe value alone
             // is stored but never turns off ENE-lit keyboards such as the PHN16-73.
-            int appliedBrightness = _appliedKeyboardBrightness;
-            bool hidApplied = TrySetEcHidKeyboardTimeout(seconds, appliedBrightness >= 0 ? appliedBrightness : _brightness);
+            bool hidApplied = TrySetEcHidKeyboardTimeout(seconds, TimeoutRearmBrightness);
             if (!wmiApplied && !hidApplied)
                 throw new InvalidOperationException("Acer firmware setting could not be applied.");
             AppLogger.Log($"Keyboard LED backlight timeout: {(seconds > 0 ? $"{seconds}s" : "Always On (Disabled)")}");

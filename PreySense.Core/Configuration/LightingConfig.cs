@@ -87,6 +87,11 @@ namespace PreySense.Core.Configuration
         public int Brightness { get; set; } = 100;
         public int Speed { get; set; } = 50;
         public bool SyncWithKeyboard { get; set; } = false;
+        /// <summary>
+        /// Fork: the lid logo stays dark whatever the keyboard does (synced with it, following Windows Dynamic
+        /// Lighting, or Mode lighting). The other logo settings are kept for when it is switched back on.
+        /// </summary>
+        public bool AlwaysOff { get; set; } = false;
 
         public CoverLightingConfig Clone() => (CoverLightingConfig)MemberwiseClone();
     }

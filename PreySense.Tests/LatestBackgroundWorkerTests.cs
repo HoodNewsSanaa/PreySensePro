@@ -255,6 +255,28 @@ public class LatestBackgroundWorkerTests
     }
 
     [TestMethod]
+    public void LogoLightOff_KeepsTheSyncedLogoDarkWhileTheKeyboardIsLit()
+    {
+        var hardware = DispatchProxy.Create<IHardwareService, LightingHardwareProxy>();
+        var recorder = (LightingHardwareProxy)hardware;
+        CreateLightingViewModel(hardware).ApplyLightingRequest(new(new() { EffectTag = "HW:0", Brightness = 75 },
+            new() { Mode = 1, SyncWithKeyboard = true, Enabled = true, Brightness = 75, AlwaysOff = true },
+            MainViewModel.LightingWork.Keyboard));
+        var logo = recorder.Calls.Single(c => c.Name == "SetCoverLogoLighting");
+        Assert.AreEqual(0, logo.Arguments[0], "Logo mode off.");
+        Assert.AreEqual(false, logo.Arguments[4], "Logo disabled.");
+    }
+
+    [TestMethod]
+    public void FnBrightness_TimeoutRearmSendsTheNewLevelNotTheOldOne()
+    {
+        using var wmi = new PreySense.Helpers.WmiController();
+        wmi.NoteAppliedKeyboardBrightness(100);
+        wmi.NoteBrightness(25);
+        Assert.AreEqual(25, wmi.TimeoutRearmBrightness, "The keyboard dimmed with Fn+F11 and jumped back to 100%.");
+    }
+
+    [TestMethod]
     public async Task PendingLightingUpdates_KeepDirtyComponentsAndUseTheLatestSnapshot()
     {
         using var started = new ManualResetEventSlim();
