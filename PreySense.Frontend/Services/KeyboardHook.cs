@@ -23,7 +23,7 @@ namespace PreySense.Frontend.Services
         private readonly Action? _onPredatorLongPress;
 
         /// <summary>Fork: holding the Predator key at least this long runs the long-press action instead.</summary>
-        internal const long PredatorLongPressMs = 700;
+        internal const long PredatorLongPressMs = 300;
 
         /// <summary>Fork: true when a Predator key press held from <paramref name="downTick"/> to <paramref name="upTick"/> is a long press.</summary>
         internal static bool IsPredatorLongPress(long downTick, long upTick) => upTick - downTick >= PredatorLongPressMs;
