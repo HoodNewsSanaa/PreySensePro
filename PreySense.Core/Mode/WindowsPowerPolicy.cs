@@ -28,7 +28,7 @@ namespace PreySense.Mode
 
         public static int OverlaySchemeForMode(byte acerMode)
         {
-            return acerMode switch
+            return ProfileManager.FirmwareMode(acerMode) switch
             {
                 0x00 or 0x06 => OverlayEfficiency,
                 0x04 or 0x05 => OverlayPerformance,
@@ -37,7 +37,7 @@ namespace PreySense.Mode
             };
         }
 
-        public static bool IsKnownMode(byte acerMode) => acerMode is 0x00 or 0x01 or 0x04 or 0x05 or 0x06;
+        public static bool IsKnownMode(byte acerMode) => acerMode is 0x00 or 0x01 or 0x04 or 0x05 or 0x06 or ProfileManager.BatteryMax;
 
         /// <summary>The default: Quiet and Eco save power, Balanced balances, Performance and Turbo go all out.</summary>
         public static WindowsPowerMode DefaultFor(byte acerMode) => OverlaySchemeForMode(acerMode) switch
@@ -54,6 +54,7 @@ namespace PreySense.Mode
             0x01 => tuning.Balanced,
             0x04 => tuning.Performance,
             0x05 => tuning.Turbo,
+            ProfileManager.BatteryMax => tuning.BatteryMax,
             _ => null
         };
 

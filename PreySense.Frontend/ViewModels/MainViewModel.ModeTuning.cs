@@ -25,6 +25,7 @@ public partial class MainViewModel
         0x04 => CustomPerfCpuBoost,
         0x01 => CustomBalancedCpuBoost,
         0x06 => CustomEcoCpuBoost,
+        PreySense.Mode.ProfileManager.BatteryMax => CustomBatteryMaxCpuBoost,
         _ => CustomQuietCpuBoost
     };
 
@@ -34,6 +35,7 @@ public partial class MainViewModel
         1 => CustomQuietCpuBoost,
         2 => CustomBalancedCpuBoost,
         3 => CustomPerfCpuBoost,
+        5 => CustomBatteryMaxCpuBoost,
         _ => CustomTurboCpuBoost
     };
 
@@ -46,6 +48,7 @@ public partial class MainViewModel
             case 1: CustomQuietCpuBoost = boost; break;
             case 2: CustomBalancedCpuBoost = boost; break;
             case 3: CustomPerfCpuBoost = boost; break;
+            case 5: CustomBatteryMaxCpuBoost = boost; break;
             default: CustomTurboCpuBoost = boost; break;
         }
     }
@@ -108,6 +111,7 @@ public partial class MainViewModel
         0x04 => CustomPerfTau,
         0x01 => CustomBalancedTau,
         0x06 => CustomEcoTau,
+        PreySense.Mode.ProfileManager.BatteryMax => CustomBatteryMaxTau,
         _ => CustomQuietTau
     }, 0, CpuPowerLimitConfiguration.InfiniteTauSliderValue);
 
@@ -120,6 +124,7 @@ public partial class MainViewModel
             case 1: CustomQuietTau = tau; break;
             case 2: CustomBalancedTau = tau; break;
             case 3: CustomPerfTau = tau; break;
+            case 5: CustomBatteryMaxTau = tau; break;
             default: CustomTurboTau = tau; break;
         }
         TauSeconds = tau;

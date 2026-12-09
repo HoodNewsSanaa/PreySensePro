@@ -15,7 +15,7 @@ public partial class FanCurveWindow : Window
 {
     private readonly FanWindowTelemetry _fanTelemetry = new();
     private int _fanTelemetryRevision;
-    private static readonly byte[] AllModes = [6, 0, 1, 4, 5];
+    private static readonly byte[] AllModes = [6, 0, 1, 4, 5, PreySense.Mode.ProfileManager.BatteryMax];
     private IReadOnlyList<byte> SupportedModes
     {
         get
@@ -145,7 +145,7 @@ public partial class FanCurveWindow : Window
         int defaultIndex = ProfileManager.SourceProfileIndex(0x01);
         if (resolution.TryGetReadOnlyPreview(0x01) is not { IsModeMappingVerified: true })
         {
-            for (int i = 0; i < ProfileManager.SourceProfileNames.Length; i++)
+            for (int i = 0; i < ProfileManager.FirmwareProfileNames.Length; i++)
             {
                 byte mode = ProfileManager.SourceProfileMode(i);
                 if (resolution.TryGetReadOnlyPreview(mode) is { IsModeMappingVerified: true })
@@ -158,7 +158,7 @@ public partial class FanCurveWindow : Window
 
         if (CompassTableRow.ItemsSource is null)
         {
-            CompassTableRow.ItemsSource = ProfileManager.SourceProfileNames.Select(LocalizationService.Get).ToArray();
+            CompassTableRow.ItemsSource = ProfileManager.FirmwareProfileNames.Select(LocalizationService.Get).ToArray();
             CompassTableRow.SelectedIndex = defaultIndex;
         }
         else if (CompassTableRow.SelectedIndex != defaultIndex)

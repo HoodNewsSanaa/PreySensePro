@@ -66,6 +66,12 @@ public partial class MainViewModel
             CustomTurboTau = d.TauSeconds ?? CustomTurboTau;
             CustomTurboCpuBoost = d.EffectiveCpuBoostMode ?? CustomTurboCpuBoost;
         });
+        ApplyEditor(5, d =>
+        {
+            CustomBatteryMaxPl1 = d.CpuPl1Watts ?? CustomBatteryMaxPl1; CustomBatteryMaxPl2 = d.CpuPl2Watts ?? CustomBatteryMaxPl2;
+            CustomBatteryMaxTau = d.TauSeconds ?? CustomBatteryMaxTau;
+            CustomBatteryMaxCpuBoost = d.EffectiveCpuBoostMode ?? CustomBatteryMaxCpuBoost;
+        });
     }
 
     private sealed class TuningModeController(MainViewModel owner) : IAcerPowerModeController
@@ -75,7 +81,7 @@ public partial class MainViewModel
             try
             {
                 // This path requires the production service's live WMI readback.
-                return owner._hw.TryGetPowerMode(out mode) && mode is 0 or 1 or 4 or 5 or 6;
+                return owner._hw.TryGetPowerMode(out mode) && ProfileManager.IsSupportedMode(mode);
             }
             catch { mode = 0; return false; }
         }
@@ -87,7 +93,7 @@ public partial class MainViewModel
 
     private DriverTuningResult ExecuteDriverTuning(DriverTuningRequest request)
     {
-        if (request.Mode is not (0 or 1 or 4 or 5 or 6))
+        if (!ProfileManager.IsSupportedMode(request.Mode))
             return new(false, "Invalid power mode.");
         if (!request.ApplyCpuLimits)
             return new(false, "Turn on CPU limits, GPU limits, or CPU boost first.");
@@ -127,12 +133,25 @@ public partial class MainViewModel
         var profile = ProfileForMode(tuning, mode);
         bool applyCpuLimits = profile.ApplyCpuLimits;
         int? gpuPowerCap = profile.GpuPowerCapWatts;
+        byte previous = 0xFF;
+        try { if (_hw.TryGetPowerMode(out byte current)) previous = current; } catch { }
         if (!_hw.SetPowerMode(mode))
             return new(false, "Could not switch Acer mode.");
         if (!_hw.TryGetPowerMode(out byte confirmed) || confirmed != mode)
             return new(false, "Acer did not confirm the requested mode before tuning.");
-        return ExecuteRequestedTuning(new(mode,
-            profile.CpuPl1Watts ?? 0, profile.CpuPl2Watts ?? 0, profile.TauSeconds ?? 0,
+        int pl1 = profile.CpuPl1Watts ?? 0, pl2 = profile.CpuPl2Watts ?? 0, tau = profile.TauSeconds ?? 0;
+        // Eco <-> Battery Max keeps the firmware in Eco, so it never reloads its own CPU limits. A mode without custom
+        // limits then gets the factory ones back, instead of keeping the other mode's.
+        if (!applyCpuLimits && previous != mode
+            && ProfileManager.IsSupportedMode(previous)
+            && ProfileManager.FirmwareMode(previous) == ProfileManager.FirmwareMode(mode)
+            && tuning.FactoryDefaults is { } factoryDefaults
+            && factoryDefaults.TryGetValue(ProfileManager.FactoryProfileName(mode), out var factory)
+            && factory is { CpuPl1Watts: int factoryPl1, CpuPl2Watts: int factoryPl2, TauSeconds: int factoryTau })
+        {
+            (pl1, pl2, tau, applyCpuLimits) = (factoryPl1, factoryPl2, factoryTau, true);
+        }
+        return ExecuteRequestedTuning(new(mode, pl1, pl2, tau,
             ApplyCpuLimits: applyCpuLimits, GpuPowerCapWatts: gpuPowerCap, ManageGpuPowerCap: true));
     }
 
@@ -173,7 +192,7 @@ public partial class MainViewModel
     {
         TuningStore.Update(cfg =>
         {
-            foreach (var profile in new[] { cfg.Tuning.Eco, cfg.Tuning.Quiet, cfg.Tuning.Balanced, cfg.Tuning.Performance, cfg.Tuning.Turbo })
+            foreach (var profile in new[] { cfg.Tuning.Eco, cfg.Tuning.Quiet, cfg.Tuning.Balanced, cfg.Tuning.Performance, cfg.Tuning.Turbo, cfg.Tuning.BatteryMax })
             {
                 profile.CpuPl1Watts = null;
                 profile.CpuPl2Watts = null;
@@ -188,6 +207,7 @@ public partial class MainViewModel
                 profile.CpuMinUnparkedCoresPercent = null;
                 profile.CpuMaxUnparkedCoresPercent = null;
                 profile.CpuParkEagerly = null;
+                profile.CpuCoreScheduling = null;
                 profile.GpuWatts = null;
                 profile.GpuPowerCapWatts = null;
                 profile.ApplyCpuLimits = false;
@@ -199,7 +219,7 @@ public partial class MainViewModel
 
     private void ResetAllTuningEditorsToFactory()
     {
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 6; i++)
             ResetModeToCapturedFactoryDefaults(i);
     }
 

@@ -2052,4 +2052,61 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
     <value>Bu uygulamaların kendi grafik ayarları geri verilsin mi? {0}</value>
   </data>
+  <data name="Move_Off_Rtx" xml:space="preserve">
+    <value>RTX'ten taşı</value>
+  </data>
+  <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
+    <value>Şu anda RTX'i kullanan her uygulamayı Güç tasarrufu olarak ayarlar; bir sonraki açılışta Intel GPU'da çalışır. Uykudaysa RTX'i uyandırmaz.</value>
+  </data>
+  <data name="Move_Off_Rtx_Failed" xml:space="preserve">
+    <value>RTX denetlenemedi. Yeniden deneyin.</value>
+  </data>
+  <data name="Move_Off_Rtx_Asleep" xml:space="preserve">
+    <value>RTX uykuda; onu kullanan bir şey yok.</value>
+  </data>
+  <data name="Move_Off_Rtx_Screen" xml:space="preserve">
+    <value>Ekran RTX'te çalışıyor, bu yüzden uygulamalar orada kalır. Önce GPU modunu değiştirin.</value>
+  </data>
+  <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
+    <value>RTX'i yalnızca Windows kullanıyor; taşınacak bir şey yok.</value>
+  </data>
+  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
+    <value>Intel'e taşındı: {0}. Bitirmek için yeniden başlatın.</value>
+  </data>
+  <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
+    <value>Zaten Intel'e ayarlı: {0}. Bitirmek için yeniden başlatın.</value>
+  </data>
+  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
+    <value>RTX'te bırakıldı (Windows'ta Yüksek performans): {0}.</value>
+  </data>
+  <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
+    <value>RTX gücü kapalı</value>
+  </data>
+  <data name="Battery_Widget_Rtx_AsleepPowered" xml:space="preserve">
+    <value>RTX uykuda, güç hâlâ açık</value>
+  </data>
+  <data name="Core_Scheduling" xml:space="preserve">
+    <value>Kullanılan çekirdekler</value>
+  </data>
+  <data name="Core_Scheduling_Tooltip" xml:space="preserve">
+    <value>Windows'un programları hangi çekirdeklerde çalıştıracağı. "Yalnızca" diğer türü boşta bırakır; "Tercih et" onu yalnızca tercih edilenler meşgulken kullanır.</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_E" xml:space="preserve">
+    <value>E-çekirdekleri tercih et</value>
+  </data>
+  <data name="Core_Scheduling_E_Only" xml:space="preserve">
+    <value>Yalnızca E-çekirdekler (P kapalı)</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_P" xml:space="preserve">
+    <value>P-çekirdekleri tercih et</value>
+  </data>
+  <data name="Core_Scheduling_P_Only" xml:space="preserve">
+    <value>Yalnızca P-çekirdekler (E kapalı)</value>
+  </data>
+  <data name="Battery_Max" xml:space="preserve">
+    <value>Maks. pil</value>
+  </data>
+  <data name="Battery_Max_Tooltip" xml:space="preserve">
+    <value>Kendi ayarlarıyla Eco; CPU 70 °C'ye ulaşana kadar fanlar kapalı kalır. Predator + 0.</value>
+  </data>
 </root>

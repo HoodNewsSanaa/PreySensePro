@@ -103,6 +103,10 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(6)]
         public ModeTuningConfig Turbo { get; set; } = new();
 
+        /// <summary>PreySense Pro Battery Max: its own tuning on top of the firmware's Eco mode.</summary>
+        [JsonPropertyOrder(7)]
+        public ModeTuningConfig BatteryMax { get; set; } = new();
+
         public TuningConfig Clone() => new()
         {
             AdditionalSettings = AdditionalSettings is not null ? new Dictionary<string, System.Text.Json.JsonElement>(AdditionalSettings) : null,
@@ -125,7 +129,8 @@ namespace PreySense.Core.Configuration
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
             Performance = Performance?.Clone()!,
-            Turbo = Turbo?.Clone()!
+            Turbo = Turbo?.Clone()!,
+            BatteryMax = BatteryMax?.Clone()!
         };
     }
 
@@ -226,9 +231,16 @@ namespace PreySense.Core.Configuration
         /// <summary>True parks cores eagerly: unpark one at a time after sustained load, park all that can be parked quickly.</summary>
         public bool? CpuParkEagerly { get; set; }
 
+        /// <summary>
+        /// Which core type Windows runs threads on (hybrid chips): 4 prefer E-cores, 3 E-cores only, 2 prefer P-cores,
+        /// 1 P-cores only. Null leaves Windows' own.
+        /// </summary>
+        public int? CpuCoreScheduling { get; set; }
+
         [JsonIgnore]
         public bool HasCoreParkingValues =>
-            CpuMinUnparkedCoresPercent.HasValue || CpuMaxUnparkedCoresPercent.HasValue || CpuParkEagerly == true;
+            CpuMinUnparkedCoresPercent.HasValue || CpuMaxUnparkedCoresPercent.HasValue || CpuParkEagerly == true
+            || CpuCoreScheduling.HasValue;
 
         /// <summary>Apply the independent ERM4 GPU offsets for this mode.</summary>
         public bool ApplyGpuLimits { get; set; }

@@ -237,6 +237,8 @@
                                             InputAutomationId="Tuning.DropdownMinUnparkedCores"/>
                                         <controls:SettingDropdownRow x:Name="DropdownMaxUnparkedCores" Title="{loc:Translate Max_Unparked_Cores}" DropdownMinWidth="160"
                                             InputAutomationId="Tuning.DropdownMaxUnparkedCores"/>
+                                        <controls:SettingDropdownRow x:Name="DropdownCoreScheduling" Title="{loc:Translate Core_Scheduling}" DropdownMinWidth="160"
+                                            InputAutomationId="Tuning.DropdownCoreScheduling" ToolTip="{loc:Translate Core_Scheduling_Tooltip}"/>
                                         <Grid Margin="{StaticResource StandardRowMargin}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>

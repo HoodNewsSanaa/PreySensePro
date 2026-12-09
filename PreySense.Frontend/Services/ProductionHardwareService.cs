@@ -37,6 +37,9 @@ namespace PreySense.Frontend.Services
         private int _kbdTimeoutSeconds;
 
         public event EventHandler<byte>? PowerModeChanged;
+
+        /// <summary>Battery Max runs the firmware's Eco mode: this keeps the two apart when reading the firmware back.</summary>
+        private readonly SelectedPowerMode _selectedMode = new();
         public event EventHandler? CapabilitiesChanged;
 
         public byte CurrentPowerMode
@@ -44,19 +47,28 @@ namespace PreySense.Frontend.Services
             get
             {
                 if (_wmi.TryGetPowerProfile(out byte mode))
-                    return mode;
+                    return _selectedMode.FromFirmware(mode);
                 return byte.MaxValue; // Unavailable, never claim a hardware mode.
             }
         }
 
         private NvidiaGpuControl Gpu => NvidiaGpuControl.Shared;
-        public bool TryGetPowerMode(out byte mode) => _wmi.TryGetPowerProfileWmi(out mode);
+        public bool TryGetPowerMode(out byte mode)
+        {
+            if (!_wmi.TryGetPowerProfileWmi(out byte firmware)) { mode = firmware; return false; }
+            mode = _selectedMode.FromFirmware(firmware);
+            return true;
+        }
+
+        /// <summary>The firmware's own mode, never Battery Max: for code that talks to the EC.</summary>
+        private bool TryGetFirmwarePowerMode(out byte mode) => _wmi.TryGetPowerProfileWmi(out mode);
         public CustomLightingEffectsEngine LightingEngine => _lightingEngine.Value;
         public WmiController Wmi => _wmi;
 
         public ProductionHardwareService()
         {
             _wmi = new WmiController();
+            RtxPowerSensor.Configure(GetSystemModelCached, IsEcGpuTempTelemetryQualified);
             _zpcFirmwareFans = new ZpcFirmwareFanController(
                 () => PreySense.Core.Hardware.CpuDriverRuntime.Backend,
                 _wmi.GetSystemIdentity, _wmi.TryGetPowerProfileWmi, _wmi.BothFansReadBackAuto);
@@ -64,7 +76,7 @@ namespace PreySense.Frontend.Services
                 () => CpuDriverRuntime.Backend, _wmi.GetSystemIdentity,
                 _wmi.TryGetPowerProfileWmi, _wmi.BothFansReadBackAuto);
             Func<(bool ok, byte mode)> tryGetPowerModeTuple = () =>
-                TryGetPowerMode(out byte mode) ? (true, mode) : (false, (byte)0xFF);
+                TryGetFirmwarePowerMode(out byte mode) ? (true, mode) : (false, (byte)0xFF);
             _neo16sAdapter = new Neo16SMacanFanAdapter(
                 FanFamilyId.Neo16S, () => CpuDriverRuntime.Backend, _wmi.GetSystemIdentity, tryGetPowerModeTuple);
             _macanAdapter = new Neo16SMacanFanAdapter(
@@ -383,13 +395,15 @@ namespace PreySense.Frontend.Services
 
         public bool SetPowerMode(byte mode)
         {
-            if (!_wmi.SetPowerMode(mode)) return false;
+            byte firmwareMode = SelectedPowerMode.ToFirmware(mode);
+            if (!_wmi.SetPowerMode(firmwareMode)) return false;
             long deadline = Environment.TickCount64 + AcerOperatingModeTiming.TransitionMilliseconds;
             do
             {
-                if (_wmi.TryGetPowerProfileWmi(out byte confirmed) && confirmed == mode)
+                if (_wmi.TryGetPowerProfileWmi(out byte confirmed) && confirmed == firmwareMode)
                 {
-                    PowerModeChanged?.Invoke(this, confirmed);
+                    _selectedMode.Selected(mode);
+                    PowerModeChanged?.Invoke(this, mode);
                     return true;
                 }
                 Thread.Sleep(100);
@@ -485,30 +499,30 @@ namespace PreySense.Frontend.Services
 
         public bool TryApplyNativeEcFanTable(byte wmiMode, ReadOnlySpan<byte> table132, out string detail) =>
             GetFanAdapter(FanHardwareProfileRegistry.TryResolve(_wmi.GetSystemIdentity())?.Family)
-                .TryApplyTable(wmiMode, table132, out detail);
+                .TryApplyTable(ProfileManager.FirmwareMode(wmiMode), table132, out detail);
 
         public bool TryRestoreNativeEcFactoryTable(byte wmiMode, int variantBit, out string detail)
         {
             var family = FanHardwareProfileRegistry.TryResolve(_wmi.GetSystemIdentity())?.Family;
             if (family != FanFamilyId.Discovery && _discoveryFirmwareFans.HasOwnedTable)
                 family = FanFamilyId.Discovery;
-            return GetFanAdapter(family).TryRestoreFactoryTable(wmiMode, variantBit, out detail);
+            return GetFanAdapter(family).TryRestoreFactoryTable(ProfileManager.FirmwareMode(wmiMode), variantBit, out detail);
         }
 
         public bool TryVerifyNativeEcFactoryTable(int variantBit, out string detail)
         {
             var family = FanHardwareProfileRegistry.TryResolve(_wmi.GetSystemIdentity())?.Family;
-            byte activeMode = TryGetPowerMode(out byte m) ? m : (byte)0xFF;
+            byte activeMode = TryGetFirmwarePowerMode(out byte m) ? m : (byte)0xFF;
             return GetFanAdapter(family).TryVerifyFactoryTable(activeMode, variantBit, out detail);
         }
 
         public bool TryReadLiveEcFanTable(byte wmiMode, int variantBit, out PreySense.Mode.FactoryFanTable? table, out string? sourceDetail) =>
             GetFanAdapter(FanHardwareProfileRegistry.TryResolve(_wmi.GetSystemIdentity())?.Family)
-                .TryReadLiveFactoryTable(wmiMode, variantBit, out table, out sourceDetail);
+                .TryReadLiveFactoryTable(ProfileManager.FirmwareMode(wmiMode), variantBit, out table, out sourceDetail);
 
         public bool VerifyOwnedNativeFanTableAfterResume(byte wmiMode, int variantBit, ReadOnlySpan<byte> expectedOwnedTable132) =>
             GetFanAdapter(FanHardwareProfileRegistry.TryResolve(_wmi.GetSystemIdentity())?.Family)
-                .VerifyOwnedTableAfterResume(wmiMode, variantBit, expectedOwnedTable132);
+                .VerifyOwnedTableAfterResume(ProfileManager.FirmwareMode(wmiMode), variantBit, expectedOwnedTable132);
 
         public bool TryReadEcFanTableVariant(out int variantBit, out string? sourceDetail)
         {
@@ -519,7 +533,7 @@ namespace PreySense.Frontend.Services
                 return false;
             if (DiscoveryFanReference.Matches(_wmi.GetSystemIdentity()))
             {
-                if (TryGetPowerMode(out byte mode) && _discoveryFirmwareFans.TryGetFactory(mode, out var factory) && factory is not null)
+                if (TryGetFirmwarePowerMode(out byte mode) && _discoveryFirmwareFans.TryGetFactory(mode, out var factory) && factory is not null)
                 {
                     variantBit = factory.VariantBit;
                     _discoveryQualifiedBackend = backend;
@@ -611,7 +625,7 @@ namespace PreySense.Frontend.Services
         public (bool Success, string Message) SetDdsMode(DdsDisplayMode mode) => NvidiaDdsService.Instance.SetMode(mode);
 
         public IReadOnlyList<byte> GetSupportedPowerModes() => _wmi.GetSupportedPowerModes();
-        public bool IsPowerModeSupported(byte mode) => _wmi.GetSupportedPowerModes().Contains(mode);
+        public bool IsPowerModeSupported(byte mode) => _wmi.GetSupportedPowerModes().Contains(ProfileManager.FirmwareMode(mode));
 
         public CapabilitySupportState KeyboardLightingCapabilityState
         {

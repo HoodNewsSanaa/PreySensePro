@@ -2052,4 +2052,61 @@ Vous pouvez le réactiver à tout moment en sélectionnant Auto. Aucun redémarr
   <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
     <value>Rendre à ces apps leur propre réglage graphique ? {0}</value>
   </data>
+  <data name="Move_Off_Rtx" xml:space="preserve">
+    <value>Retirer de la RTX</value>
+  </data>
+  <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
+    <value>Règle sur Économie d'énergie chaque application qui utilise la RTX maintenant, pour qu'elle tourne sur le GPU Intel dès son prochain démarrage. Ne réveille pas la RTX si elle est en veille.</value>
+  </data>
+  <data name="Move_Off_Rtx_Failed" xml:space="preserve">
+    <value>Impossible de vérifier la RTX. Réessayez.</value>
+  </data>
+  <data name="Move_Off_Rtx_Asleep" xml:space="preserve">
+    <value>La RTX est en veille ; rien ne l'utilise.</value>
+  </data>
+  <data name="Move_Off_Rtx_Screen" xml:space="preserve">
+    <value>L'écran fonctionne sur la RTX, les applications y restent donc. Changez d'abord le mode GPU.</value>
+  </data>
+  <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
+    <value>Seul Windows utilise la RTX ; rien à déplacer.</value>
+  </data>
+  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
+    <value>Déplacées vers Intel : {0}. Redémarrez-les pour terminer.</value>
+  </data>
+  <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
+    <value>Déjà réglées sur Intel : {0}. Redémarrez pour terminer.</value>
+  </data>
+  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
+    <value>Laissées sur la RTX (Hautes performances dans Windows) : {0}.</value>
+  </data>
+  <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
+    <value>RTX hors tension</value>
+  </data>
+  <data name="Battery_Widget_Rtx_AsleepPowered" xml:space="preserve">
+    <value>RTX en veille, encore alimentée</value>
+  </data>
+  <data name="Core_Scheduling" xml:space="preserve">
+    <value>Cœurs utilisés</value>
+  </data>
+  <data name="Core_Scheduling_Tooltip" xml:space="preserve">
+    <value>Sur quels cœurs Windows exécute les programmes. « Uniquement » laisse l'autre type au repos ; « Privilégier » ne l'utilise que si les cœurs privilégiés sont occupés.</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_E" xml:space="preserve">
+    <value>Privilégier les cœurs E</value>
+  </data>
+  <data name="Core_Scheduling_E_Only" xml:space="preserve">
+    <value>Cœurs E uniquement (P désactivés)</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_P" xml:space="preserve">
+    <value>Privilégier les cœurs P</value>
+  </data>
+  <data name="Core_Scheduling_P_Only" xml:space="preserve">
+    <value>Cœurs P uniquement (E désactivés)</value>
+  </data>
+  <data name="Battery_Max" xml:space="preserve">
+    <value>Batterie max</value>
+  </data>
+  <data name="Battery_Max_Tooltip" xml:space="preserve">
+    <value>Eco avec ses propres réglages et des ventilateurs arrêtés jusqu'à ce que le CPU atteigne 70 °C. Predator + 0.</value>
+  </data>
 </root>

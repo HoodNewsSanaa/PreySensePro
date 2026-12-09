@@ -141,6 +141,7 @@ namespace PreySense.Frontend
                             3 => 0x01, // Balanced
                             4 => 0x04, // Performance
                             5 => 0x05, // Turbo
+                            0 => PreySense.Mode.ProfileManager.BatteryMax, // Battery Max
                             _ => 0xFF
                         };
                         if (mode != 0xFF)

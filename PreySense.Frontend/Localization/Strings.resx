@@ -2048,4 +2048,61 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
     <value>Give these apps their own graphics setting back? {0}</value>
   </data>
+  <data name="Move_Off_Rtx" xml:space="preserve">
+    <value>Move off RTX</value>
+  </data>
+  <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
+    <value>Sets every app using the RTX right now to Power saving, so it runs on the Intel GPU from its next start. Doesn't wake the RTX if it's asleep.</value>
+  </data>
+  <data name="Move_Off_Rtx_Failed" xml:space="preserve">
+    <value>Couldn't check the RTX. Try again.</value>
+  </data>
+  <data name="Move_Off_Rtx_Asleep" xml:space="preserve">
+    <value>The RTX is asleep; nothing is using it.</value>
+  </data>
+  <data name="Move_Off_Rtx_Screen" xml:space="preserve">
+    <value>The screen runs on the RTX, so apps stay on it. Switch the GPU mode first.</value>
+  </data>
+  <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
+    <value>Only Windows is using the RTX; nothing to move.</value>
+  </data>
+  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
+    <value>Moved to Intel: {0}. Restart them to finish.</value>
+  </data>
+  <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
+    <value>Already set to Intel: {0}. Restart to finish.</value>
+  </data>
+  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
+    <value>Left on the RTX (set to High performance in Windows): {0}.</value>
+  </data>
+  <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
+    <value>RTX powered off</value>
+  </data>
+  <data name="Battery_Widget_Rtx_AsleepPowered" xml:space="preserve">
+    <value>RTX asleep, still powered</value>
+  </data>
+  <data name="Core_Scheduling" xml:space="preserve">
+    <value>Cores used</value>
+  </data>
+  <data name="Core_Scheduling_Tooltip" xml:space="preserve">
+    <value>Which cores Windows runs programs on. "Only" leaves the other type idle; "Prefer" uses it only when the preferred cores are busy.</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_E" xml:space="preserve">
+    <value>Prefer E-cores</value>
+  </data>
+  <data name="Core_Scheduling_E_Only" xml:space="preserve">
+    <value>E-cores only (P-cores off)</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_P" xml:space="preserve">
+    <value>Prefer P-cores</value>
+  </data>
+  <data name="Core_Scheduling_P_Only" xml:space="preserve">
+    <value>P-cores only (E-cores off)</value>
+  </data>
+  <data name="Battery_Max" xml:space="preserve">
+    <value>Battery Max</value>
+  </data>
+  <data name="Battery_Max_Tooltip" xml:space="preserve">
+    <value>Eco with its own settings and fans kept off until the CPU reaches 70 °C. Predator + 0.</value>
+  </data>
 </root>

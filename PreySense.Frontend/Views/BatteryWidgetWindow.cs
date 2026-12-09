@@ -35,7 +35,7 @@ public sealed class BatteryWidgetWindow : Window
 
     private static BatteryWidgetWindow? _current;
 
-    private enum RtxState { Unknown, Awake, Asleep, Off }
+    private enum RtxState { Unknown, Awake, Asleep, AsleepPowered, PoweredOff, Off }
 
     private readonly BatteryWidgetReader _battery = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -342,11 +342,21 @@ public sealed class BatteryWidgetWindow : Window
     {
         if (DeviceHelper.ReadNvidiaDisplayDisabled() == true)
             return RtxState.Off;
-        return DeviceHelper.GetDisplayDevicePowerState(NvidiaHardwareId) switch
+        // On laptops where PreySense can read the EC's own RTX power flag (without touching the RTX), asleep is
+        // split into really powered off and asleep with its power still on.
+        bool? ecPowered = Services.RtxPowerSensor.ReadPowered();
+        var state = DeviceHelper.GetDisplayDevicePowerState(NvidiaHardwareId) switch
         {
             1 => RtxState.Awake,
             2 or 3 or 4 => RtxState.Asleep,
             _ => RtxState.Unknown
+        };
+        return (state, ecPowered) switch
+        {
+            (RtxState.Awake, _) => RtxState.Awake,
+            (_, false) => RtxState.PoweredOff,
+            (RtxState.Asleep, true) => RtxState.AsleepPowered,
+            _ => state
         };
     }
 
@@ -444,6 +454,8 @@ public sealed class BatteryWidgetWindow : Window
             {
                 RtxState.Awake => (LocalizationService.Get("Battery_Widget_Rtx_Awake"), Warm),
                 RtxState.Asleep => (LocalizationService.Get("Battery_Widget_Rtx_Asleep"), Good),
+                RtxState.PoweredOff => (LocalizationService.Get("Battery_Widget_Rtx_PoweredOff"), Good),
+                RtxState.AsleepPowered => (LocalizationService.Get("Battery_Widget_Rtx_AsleepPowered"), Warm),
                 RtxState.Off => (LocalizationService.Get("Battery_Widget_Rtx_Off"), Dim),
                 _ => (LocalizationService.Get("Battery_Widget_Rtx_Unknown"), Dim)
             };

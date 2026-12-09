@@ -50,9 +50,9 @@ namespace PreySense.Frontend.ViewModels
                 BatteryLimitPercent = IsBatteryLimitEnabled ? 80 : 100;
                 _usbChargingCutoffPercent = cfg.Battery.UsbPowerOffChargingCutoffPercent;
 
-                if (cfg.Session.AcPowerMode is 0 or 1 or 4 or 5 or 6)
+                if (ProfileManager.IsSupportedMode(cfg.Session.AcPowerMode))
                     AcPowerModeIndex = ProfileManager.SourceProfileIndex(cfg.Session.AcPowerMode);
-                BatteryPowerModeIndex = cfg.Session.BatteryPowerMode is 0 or 1 or 4 or 5 or 6
+                BatteryPowerModeIndex = ProfileManager.IsSupportedMode(cfg.Session.BatteryPowerMode)
                     ? ProfileManager.SourceProfileIndex(cfg.Session.BatteryPowerMode)
                     : ProfileManager.SourceProfileIndex(ProfileManager.DefaultBatterySourceMode);
 

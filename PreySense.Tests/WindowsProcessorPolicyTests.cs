@@ -134,6 +134,34 @@ public class WindowsProcessorPolicyTests
     }
 
     [TestMethod]
+    public void CoreScheduling_HybridWritesLongAndShortThreads_AndRestoresWhenCleared()
+    {
+        var longThreads = new Guid("93b8b6dc-0698-4d1c-9ee4-0644e900c85d");
+        var shortThreads = new Guid("bae08b81-2d5e-4688-ad6a-13243356654b");
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.SeedAllStandardSettings(BalancedScheme, ac: 0, dc: 0);
+        store.Seed(BalancedScheme, longThreads, 5, 5);
+        store.Seed(BalancedScheme, shortThreads, 5, 5);
+
+        ProcessorPolicySnapshot? snapshot = null;
+        var request = new ProcessorPolicyRequest(ApplyEnabled: true, CoreScheduling: WindowsProcessorPolicy.SchedulingECoresOnly);
+        Assert.IsTrue(WindowsProcessorPolicy.Apply(request, HybridTwoClassTopology(), store, ref snapshot).Success);
+        Assert.AreEqual((3u, 3u), store.Get(BalancedScheme, longThreads));
+        Assert.AreEqual((3u, 3u), store.Get(BalancedScheme, shortThreads));
+
+        Assert.IsTrue(WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(ApplyEnabled: true), HybridTwoClassTopology(), store, ref snapshot).Success);
+        Assert.AreEqual((5u, 5u), store.Get(BalancedScheme, longThreads));
+        Assert.AreEqual((5u, 5u), store.Get(BalancedScheme, shortThreads));
+
+        // Not a hybrid chip: nothing to schedule between.
+        var single = new FakePowerSchemeStore(BalancedScheme);
+        single.SeedAllStandardSettings(BalancedScheme, ac: 0, dc: 0);
+        ProcessorPolicySnapshot? singleSnapshot = null;
+        WindowsProcessorPolicy.Apply(request, SingleClassTopology(), single, ref singleSnapshot);
+        Assert.IsFalse(single.Writes.Any(w => w.Setting == longThreads || w.Setting == shortThreads));
+    }
+
+    [TestMethod]
     public void CoreParking_NotRequested_LeavesParkingSettingsAlone()
     {
         var store = new FakePowerSchemeStore(BalancedScheme);

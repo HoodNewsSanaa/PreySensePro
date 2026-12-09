@@ -43,6 +43,9 @@ public partial class MainViewModel
     private bool? _keptAppsOnIntel;
     private bool? _movedAppsApplied;
     private bool? _highPerformanceOverridden;
+    private bool? _ecRtxPowered;
+    private DateTime _ecRtxSince = DateTime.UtcNow;
+    private bool _ecPoweredWhileAsleepLogged;
 
     /// <summary>
     /// The guard only touches the real system with the real hardware service: tests (fake hardware) never stop
@@ -269,13 +272,23 @@ public partial class MainViewModel
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
 
-            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-            bool awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+            // The EC says whether the RTX really has power; reading it never touches the RTX. Off means asleep for
+            // sure. On, it can still be in a light sleep with power kept on, so Windows' record decides whether apps use it.
+            bool? ecPowered = RtxPowerSensor.ReadPowered();
+            NoteEcRtxPower(ecPowered);
+            bool awake = false;
+            if (ecPowered != false)
+            {
+                PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+                awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+            }
             if (!awake)
             {
                 _rtxGuardSawAsleep = true; // asleep or off: nothing to do
+                if (ecPowered == true) NotePoweredWhileAsleep();
                 return;
             }
+            _ecPoweredWhileAsleepLogged = false;
             bool justWoke = _rtxGuardSawAsleep;
             _rtxGuardSawAsleep = false;
             if (!justWoke && DateTime.UtcNow - _rtxGuardLastLook < RtxGuardLookInterval) return;
@@ -291,6 +304,7 @@ public partial class MainViewModel
             var luids = RtxGuard.NvidiaAdapterLuids();
             if (luids.Count == 0) return;
             var pids = RtxGuard.ProcessesOnAdapters(luids);
+            if (justWoke) LogWhatWokeRtx(pids);
             if (pids is null || pids.Count == 0) return;
             MoveAppsToIntegrated(pids);
         }
@@ -301,9 +315,58 @@ public partial class MainViewModel
         finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
     }
 
+    // ---- RTX power, from the EC ----
+
+    /// <summary>Logs each time the RTX powers on or off (EC flag), with how long it was in the other state.</summary>
+    private void NoteEcRtxPower(bool? powered)
+    {
+        if (powered is not bool now || now == _ecRtxPowered) return;
+        var at = DateTime.UtcNow;
+        if (_ecRtxPowered is not null)
+            AppLogger.Log($"[RTX Guard] RTX powered {(now ? "on" : "off")} (was {(now ? "off" : "on")} for {FormatSpan(at - _ecRtxSince)}).");
+        _ecRtxPowered = now;
+        _ecRtxSince = at;
+    }
+
+    /// <summary>
+    /// The EC has the RTX powered while Windows has it asleep: no app is drawing on it, so something else keeps its
+    /// power on (a service, its HDMI audio). Logged once per stretch; stopped services that came back go again.
+    /// </summary>
+    private void NotePoweredWhileAsleep()
+    {
+        if (_ecPoweredWhileAsleepLogged || DateTime.UtcNow - _ecRtxSince < TimeSpan.FromSeconds(60)) return;
+        _ecPoweredWhileAsleepLogged = true;
+        var running = RtxGuard.PollingServices.Where(s => RtxGuard.AnyRunning(new[] { s })).ToList();
+        AppLogger.Log("[RTX Guard] RTX has had power for over a minute while Windows has it asleep"
+            + (running.Count > 0 ? $"; running: {string.Join(", ", running)}." : "; no app is using it."));
+        if (running.Count > 0)
+            lock (_rtxGuardGate)
+                if (_rtxGuardActive) TryStopGuardServices();
+    }
+
+    /// <summary>Right after a wake: which programs are on the RTX (including ones the guard leaves alone).</summary>
+    private static void LogWhatWokeRtx(IEnumerable<int>? pids)
+    {
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (int pid in pids ?? Enumerable.Empty<int>())
+        {
+            try { using var p = Process.GetProcessById(pid); names.Add(p.ProcessName); }
+            catch { } // already gone
+        }
+        AppLogger.Log(names.Count > 0
+            ? $"[RTX Guard] RTX woke; on it: {string.Join(", ", names)}."
+            : "[RTX Guard] RTX woke; no program is using it now.");
+    }
+
+    private static string FormatSpan(TimeSpan span) =>
+        span.TotalMinutes >= 60 ? $"{(int)span.TotalHours} h {span.Minutes} min"
+        : span.TotalSeconds >= 60 ? $"{(int)span.TotalMinutes} min {span.Seconds} s"
+        : $"{Math.Max(1, (int)span.TotalSeconds)} s";
+
     // ---- Moving the apps found on the RTX ----
 
-    private void MoveAppsToIntegrated(IEnumerable<int> pids)
+    /// <summary>Moves the apps behind these processes to Power saving. Returns what moved and what was left alone.</summary>
+    private (List<string> Moved, List<string> LeftAlone) MoveAppsToIntegrated(IEnumerable<int> pids)
     {
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var caught = new List<string>();
@@ -320,9 +383,10 @@ public partial class MainViewModel
             }
             catch { } // protected or already gone
         }
-        if (caught.Count == 0) return;
-
         var moved = new List<string>();
+        var leftAlone = new List<string>();
+        if (caught.Count == 0) return (moved, leftAlone);
+
         foreach (string entry in caught)
         {
             if (RtxGuard.SetPowerSaving(entry))
@@ -330,7 +394,9 @@ public partial class MainViewModel
                 moved.Add(entry);
                 AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was on the RTX; set to Power saving.");
             }
-            else TryOverrideCaughtApp(entry); // it had a choice of its own: switched only if that was High performance
+            // It had a choice of its own: switched only if that was High performance and the guard is on.
+            else if (TryOverrideCaughtApp(entry)) moved.Add(entry);
+            else leftAlone.Add(entry);
         }
         // Apps often draw through helper programs (a launcher's browser, Chromium's GPU process). Running programs
         // from the same install folder go with the one that was caught, so the whole app moves at once.
@@ -340,7 +406,7 @@ public partial class MainViewModel
             moved.Add(helper);
             AppLogger.Log($"[RTX Guard] {Path.GetFileName(helper)} belongs to the same app; set to Power saving.");
         }
-        if (moved.Count == 0) return;
+        if (moved.Count == 0) return (moved, leftAlone);
         TuningStore.Update(cfg =>
         {
             var list = cfg.Tuning.RtxGuardMovedApps ??= new();
@@ -349,6 +415,7 @@ public partial class MainViewModel
         });
         string message = LocalizationService.Format("RTX_Guard_Moved_Apps", string.Join(", ", moved.Select(ShortAppName).Distinct()));
         _dispatcher.BeginInvoke(() => DiagnosticMessage = message);
+        return (moved, leftAlone);
     }
 
     /// <summary>
@@ -410,13 +477,14 @@ public partial class MainViewModel
     }
 
     /// <summary>An app caught on the RTX already had a choice of its own: switch it too if that is High performance.</summary>
-    private void TryOverrideCaughtApp(string entry)
+    private bool TryOverrideCaughtApp(string entry)
     {
-        if (_highPerformanceOverridden != true) return;
-        if (!RtxGuard.HighPerformanceApps().TryGetValue(entry, out string? original)) return;
-        if (!RtxGuard.OverrideToPowerSaving(entry, original)) return;
+        if (_highPerformanceOverridden != true) return false;
+        if (!RtxGuard.HighPerformanceApps().TryGetValue(entry, out string? original)) return false;
+        if (!RtxGuard.OverrideToPowerSaving(entry, original)) return false;
         RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
         AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was set to High performance; switched to Power saving.");
+        return true;
     }
 
     private void RecordOverrides(IEnumerable<KeyValuePair<string, string>> overridden) =>

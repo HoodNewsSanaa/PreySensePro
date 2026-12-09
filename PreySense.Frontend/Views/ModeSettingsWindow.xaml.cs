@@ -47,6 +47,8 @@ namespace PreySense.Frontend.Views
             PopulateCoreParkingChoices();
             DropdownMinUnparkedCores.SelectionChanged += CoreParking_Changed;
             DropdownMaxUnparkedCores.SelectionChanged += CoreParking_Changed;
+            DropdownCoreScheduling.SelectionChanged += CoreParking_Changed;
+            DropdownCoreScheduling.Visibility = PreySense.Mode.CpuEfficiencyTopology.Detect().IsHybrid ? Visibility.Visible : Visibility.Collapsed;
             Services.LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
             Closed += (_, _) =>
             {
@@ -57,6 +59,7 @@ namespace PreySense.Frontend.Views
                 DropdownWindowsPowerMode.SelectionChanged -= WindowsPowerModeDropdown_Changed;
                 DropdownMinUnparkedCores.SelectionChanged -= CoreParking_Changed;
                 DropdownMaxUnparkedCores.SelectionChanged -= CoreParking_Changed;
+                DropdownCoreScheduling.SelectionChanged -= CoreParking_Changed;
                 Services.LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
                 DataContext = null;
             };
@@ -164,6 +167,7 @@ namespace PreySense.Frontend.Views
             0x00 => 1,
             0x04 => 3,
             0x05 => 4,
+            PreySense.Mode.ProfileManager.BatteryMax => 5,
             _ => 2
         };
 
@@ -224,7 +228,7 @@ namespace PreySense.Frontend.Views
                 foreach (byte mode in vm.SupportedPowerModes)
                 {
                     int canonicalIndex = ModeByteToIndex(mode);
-                    string key = PreySense.Mode.ProfileManager.ModeToProfileName(mode);
+                    string key = PreySense.Mode.ProfileManager.ModeLocalizationKey(mode);
                     bool available = vm.IsModeAvailable(mode);
                     var item = new System.Windows.Controls.ComboBoxItem
                     {
@@ -276,6 +280,7 @@ namespace PreySense.Frontend.Views
             2 => "Balanced",
             3 => "Performance",
             4 => "Turbo",
+            5 => "Battery_Max",
             _ => "Custom"
         };
 
@@ -535,6 +540,7 @@ namespace PreySense.Frontend.Views
                 case 2: vm.CustomBalancedPl1 = pl1; vm.CustomBalancedPl2 = pl2; break;
                 case 3: vm.CustomPerfPl1 = pl1; vm.CustomPerfPl2 = pl2; break;
                 case 4: vm.CustomTurboPl1 = pl1; vm.CustomTurboPl2 = pl2; break;
+                case 5: vm.CustomBatteryMaxPl1 = pl1; vm.CustomBatteryMaxPl2 = pl2; break;
             }
         }
 
@@ -975,6 +981,7 @@ namespace PreySense.Frontend.Views
             target.CpuMinUnparkedCoresPercent = null;
             target.CpuMaxUnparkedCoresPercent = null;
             target.CpuParkEagerly = null;
+            target.CpuCoreScheduling = null;
         }
 
         private static void CopyProcessorPolicyFields(ModeTuningConfig source, ModeTuningConfig destination)
@@ -986,6 +993,7 @@ namespace PreySense.Frontend.Views
             destination.CpuMinUnparkedCoresPercent = source.CpuMinUnparkedCoresPercent;
             destination.CpuMaxUnparkedCoresPercent = source.CpuMaxUnparkedCoresPercent;
             destination.CpuParkEagerly = source.CpuParkEagerly;
+            destination.CpuCoreScheduling = source.CpuCoreScheduling;
         }
 
         // Index 0 of both core parking dropdowns is "Windows decides" (null); the rest follow the choice arrays.
@@ -997,6 +1005,22 @@ namespace PreySense.Frontend.Views
             {
                 Fill(DropdownMinUnparkedCores, WindowsProcessorPolicy.MinUnparkedCoresChoices, 100, "Core_Parking_All_Unparked");
                 Fill(DropdownMaxUnparkedCores, WindowsProcessorPolicy.MaxUnparkedCoresChoices, 100, "Core_Parking_No_Limit");
+                if (DropdownCoreScheduling != null)
+                {
+                    int selected = DropdownCoreScheduling.SelectedIndex;
+                    var items = new List<string> { Services.LocalizationService.Get("Windows_Decides") };
+                    foreach (int choice in WindowsProcessorPolicy.CoreSchedulingChoices)
+                        items.Add(Services.LocalizationService.Get(choice switch
+                        {
+                            WindowsProcessorPolicy.SchedulingPreferECores => "Core_Scheduling_Prefer_E",
+                            WindowsProcessorPolicy.SchedulingECoresOnly => "Core_Scheduling_E_Only",
+                            WindowsProcessorPolicy.SchedulingPreferPCores => "Core_Scheduling_Prefer_P",
+                            _ => "Core_Scheduling_P_Only"
+                        }));
+                    DropdownCoreScheduling.ItemsSource = items;
+                    if (selected >= 0 && selected < items.Count)
+                        DropdownCoreScheduling.SelectedIndex = selected;
+                }
             }
             finally
             {
@@ -1034,6 +1058,8 @@ namespace PreySense.Frontend.Views
                     DropdownMaxUnparkedCores.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.MaxUnparkedCoresChoices, Draft.CpuMaxUnparkedCoresPercent);
                 if (SwitchParkEagerly != null)
                     SwitchParkEagerly.IsChecked = Draft.CpuParkEagerly == true;
+                if (DropdownCoreScheduling != null)
+                    DropdownCoreScheduling.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.CoreSchedulingChoices, Draft.CpuCoreScheduling);
             }
             finally
             {
@@ -1057,6 +1083,7 @@ namespace PreySense.Frontend.Views
             Draft.CpuMinUnparkedCoresPercent = ChoiceValue(WindowsProcessorPolicy.MinUnparkedCoresChoices, DropdownMinUnparkedCores?.SelectedIndex ?? 0);
             Draft.CpuMaxUnparkedCoresPercent = ChoiceValue(WindowsProcessorPolicy.MaxUnparkedCoresChoices, DropdownMaxUnparkedCores?.SelectedIndex ?? 0);
             Draft.CpuParkEagerly = SwitchParkEagerly?.IsChecked == true ? true : null;
+            Draft.CpuCoreScheduling = ChoiceValue(WindowsProcessorPolicy.CoreSchedulingChoices, DropdownCoreScheduling?.SelectedIndex ?? 0);
 
             // Windows can't keep more cores unparked than it is allowed to unpark: lower the minimum to match.
             if (Draft.CpuMinUnparkedCoresPercent > Draft.CpuMaxUnparkedCoresPercent)

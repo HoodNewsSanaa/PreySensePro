@@ -249,6 +249,7 @@ namespace PreySense.Core.Configuration
             ValidateModeTuning("Balanced", config.Tuning.Balanced, 0x01);
             ValidateModeTuning("Performance", config.Tuning.Performance, 0x04);
             ValidateModeTuning("Turbo", config.Tuning.Turbo, 0x05);
+            ValidateModeTuning("BatteryMax", config.Tuning.BatteryMax, PreySense.Mode.ProfileManager.BatteryMax);
             config.Tuning.FactoryDefaults ??= new();
             if (config.Tuning.FactoryDefaults is { Count: > 0 })
             {
@@ -332,8 +333,8 @@ namespace PreySense.Core.Configuration
 
         private static void ValidatePowerMode(string name, byte mode)
         {
-            if (mode is not (0 or 1 or 4 or 5 or 6))
-                throw new ArgumentOutOfRangeException(name, $"{name} must be 0, 1, 4, 5, or 6.");
+            if (!PreySense.Mode.ProfileManager.IsSupportedMode(mode))
+                throw new ArgumentOutOfRangeException(name, $"{name} must be 0, 1, 4, 5, 6 or 16 (Battery Max).");
         }
 
         private static void ValidateModeTuning(string modeName, ModeTuningConfig mode, byte? acerMode = null, bool allowMeasuredLimits = false)
@@ -353,6 +354,10 @@ namespace PreySense.Core.Configuration
             ValidateProcessorPolicyValue(mode.CpuECoreMaxFrequencyMhz, nameof(mode.CpuECoreMaxFrequencyMhz), 10000);
             ValidateProcessorPolicyValue(mode.CpuMinUnparkedCoresPercent, nameof(mode.CpuMinUnparkedCoresPercent), 100);
             ValidateProcessorPolicyValue(mode.CpuMaxUnparkedCoresPercent, nameof(mode.CpuMaxUnparkedCoresPercent), 100);
+            if (mode.CpuCoreScheduling is int scheduling
+                && Array.IndexOf(PreySense.Mode.WindowsProcessorPolicy.CoreSchedulingChoices, scheduling) < 0)
+                throw new ArgumentOutOfRangeException($"Tuning.{modeName}.CpuCoreScheduling", scheduling,
+                    "Core scheduling must be 1 (P-cores only), 2 (prefer P-cores), 3 (E-cores only) or 4 (prefer E-cores).");
             if (mode.CpuMinUnparkedCoresPercent > mode.CpuMaxUnparkedCoresPercent)
                 throw new ArgumentOutOfRangeException($"Tuning.{modeName}.CpuMinUnparkedCoresPercent",
                     $"Minimum unparked cores for {modeName} can't be above the maximum.");
@@ -502,6 +507,8 @@ namespace PreySense.Core.Configuration
             NormalizeFanMode(loaded.Fans.Balanced);
             NormalizeFanMode(loaded.Fans.Performance);
             NormalizeFanMode(loaded.Fans.Turbo);
+            loaded.Fans.BatteryMax ??= ModeFanCurveConfig.CreateDefaultBatteryMax();
+            NormalizeFanMode(loaded.Fans.BatteryMax);
             loaded.Lighting ??= new LightingConfig();
             loaded.Overlay ??= new OverlayConfig();
             loaded.Tuning.Quiet ??= new ModeTuningConfig();
@@ -509,6 +516,7 @@ namespace PreySense.Core.Configuration
             loaded.Tuning.Balanced ??= new ModeTuningConfig();
             loaded.Tuning.Performance ??= new ModeTuningConfig();
             loaded.Tuning.Turbo ??= new ModeTuningConfig();
+            loaded.Tuning.BatteryMax ??= new ModeTuningConfig();
             loaded.Lighting.Keyboard ??= new KeyboardLightingConfig();
             loaded.Lighting.Cover ??= new CoverLightingConfig();
             loaded.Lighting.PowerModeColors = PreySense.Rgb.ModeKeyLighting.OnlyCustomOverrides(loaded.Lighting.PowerModeColors);
@@ -520,11 +528,13 @@ namespace PreySense.Core.Configuration
             NormalizeLoadedModeCpuLimits(loaded.Tuning.Balanced);
             NormalizeLoadedModeCpuLimits(loaded.Tuning.Performance);
             NormalizeLoadedModeCpuLimits(loaded.Tuning.Turbo);
+            NormalizeLoadedModeCpuLimits(loaded.Tuning.BatteryMax);
             NormalizeModeTuning(loaded.Tuning.Quiet, 0x00);
             NormalizeModeTuning(loaded.Tuning.Eco, 0x06);
             NormalizeModeTuning(loaded.Tuning.Balanced, 0x01);
             NormalizeModeTuning(loaded.Tuning.Performance, 0x04);
             NormalizeModeTuning(loaded.Tuning.Turbo, 0x05);
+            NormalizeModeTuning(loaded.Tuning.BatteryMax, PreySense.Mode.ProfileManager.BatteryMax);
             if (loaded.Tuning.FactoryDefaults is { Count: > 0 })
             {
                 foreach (var entry in loaded.Tuning.FactoryDefaults.Values)

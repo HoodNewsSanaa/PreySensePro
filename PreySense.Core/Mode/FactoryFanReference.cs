@@ -22,7 +22,7 @@ public static class FactoryFanReference
     public static FactoryFanTable GetTable(byte wmiMode, int variantBit = 0)
     {
         if (variantBit is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(variantBit));
-        int table = wmiMode switch
+        int table = ProfileManager.FirmwareMode(wmiMode) switch
         {
             5 => 0, 4 => 1, 1 => 2, 0 => 3, 6 => 4,
             _ => throw new ArgumentOutOfRangeException(nameof(wmiMode))

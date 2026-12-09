@@ -41,6 +41,22 @@
               </Border>
             </Grid>
             <UniformGrid Rows="1" Margin="0,2,0,0">
+              <!-- PreySense Pro: Battery Max, the firmware's Eco with its own tuning and a fans-off curve. -->
+              <Button AutomationProperties.AutomationId="BtnModeBatteryMax" Command="{Binding SetModeCommand}" CommandParameter="16" Visibility="{Binding IsBatteryMaxSupported, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsBatteryMaxAvailable}" ToolTip="{loc:Translate Battery_Max_Tooltip}">
+                <FrameworkElement.Style>
+                  <Style BasedOn="{StaticResource OriginalRButtonTileStyle}" TargetType="{x:Type Button}">
+                    <Style.Triggers>
+                      <DataTrigger Value="True" Binding="{Binding IsBatteryMaxActive}">
+                        <Setter Property="loc:Motion.SelectionVisible" Value="True" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </FrameworkElement.Style>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <controls:ThemedIcon Data="{x:Static local:ModeIconData.BatteryMaxGeometry}" Style="{StaticResource ModeTileIconStyle}" />
+                  <TextBlock FontSize="{DynamicResource FontSizeTile}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="{loc:Translate Battery_Max}" />
+                </StackPanel>
+              </Button>
               <Button AutomationProperties.AutomationId="BtnModeEco" Command="{Binding SetModeCommand}" CommandParameter="6" Visibility="{Binding IsEcoSupported, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEcoAvailable}">
                 <FrameworkElement.Style>
                   <Style BasedOn="{StaticResource OriginalRButtonTileStyle}" TargetType="{x:Type Button}">
@@ -117,6 +133,23 @@
                 </StackPanel>
               </Button>
             </UniformGrid>
+            <!-- PreySense Pro: one press moves the apps on the RTX right now to Intel. -->
+            <Grid x:Name="DashboardMoveOffRtxRow" Margin="0,2,0,0" Visibility="{Binding ShowMoveOffRtx, Converter={StaticResource BoolToVis}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button AutomationProperties.AutomationId="BtnMoveOffRtx" Style="{StaticResource DashboardCompactSelectionButtonStyle}"
+                      Command="{Binding MoveOffRtxCommand}" Padding="12,0" ToolTip="{loc:Translate Move_Off_Rtx_Tooltip}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <controls:ThemedIcon Data="{StaticResource Lucide.CircuitBoard}" Width="14" Height="14" Margin="0,0,6,0" />
+                  <TextBlock Text="{loc:Translate Move_Off_Rtx}" FontSize="{DynamicResource FontSizeControl}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Grid.Column="1" Margin="8,0,3,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                         Text="{Binding MoveOffRtxStatus}" Foreground="{DynamicResource TextMutedBrush}"
+                         FontSize="{DynamicResource FontSizeControl}" />
+            </Grid>
           </StackPanel>
         </Border>
         <Border x:Name="DashboardGpuModeSection" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{DynamicResource MainSectionMargin}"

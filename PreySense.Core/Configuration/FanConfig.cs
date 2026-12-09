@@ -42,6 +42,10 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(12)]
         public ModeFanCurveConfig Turbo { get; set; } = ModeFanCurveConfig.CreateDefaultTurbo();
 
+        /// <summary>PreySense Pro Battery Max: starts on its own fans-off curve (Custom); Auto gives Eco's firmware curve.</summary>
+        [JsonPropertyOrder(13)]
+        public ModeFanCurveConfig BatteryMax { get; set; } = ModeFanCurveConfig.CreateDefaultBatteryMax();
+
         public FanConfig Clone() => new()
         {
             CustomMethod = CustomMethod,
@@ -55,7 +59,8 @@ namespace PreySense.Core.Configuration
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
             Performance = Performance?.Clone()!,
-            Turbo = Turbo?.Clone()!
+            Turbo = Turbo?.Clone()!,
+            BatteryMax = BatteryMax?.Clone()!
         };
     }
 
@@ -148,6 +153,9 @@ namespace PreySense.Core.Configuration
         public static ModeFanCurveConfig CreateDefaultBalanced() => CreateEmptyModeDefault();
         public static ModeFanCurveConfig CreateDefaultPerformance() => CreateEmptyModeDefault();
         public static ModeFanCurveConfig CreateDefaultTurbo() => CreateEmptyModeDefault();
+
+        /// <summary>Battery Max starts on Custom with no saved points: the curve comes from <c>FanCurveProfile.CreateDefault</c>.</summary>
+        public static ModeFanCurveConfig CreateDefaultBatteryMax() => new() { ControlMode = (int)FanControlMode.Custom };
 
         private static ModeFanCurveConfig CreateEmptyModeDefault() => new()
         {

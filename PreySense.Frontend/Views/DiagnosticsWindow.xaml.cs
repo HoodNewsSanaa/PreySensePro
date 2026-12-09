@@ -302,6 +302,7 @@ public partial class DiagnosticsWindow : Window
                 0x04 => "Performance",
                 0x05 => "Turbo",
                 0x06 => "Eco",
+                PreySense.Mode.ProfileManager.BatteryMax => "Battery Max",
                 _ => $"Mode 0x{vm.ActivePowerMode:X2}"
             },
             PowerSource = vm.IsAcConnected ? "AC" : "Battery",

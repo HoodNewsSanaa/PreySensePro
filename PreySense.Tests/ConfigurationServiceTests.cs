@@ -166,7 +166,7 @@ namespace PreySense.Tests
             catch (ArgumentOutOfRangeException ex)
             {
                 caughtMode = true;
-                Assert.Contains("ActivePowerMode must be 0, 1, 4, 5, or 6", ex.Message, ex.Message);
+                Assert.Contains("ActivePowerMode must be 0, 1, 4, 5, 6 or 16 (Battery Max)", ex.Message, ex.Message);
             }
             Assert.IsTrue(caughtMode, "Expected ArgumentOutOfRangeException for invalid power mode");
         }

@@ -322,10 +322,10 @@ namespace PreySense.Frontend.Services
 
             bool predatorHeld = _isPredatorKeyPressed || (_dashboardDeduplicator?.IsHidPressed(now) ?? false);
 
-            // Predator key + number row (1-5) selects a performance mode directly
+            // Predator key + number row (1-5) selects a performance mode directly; 0 is Battery Max
             if (_onPredatorNumberPressed != null &&
-                ((vkCode >= 0x31 && vkCode <= 0x35) ||   // top-row 1-5
-                 (vkCode >= 0x61 && vkCode <= 0x65)))    // numpad 1-5
+                ((vkCode >= 0x30 && vkCode <= 0x35) ||   // top-row 0-5
+                 (vkCode >= 0x60 && vkCode <= 0x65)))    // numpad 0-5
             {
                 int number = vkCode >= 0x61
                     ? (int)(vkCode - 0x60)

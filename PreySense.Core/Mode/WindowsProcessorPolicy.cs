@@ -254,7 +254,8 @@ public sealed record ProcessorPolicyRequest(
     int? BoostMode = null,
     int? MinUnparkedCoresPercent = null,
     int? MaxUnparkedCoresPercent = null,
-    bool ParkEagerly = false);
+    bool ParkEagerly = false,
+    int? CoreScheduling = null);
 
 public enum ProcessorPolicyBaselineSource
 {
@@ -403,6 +404,22 @@ public static class WindowsProcessorPolicy
     internal static readonly Guid ParkingIncreaseTime = new("2ddd5a84-5a71-437e-912a-db0b8c788732");
     internal static readonly Guid ParkingDecreaseTime = new("dfd10d17-d5eb-45dd-877a-9a34ddd15c82");
 
+    // Heterogeneous thread scheduling (hybrid chips only): which core type Windows runs long and short threads on.
+    internal static readonly Guid SchedulingPolicy = new("93b8b6dc-0698-4d1c-9ee4-0644e900c85d");
+    internal static readonly Guid ShortThreadSchedulingPolicy = new("bae08b81-2d5e-4688-ad6a-13243356654b");
+
+    public const int SchedulingPCoresOnly = 1;
+    public const int SchedulingPreferPCores = 2;
+    public const int SchedulingECoresOnly = 3;
+    public const int SchedulingPreferECores = 4;
+
+    /// <summary>
+    /// Choices offered for core scheduling, in menu order. "Only" keeps the other core type out of Windows' scheduling
+    /// (it stays idle); "prefer" uses it only when the preferred type is busy.
+    /// </summary>
+    public static readonly int[] CoreSchedulingChoices =
+        [SchedulingPreferECores, SchedulingECoresOnly, SchedulingPreferPCores, SchedulingPCoresOnly];
+
     /// <summary>Choices offered for the minimum unparked cores, in percent; 100 keeps every core unparked.</summary>
     public static readonly int[] MinUnparkedCoresChoices = [0, 10, 25, 50, 75, 100];
 
@@ -454,6 +471,13 @@ public static class WindowsProcessorPolicy
         {
             foreach (var (setting, value) in EagerParking)
                 settings.Add(setting, value);
+        }
+        if (topology.IsHybrid && request.CoreScheduling is int scheduling)
+        {
+            if (Array.IndexOf(CoreSchedulingChoices, scheduling) < 0)
+                throw new ArgumentOutOfRangeException(nameof(request.CoreScheduling), scheduling, "Unsupported core scheduling choice.");
+            settings.Add(SchedulingPolicy, (uint)scheduling);
+            settings.Add(ShortThreadSchedulingPolicy, (uint)scheduling);
         }
 
         lock (Gate)

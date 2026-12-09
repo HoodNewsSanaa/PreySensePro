@@ -115,10 +115,14 @@ public sealed class FanReferenceResolution
                 ? MacanFanReference.GetFactoryTable(1, VariantBit)?.MaxGpuRpm ?? FanHardwareCapabilities.Phn1673Ec108.MaxGpuRpm
                 : FactoryFanReference.GetTable(1, VariantBit).MaxGpuRpm;
 
-    public FactoryFanTable? TryGetTable(byte mode) =>
+    public FactoryFanTable? TryGetTable(byte mode) => TryGetFirmwareTable(ProfileManager.FirmwareMode(mode));
+
+    private FactoryFanTable? TryGetFirmwareTable(byte mode) =>
         !HasVerifiedReference ? null : IsDiscovery ? DiscoveryFanReference.GetFactoryTable(mode, VariantBit) : GetTable(mode, VariantBit);
 
-    public FactoryFanTable GetTable(byte mode, int? variantBit = null) =>
+    public FactoryFanTable GetTable(byte mode, int? variantBit = null) => GetFirmwareTable(ProfileManager.FirmwareMode(mode), variantBit);
+
+    private FactoryFanTable GetFirmwareTable(byte mode, int? variantBit) =>
         IsDiscovery
             ? DiscoveryFanReference.GetFactoryTable(mode, variantBit ?? VariantBit) ?? throw new ArgumentOutOfRangeException(nameof(mode))
         : IsCompass
@@ -133,7 +137,7 @@ public sealed class FanReferenceResolution
     /// (e.g., PH16-73 ZPC EC 1.05). Returns <see langword="null"/> when no read-only preview provider applies.
     /// </summary>
     public FactoryFanPreviewCurve? TryGetReadOnlyPreview(byte wmiMode) =>
-        HasReadOnlyPreview ? _previewProvider?.Invoke(wmiMode) : null;
+        HasReadOnlyPreview ? _previewProvider?.Invoke(ProfileManager.FirmwareMode(wmiMode)) : null;
 
     public FactoryFanTable? TryGetZpcFactoryTable(byte wmiMode) =>
         TryGetReadOnlyPreview(wmiMode) is { IsModeMappingVerified: true, ZpcTable: not null } preview

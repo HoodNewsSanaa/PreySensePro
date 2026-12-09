@@ -136,6 +136,7 @@ public partial class MainViewModel
         draft.CpuMinUnparkedCoresPercent = saved.CpuMinUnparkedCoresPercent;
         draft.CpuMaxUnparkedCoresPercent = saved.CpuMaxUnparkedCoresPercent;
         draft.CpuParkEagerly = saved.CpuParkEagerly;
+        draft.CpuCoreScheduling = saved.CpuCoreScheduling;
     }
 
     internal static ProcessorPolicyRequest BuildProcessorPolicyRequest(ModeTuningConfig profile, bool includeBoost = true)
@@ -150,7 +151,8 @@ public partial class MainViewModel
             BoostMode: boost,
             MinUnparkedCoresPercent: parking ? profile.CpuMinUnparkedCoresPercent : null,
             MaxUnparkedCoresPercent: parking ? profile.CpuMaxUnparkedCoresPercent : null,
-            ParkEagerly: parking && profile.CpuParkEagerly == true);
+            ParkEagerly: parking && profile.CpuParkEagerly == true,
+            CoreScheduling: parking ? profile.CpuCoreScheduling : null);
     }
 
     internal ProcessorPolicyBaselineInfo ReadProcessorPolicyBaseline()

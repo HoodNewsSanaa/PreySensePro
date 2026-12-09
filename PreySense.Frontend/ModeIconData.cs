@@ -10,6 +10,8 @@ public static class ModeIconData
     public const string Balanced = "M12 3v18 M19 8 l3 8a5 5 0 0 1-6 0zV7 M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1 M5 8 l3 8a5 5 0 0 1-6 0zV7 M7 21h10";
     public const string Performance = "M12 14 l4-4 M3.34 19a10 10 0 1 1 17.32 0";
     public const string Turbo = "M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z";
+    /// <summary>Battery Max: a full battery (Lucide battery-full).</summary>
+    public const string BatteryMax = "M4,6 H16 A2,2 0 0 1 18,8 V16 A2,2 0 0 1 16,18 H4 A2,2 0 0 1 2,16 V8 A2,2 0 0 1 4,6 Z M22,14 V10 M6 10v4 M10 10v4 M14 10v4";
     public const string OptimusGpu = "M3 4H21V17H3ZM1 20H23M8 9H17M14 6L17 9L14 12M16 13H7M10 10L7 13L10 16";
 
     private static readonly Dictionary<string, Geometry> Cache = new();
@@ -19,6 +21,7 @@ public static class ModeIconData
     public static Geometry BalancedGeometry => GetOrParse(Balanced);
     public static Geometry PerformanceGeometry => GetOrParse(Performance);
     public static Geometry TurboGeometry => GetOrParse(Turbo);
+    public static Geometry BatteryMaxGeometry => GetOrParse(BatteryMax);
     public static Geometry OptimusGpuGeometry => GetOrParse(OptimusGpu);
 
     private static Geometry GetOrParse(string path)

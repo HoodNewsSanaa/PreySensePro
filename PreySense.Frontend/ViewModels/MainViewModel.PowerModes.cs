@@ -52,6 +52,7 @@ namespace PreySense.Frontend.ViewModels
         public bool IsBalancedActive => ActivePowerMode == 1;
         public bool IsPerformActive => ActivePowerMode == 4;
         public bool IsTurboActive => ActivePowerMode == 5;
+        public bool IsBatteryMaxActive => ActivePowerMode == ProfileManager.BatteryMax;
 
         private IReadOnlyList<byte>? _supportedPowerModes;
         private IReadOnlyList<string>? _supportedProfileNames;
@@ -73,6 +74,7 @@ namespace PreySense.Frontend.ViewModels
                 return ProfileManager.AllModes;
             if (raw.Count == 0)
                 return Array.Empty<byte>();
+            raw = ProfileManager.WithPreySenseModes(raw); // Battery Max wherever the firmware has Eco
 
             var ordered = new System.Collections.Generic.List<byte>(ProfileManager.AllModes.Count);
             foreach (byte m in ProfileManager.AllModes)
@@ -91,12 +93,14 @@ namespace PreySense.Frontend.ViewModels
         public bool IsBalancedSupported => IsModeSupported(0x01);
         public bool IsPerformanceSupported => IsModeSupported(0x04);
         public bool IsTurboSupported => IsModeSupported(0x05);
+        public bool IsBatteryMaxSupported => IsModeSupported(ProfileManager.BatteryMax);
 
         public bool IsEcoAvailable => IsModeAvailable(0x06);
         public bool IsQuietAvailable => IsModeAvailable(0x00);
         public bool IsBalancedAvailable => IsModeAvailable(0x01);
         public bool IsPerformanceAvailable => IsModeAvailable(0x04);
         public bool IsTurboAvailable => IsModeAvailable(0x05);
+        public bool IsBatteryMaxAvailable => IsModeAvailable(ProfileManager.BatteryMax);
 
         public string? PerformanceModeTooltip => GetModeAvailabilityTooltip(0x04);
         public string? TurboModeTooltip => GetModeAvailabilityTooltip(0x05);
@@ -761,6 +765,9 @@ namespace PreySense.Frontend.ViewModels
             OnPropertyChanged(nameof(IsBalancedActive));
             OnPropertyChanged(nameof(IsPerformActive));
             OnPropertyChanged(nameof(IsTurboActive));
+            OnPropertyChanged(nameof(IsBatteryMaxActive));
+            OnPropertyChanged(nameof(IsBatteryMaxSupported));
+            OnPropertyChanged(nameof(IsBatteryMaxAvailable));
             OnPropertyChanged(nameof(IsEcoSupported));
             OnPropertyChanged(nameof(IsQuietSupported));
             OnPropertyChanged(nameof(IsBalancedSupported));

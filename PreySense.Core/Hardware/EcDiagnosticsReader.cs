@@ -524,6 +524,22 @@ public static class EcDiagnosticsReader
         return true;
     }
 
+    /// <summary>
+    /// Reads only the EC's VGAF bit: whether the dGPU has power. This is EC memory, read through the PreySense driver,
+    /// so it never touches the GPU and can't wake it. Only meaningful on models whose VGAF is verified
+    /// (FanHardwareCapabilities.EcGpuTempTelemetryQualified); callers check that.
+    /// </summary>
+    public static bool TryReadDgpuPowered(IPhysicalMemoryByteAccess? memory, string? model, out bool powered)
+    {
+        powered = false;
+        if (memory is null || !TryResolveVerifiedPredatorEramBase(memory, model, out ulong eramBase, out _))
+            return false;
+        if (!memory.ReadPhysicalByte(eramBase + EramFlagsOffset, out byte flags))
+            return false;
+        powered = (flags & VgafBit) != 0;
+        return true;
+    }
+
     /// <summary>Reads Macan's independently observed GTMP without interpreting VGAF as GPU power state.</summary>
     public static bool TryReadMacanGpuTemperature(
         IPhysicalMemoryByteAccess? memory, FanReferenceIdentity? identity, out int? temperature)

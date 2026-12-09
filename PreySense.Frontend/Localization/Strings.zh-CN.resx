@@ -2052,4 +2052,61 @@
   <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
     <value>要恢复这些应用自己的图形设置吗？{0}</value>
   </data>
+  <data name="Move_Off_Rtx" xml:space="preserve">
+    <value>移出 RTX</value>
+  </data>
+  <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
+    <value>将当前使用 RTX 的所有应用设为“节能”，下次启动时改用 Intel GPU。RTX 休眠时不会唤醒它。</value>
+  </data>
+  <data name="Move_Off_Rtx_Failed" xml:space="preserve">
+    <value>无法检查 RTX，请重试。</value>
+  </data>
+  <data name="Move_Off_Rtx_Asleep" xml:space="preserve">
+    <value>RTX 正在休眠，没有程序在使用它。</value>
+  </data>
+  <data name="Move_Off_Rtx_Screen" xml:space="preserve">
+    <value>屏幕由 RTX 驱动，应用只能留在 RTX 上。请先切换 GPU 模式。</value>
+  </data>
+  <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
+    <value>只有 Windows 在使用 RTX，无需移动。</value>
+  </data>
+  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
+    <value>已改用 Intel：{0}。重启这些应用即可完成。</value>
+  </data>
+  <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
+    <value>已设为 Intel：{0}。重启即可完成。</value>
+  </data>
+  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
+    <value>保留在 RTX 上（Windows 中设为“高性能”）：{0}。</value>
+  </data>
+  <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
+    <value>RTX 已断电</value>
+  </data>
+  <data name="Battery_Widget_Rtx_AsleepPowered" xml:space="preserve">
+    <value>RTX 休眠中，仍在供电</value>
+  </data>
+  <data name="Core_Scheduling" xml:space="preserve">
+    <value>使用的核心</value>
+  </data>
+  <data name="Core_Scheduling_Tooltip" xml:space="preserve">
+    <value>Windows 在哪些核心上运行程序。“仅”让另一类核心闲置；“优先”只在首选核心繁忙时才使用另一类。</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_E" xml:space="preserve">
+    <value>优先能效核 (E)</value>
+  </data>
+  <data name="Core_Scheduling_E_Only" xml:space="preserve">
+    <value>仅能效核（关闭性能核）</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_P" xml:space="preserve">
+    <value>优先性能核 (P)</value>
+  </data>
+  <data name="Core_Scheduling_P_Only" xml:space="preserve">
+    <value>仅性能核（关闭能效核）</value>
+  </data>
+  <data name="Battery_Max" xml:space="preserve">
+    <value>极致续航</value>
+  </data>
+  <data name="Battery_Max_Tooltip" xml:space="preserve">
+    <value>使用独立设置的 Eco 模式，CPU 达到 70 °C 前风扇保持关闭。Predator + 0。</value>
+  </data>
 </root>

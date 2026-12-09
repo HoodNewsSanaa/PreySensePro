@@ -78,6 +78,7 @@ public static class ModeKeyLighting
     /// <summary>Application Mode colors always come from the single shared palette.</summary>
     public static string SharedColorFor(IReadOnlyDictionary<string, string>? colors, byte powerMode)
     {
+        powerMode = PreySense.Mode.ProfileManager.FirmwareMode(powerMode); // Battery Max shows Eco's color
         if (colors != null
             && colors.TryGetValue(Key(powerMode), out var stored)
             && !string.IsNullOrWhiteSpace(stored)

@@ -101,7 +101,7 @@ public class FirmwareStageEditorTests
                 Assert.AreEqual(Visibility.Visible, card.Visibility);
                 Assert.AreEqual(5, table.Items.Count);
                 CollectionAssert.AreEqual(
-                    ProfileManager.SourceProfileNames.Select(LocalizationService.Get).ToArray(),
+                    ProfileManager.FirmwareProfileNames.Select(LocalizationService.Get).ToArray(),
                     table.Items.Cast<string>().ToArray());
                 Assert.AreEqual(15, preview.FactoryTemperatures[0]);
                 Assert.IsFalse(preview.IsHitTestVisible);

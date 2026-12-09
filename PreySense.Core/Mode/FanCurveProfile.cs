@@ -269,7 +269,7 @@ public sealed class FanCurveProfile
     {
         5 => Clone(Turbo),
         4 => Clone(Performance),
-        0 or 6 => Clone(QuietEco),
+        0 or 6 or ProfileManager.BatteryMax => Clone(QuietEco),
         _ => Clone(Balanced)
     };
 
@@ -281,6 +281,8 @@ public sealed class FanCurveProfile
         FactoryFanTable? factoryTable = null,
         FanHardwareCapabilities? capabilities = null)
     {
+        if (mode == ProfileManager.BatteryMax)
+            return CreateBatteryMaxDefault(factoryTable, capabilities);
         return new()
         {
             ControlMode = FanControlMode.Auto,
@@ -295,6 +297,97 @@ public sealed class FanCurveProfile
             NativeStages = factoryTable is null ? null : CreateDefaultNativeStages(factoryTable),
             Stages = DefaultRequestStages(mode)
         };
+    }
+
+    // ---- PreySense Pro Battery Max: fans off for as long as the chips are comfortably cool ----
+
+    /// <summary>The CPU temperature Battery Max's fans start at; silicon is fine there (the CPU throttles itself near 100 °C).</summary>
+    public const int BatteryMaxCpuStartC = 70;
+    /// <summary>The RTX temperature Battery Max's fans start at, when the RTX is awake.</summary>
+    public const int BatteryMaxGpuStartC = 68;
+    /// <summary>Once started, the fans stop again only this far below their start temperature, so they don't cycle every minute.</summary>
+    public const int BatteryMaxStopBelowC = 12;
+
+    /// <summary>
+    /// Battery Max's default curve: Eco's own curve moved up so the fans stay off until the CPU reaches 70 °C (the RTX
+    /// 68 °C), and once on stop only 12 °C lower. The steps above keep Eco's spacing and speeds, each shifted by the
+    /// same amount. Firmware (EC) and Software curves both get it. The trade-off is a warmer keyboard and underside.
+    /// </summary>
+    private static FanCurveProfile CreateBatteryMaxDefault(FactoryFanTable? factoryTable, FanHardwareCapabilities? capabilities)
+    {
+        var profile = CreateDefault(EcoModeForDefaults, factoryTable, capabilities);
+        profile.ControlMode = FanControlMode.Custom;
+        profile.Stages = DefaultStages(ProfileManager.BatteryMax);
+        if (profile.NativeStages is { Count: > 1 } native)
+            profile.NativeStages = ShiftNativeStagesForBatteryMax(native);
+        if (profile.SoftwareCoolingPoints is { Count: > 0 } points)
+            profile.SoftwareCoolingPoints = ShiftSoftwarePointsForBatteryMax(points);
+        return profile;
+    }
+
+    private const byte EcoModeForDefaults = 0x06;
+
+    /// <summary>
+    /// Stage 0 is the fans-off stage. Its rise temperature becomes the start temperature and every later rise and
+    /// fall moves up by the same amount (capped below the EC's disabled marker); stage 1's fall becomes start − 12 °C.
+    /// </summary>
+    internal static List<NativeEcStageConfig> ShiftNativeStagesForBatteryMax(IReadOnlyList<NativeEcStageConfig> stages)
+    {
+        var result = stages.Select(s => s.Copy()).ToList();
+        int cpuShift = Math.Max(0, BatteryMaxCpuStartC - result[0].CpuRiseC);
+        int gpuShift = Math.Max(0, BatteryMaxGpuStartC - result[0].GpuRiseC);
+        for (int i = 0; i < result.Count; i++)
+        {
+            var s = result[i];
+            s.CpuRiseC = Shift(s.CpuRiseC, cpuShift);
+            s.GpuRiseC = Shift(s.GpuRiseC, gpuShift);
+            if (i > 0)
+            {
+                s.CpuFallC = Shift(s.CpuFallC, cpuShift);
+                s.GpuFallC = Shift(s.GpuFallC, gpuShift);
+            }
+        }
+        if (result.Count > 1)
+        {
+            if (result[0].CpuRiseC < FanStage.DisabledTripCelsius)
+                result[1].CpuFallC = Math.Max(1, result[0].CpuRiseC - BatteryMaxStopBelowC);
+            if (result[0].GpuRiseC < FanStage.DisabledTripCelsius)
+                result[1].GpuFallC = Math.Max(1, result[0].GpuRiseC - BatteryMaxStopBelowC);
+        }
+        return result;
+
+        // The EC's "never" marker (127) stays as it is; real thresholds stay below it and at most 100 °C.
+        static int Shift(int celsius, int by) =>
+            celsius >= FanStage.DisabledTripCelsius || celsius <= 0 ? celsius : Math.Min(100, celsius + by);
+    }
+
+    /// <summary>
+    /// Software curve: every point moves up so the first one sits at the start temperature, and the first point runs
+    /// the fans at 0 rpm, so they stay off below it.
+    /// </summary>
+    internal static List<SoftwareCoolingPoint> ShiftSoftwarePointsForBatteryMax(IReadOnlyList<SoftwareCoolingPoint> points)
+    {
+        var result = points.Select(p => p.Copy()).ToList();
+        int cpuShift = Math.Max(0, BatteryMaxCpuStartC - result[0].CpuTempC);
+        int gpuShift = Math.Max(0, BatteryMaxGpuStartC - result[0].GpuTempC);
+        int upper = FanStage.DisabledTripCelsius - 1;
+        for (int i = 0; i < result.Count; i++)
+        {
+            var p = result[i];
+            int remaining = result.Count - 1 - i;
+            p.CpuTempC = Math.Min(p.CpuTempC + cpuShift, upper - remaining);
+            p.GpuTempC = Math.Min(p.GpuTempC + gpuShift, upper - remaining);
+            if (i > 0)
+            {
+                p.CpuTempC = Math.Max(p.CpuTempC, result[i - 1].CpuTempC + 1);
+                p.GpuTempC = Math.Max(p.GpuTempC, result[i - 1].GpuTempC + 1);
+            }
+        }
+        var first = result[0];
+        first.CoolingPercent = 0;
+        if (first.CpuTargetRpm is not null) first.CpuTargetRpm = 0;
+        if (first.GpuTargetRpm is not null) first.GpuTargetRpm = 0;
+        return result;
     }
 
     public FanCurveProfile Copy() => new()
@@ -588,6 +681,7 @@ public static class FanCurveStorage
         6 => cfg.Fans.Eco,
         4 => cfg.Fans.Performance,
         5 => cfg.Fans.Turbo,
+        ProfileManager.BatteryMax => cfg.Fans.BatteryMax ??= PreySense.Core.Configuration.ModeFanCurveConfig.CreateDefaultBatteryMax(),
         _ => cfg.Fans.Balanced
     };
 

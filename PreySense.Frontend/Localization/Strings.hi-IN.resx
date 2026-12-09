@@ -2052,4 +2052,61 @@
   <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
     <value>इन ऐप्स की अपनी ग्राफ़िक्स सेटिंग वापस दें? {0}</value>
   </data>
+  <data name="Move_Off_Rtx" xml:space="preserve">
+    <value>RTX से हटाएँ</value>
+  </data>
+  <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
+    <value>अभी RTX का उपयोग कर रहे हर ऐप को पावर सेविंग पर सेट करता है, ताकि अगली बार शुरू होने पर वह Intel GPU पर चले। RTX सो रहा हो तो उसे नहीं जगाता।</value>
+  </data>
+  <data name="Move_Off_Rtx_Failed" xml:space="preserve">
+    <value>RTX की जाँच नहीं हो सकी। फिर से कोशिश करें।</value>
+  </data>
+  <data name="Move_Off_Rtx_Asleep" xml:space="preserve">
+    <value>RTX सो रहा है; कोई इसका उपयोग नहीं कर रहा।</value>
+  </data>
+  <data name="Move_Off_Rtx_Screen" xml:space="preserve">
+    <value>स्क्रीन RTX पर चल रही है, इसलिए ऐप उसी पर रहते हैं। पहले GPU मोड बदलें।</value>
+  </data>
+  <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
+    <value>केवल Windows RTX का उपयोग कर रहा है; हटाने को कुछ नहीं।</value>
+  </data>
+  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
+    <value>Intel पर भेजे गए: {0}। पूरा करने के लिए इन्हें फिर से शुरू करें।</value>
+  </data>
+  <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
+    <value>पहले से Intel पर सेट: {0}। पूरा करने के लिए फिर से शुरू करें।</value>
+  </data>
+  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
+    <value>RTX पर छोड़े गए (Windows में उच्च प्रदर्शन पर सेट): {0}।</value>
+  </data>
+  <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
+    <value>RTX की पावर बंद</value>
+  </data>
+  <data name="Battery_Widget_Rtx_AsleepPowered" xml:space="preserve">
+    <value>RTX सो रहा है, पावर अभी भी चालू</value>
+  </data>
+  <data name="Core_Scheduling" xml:space="preserve">
+    <value>उपयोग किए जाने वाले कोर</value>
+  </data>
+  <data name="Core_Scheduling_Tooltip" xml:space="preserve">
+    <value>Windows किन कोर पर प्रोग्राम चलाता है। "केवल" दूसरे प्रकार को निष्क्रिय छोड़ता है; "प्राथमिकता" उसे तभी उपयोग करता है जब पसंदीदा कोर व्यस्त हों।</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_E" xml:space="preserve">
+    <value>E-कोर को प्राथमिकता</value>
+  </data>
+  <data name="Core_Scheduling_E_Only" xml:space="preserve">
+    <value>केवल E-कोर (P-कोर बंद)</value>
+  </data>
+  <data name="Core_Scheduling_Prefer_P" xml:space="preserve">
+    <value>P-कोर को प्राथमिकता</value>
+  </data>
+  <data name="Core_Scheduling_P_Only" xml:space="preserve">
+    <value>केवल P-कोर (E-कोर बंद)</value>
+  </data>
+  <data name="Battery_Max" xml:space="preserve">
+    <value>बैटरी मैक्स</value>
+  </data>
+  <data name="Battery_Max_Tooltip" xml:space="preserve">
+    <value>अपनी सेटिंग्स वाला Eco; CPU के 70 °C तक पहुँचने तक पंखे बंद रहते हैं। Predator + 0।</value>
+  </data>
 </root>

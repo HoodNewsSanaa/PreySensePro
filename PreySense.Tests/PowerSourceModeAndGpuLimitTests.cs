@@ -36,16 +36,16 @@ public class PowerSourceModeAndGpuLimitTests
     [TestMethod]
     public void Phn16s71_AcAndBatteryModeAvailability_MatchesPredatorSense()
     {
-        var allModes = ProfileManager.AllModes; // Eco, Quiet, Balanced, Performance, Turbo
+        var allModes = ProfileManager.AllModes; // Eco, Quiet, Balanced, Performance, Turbo, Battery Max
 
         var acModes = ProfileManager.GetAvailableModes(allModes, PowerSourceKind.Ac);
-        CollectionAssert.AreEqual(new byte[] { 0x06, 0x00, 0x01, 0x04, 0x05 }, acModes.ToArray());
-        CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo" },
+        CollectionAssert.AreEqual(new byte[] { 0x06, 0x00, 0x01, 0x04, 0x05, ProfileManager.BatteryMax }, acModes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo", "Battery Max" },
             ProfileManager.BuildAvailableProfileNames(allModes, PowerSourceKind.Ac));
 
         var batteryModes = ProfileManager.GetAvailableModes(allModes, PowerSourceKind.Battery);
-        CollectionAssert.AreEqual(new byte[] { 0x06, 0x00, 0x01 }, batteryModes.ToArray());
-        CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced" },
+        CollectionAssert.AreEqual(new byte[] { 0x06, 0x00, 0x01, ProfileManager.BatteryMax }, batteryModes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Battery Max" },
             ProfileManager.BuildAvailableProfileNames(allModes, PowerSourceKind.Battery));
     }
 
@@ -131,7 +131,7 @@ public class PowerSourceModeAndGpuLimitTests
             Assert.IsTrue(vm.IsQuietAvailable);
             Assert.IsFalse(vm.IsPerformanceAvailable);
             Assert.IsFalse(vm.IsTurboAvailable);
-            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced" }, vm.AvailableProfileNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Battery Max" }, vm.AvailableProfileNames.ToArray());
 
             // Transition back to AC
             transition.Invoke(vm, [PowerSourceKind.Ac]);
@@ -140,7 +140,7 @@ public class PowerSourceModeAndGpuLimitTests
             Assert.IsTrue(vm.IsQuietAvailable);
             Assert.IsTrue(vm.IsPerformanceAvailable);
             Assert.IsTrue(vm.IsTurboAvailable);
-            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo" }, vm.AvailableProfileNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo", "Battery Max" }, vm.AvailableProfileNames.ToArray());
         });
     }
 
@@ -157,8 +157,8 @@ public class PowerSourceModeAndGpuLimitTests
         {
             using var vm = new MainViewModel(hw);
 
-            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo" }, vm.AcAvailableProfileNames.ToArray());
-            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced" }, vm.BatteryAvailableProfileNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo", "Battery Max" }, vm.AcAvailableProfileNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Battery Max" }, vm.BatteryAvailableProfileNames.ToArray());
 
             vm.AcAvailableModeIndex = 4; // Turbo
             // Active-source preferences commit after asynchronous hardware confirmation.
