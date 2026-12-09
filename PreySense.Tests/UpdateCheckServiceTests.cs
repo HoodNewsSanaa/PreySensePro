@@ -92,6 +92,53 @@ public class UpdateCheckServiceTests
     }
 
     [TestMethod]
+    public void ParseRelease_ProTags_CompareBuildNumbersWithinTheSameVersion()
+    {
+        string json = """
+        {
+          "tag_name": "igpu-3.4.0.4-80",
+          "html_url": "https://github.com/HoodNewsSanaa/PreySensePro/releases/tag/igpu-3.4.0.4-80",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            { "name": "PreySense.exe", "browser_download_url": "https://github.com/HoodNewsSanaa/PreySensePro/releases/download/igpu-3.4.0.4-80/PreySense.exe", "size": 8192, "digest": "sha256:abcd" }
+          ]
+        }
+        """;
+        try
+        {
+            UpdateCheckService.TestCurrentForkBuildProvider = () => 79;
+            var newer = UpdateCheckService.ParseRelease(json, "3.4.0.4", out bool upToDate, out string? error);
+            Assert.IsNull(error);
+            Assert.IsFalse(upToDate);
+            Assert.IsNotNull(newer);
+            Assert.AreEqual("v3.4.0.4 (build 80)", UpdateCheckService.DisplayReleaseVersion(newer));
+
+            UpdateCheckService.TestCurrentForkBuildProvider = () => 80;
+            Assert.IsNull(UpdateCheckService.ParseRelease(json, "3.4.0.4", out upToDate, out _));
+            Assert.IsTrue(upToDate);
+
+            // An older PreySense version under a newer build number is still older.
+            UpdateCheckService.TestCurrentForkBuildProvider = () => 1;
+            Assert.IsNull(UpdateCheckService.ParseRelease(json, "3.4.1", out upToDate, out _));
+            Assert.IsTrue(upToDate);
+
+            // Builds from before the Pro updater (local builds) take any Pro release of their version.
+            UpdateCheckService.TestCurrentForkBuildProvider = () => 0;
+            Assert.IsNotNull(UpdateCheckService.ParseRelease(json, "3.4.0.4", out upToDate, out _));
+        }
+        finally
+        {
+            UpdateCheckService.TestCurrentForkBuildProvider = null;
+        }
+
+        Assert.IsTrue(UpdateCheckService.TryParseForkTag("igpu-3.1.6-76", out var version, out int build));
+        Assert.AreEqual(76, build);
+        Assert.AreEqual(3, version.Major);
+        Assert.IsFalse(UpdateCheckService.TryParseForkTag("v3.4.0.4", out _, out _));
+    }
+
+    [TestMethod]
     public void ParseRelease_ComparesSemanticVersionsAndFiltersDraftOrPrerelease()
     {
         string json = """

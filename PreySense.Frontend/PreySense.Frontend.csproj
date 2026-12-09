@@ -32,6 +32,11 @@
     <Product>PreySense Experimental</Product>
   </PropertyGroup>
 
+  <!-- PreySense Pro: the release workflow passes its run number (ForkBuild) so the updater can compare builds. -->
+  <ItemGroup Condition="'$(ForkBuild)' != ''">
+    <AssemblyMetadata Include="ForkBuild" Value="$(ForkBuild)" />
+  </ItemGroup>
+
   <!-- Regenerate strongly typed Strings.Designer.cs from Strings.resx (no NuGet). -->
   <Target Name="GenerateLocalizationDesigner" BeforeTargets="BeforeCompile" Inputs="Localization\Strings.resx" Outputs="Localization\Strings.Designer.cs">
     <Exec Command="dotnet run --project &quot;$(MSBuildThisFileDirectory)..\tools\localization\GenerateDesigner\GenerateDesigner.csproj&quot; -c Release --no-launch-profile -- &quot;$(MSBuildThisFileDirectory)Localization&quot;"

@@ -46,10 +46,59 @@ public static class UpdateCheckService
 {
     public static string CurrentVersion => typeof(UpdateCheckService).Assembly.GetName().Version is { } version
         ? PreySense.Core.ReleaseVersion.Format(version) : "0.0.0";
-    public static string DisplayVersion => "v" + CurrentVersion + (ExperimentalBuild.IsEnabled ? " (Experimental)" : "");
+    public static string DisplayVersion => "v" + CurrentVersion
+        + (CurrentForkBuild > 0 ? $" (build {CurrentForkBuild})" : "")
+        + (ExperimentalBuild.IsEnabled ? " (Experimental)" : "");
 
-    internal const string LatestReleaseApi = "https://api.github.com/repos/hammadzaigham/PreySense/releases/latest";
-    internal const string ReleasesUrl = "https://github.com/hammadzaigham/PreySense/releases";
+    // PreySense Pro updates from its own releases (tag igpu-<version>-<build>, built by the fork's workflow), never
+    // from the original project's, which would replace it with a build without the Pro features.
+    internal const string LatestReleaseApi = "https://api.github.com/repos/HoodNewsSanaa/PreySensePro/releases/latest";
+    internal const string ReleasesUrl = "https://github.com/HoodNewsSanaa/PreySensePro/releases";
+
+    /// <summary>The release workflow's run number baked into this build (AssemblyMetadata ForkBuild); 0 for local builds.</summary>
+    public static int CurrentForkBuild =>
+        TestCurrentForkBuildProvider?.Invoke() ?? LazyForkBuild.Value;
+
+    internal static Func<int>? TestCurrentForkBuildProvider { get; set; }
+
+    private static readonly Lazy<int> LazyForkBuild = new(() =>
+        typeof(UpdateCheckService).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+            .OfType<System.Reflection.AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "ForkBuild")?.Value is string text && int.TryParse(text, out int build) && build > 0
+            ? build
+            : 0);
+
+    private static readonly System.Text.RegularExpressions.Regex ForkTagPattern =
+        new(@"^igpu-(\d+(?:\.\d+){2,3})-(\d+)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Parses a PreySense Pro tag "igpu-3.4.0.4-12" into its PreySense version and build number.</summary>
+    internal static bool TryParseForkTag(string? tag, out Version version, out int build)
+    {
+        version = new Version(0, 0, 0);
+        build = 0;
+        if (tag is null) return false;
+        var match = ForkTagPattern.Match(tag.Trim());
+        if (!match.Success || !TryParseSemanticVersion(match.Groups[1].Value, out version)) return false;
+        return int.TryParse(match.Groups[2].Value, out build);
+    }
+
+    /// <summary>"v3.4.0.4 (build 12)" for a PreySense Pro release, "v3.4.0.4" otherwise.</summary>
+    public static string DisplayReleaseVersion(UpdateReleaseInfo release) =>
+        "v" + PreySense.Core.ReleaseVersion.Format(release.Version)
+        + (TryParseForkTag(release.TagName, out _, out int build) ? $" (build {build})" : "");
+
+    /// <summary>
+    /// True when the user chose to skip this release. A PreySense Pro release is skipped by its exact tag (a newer build
+    /// of the same version is offered again); others by version.
+    /// </summary>
+    private static bool IsSkipped(string? skipped, UpdateReleaseInfo release)
+    {
+        if (string.IsNullOrWhiteSpace(skipped)) return false;
+        if (TryParseForkTag(release.TagName, out _, out _))
+            return string.Equals(skipped.Trim(), release.TagName, StringComparison.OrdinalIgnoreCase);
+        return TryParseSemanticVersion(skipped, out var version) && release.Version <= version;
+    }
     private static readonly string[] TrustedHosts =
     [
         "github.com",
@@ -267,7 +316,7 @@ public static class UpdateCheckService
         if (state != UpdateState.UpdateAvailable || AvailableRelease is null)
             return;
 
-        if (TryParseSemanticVersion(general.SkippedUpdateVersion, out var skipped) && AvailableRelease.Version <= skipped)
+        if (IsSkipped(general.SkippedUpdateVersion, AvailableRelease))
             return;
 
         // Automatic checks never open or activate windows — only the Settings indicator
@@ -371,7 +420,7 @@ public static class UpdateCheckService
             if (!userInitiated)
             {
                 string? skippedText = ConfigurationService.Instance.GetCurrent().General.SkippedUpdateVersion;
-                if (TryParseSemanticVersion(skippedText, out var skipped) && parsed.Version <= skipped)
+                if (IsSkipped(skippedText, parsed))
                 {
                     AvailableRelease = null;
                     return SetState(UpdateState.UpToDate);
@@ -579,7 +628,10 @@ public static class UpdateCheckService
         {
             try
             {
-                ConfigurationService.Instance.Update(cfg => cfg.General.SkippedUpdateVersion = PreySense.Core.ReleaseVersion.Format(release.Version));
+                string skip = TryParseForkTag(release.TagName, out _, out _)
+                    ? release.TagName
+                    : PreySense.Core.ReleaseVersion.Format(release.Version);
+                ConfigurationService.Instance.Update(cfg => cfg.General.SkippedUpdateVersion = skip);
             }
             catch (Exception ex)
             {
@@ -783,13 +835,15 @@ public static class UpdateCheckService
                 return null;
             }
 
-            if (!TryParseSemanticVersion(tagName, out var latest) || !TryParseSemanticVersion(currentVersionText, out var current))
+            bool forkTag = TryParseForkTag(tagName, out var latest, out int latestBuild);
+            if ((!forkTag && !TryParseSemanticVersion(tagName, out latest)) || !TryParseSemanticVersion(currentVersionText, out var current))
             {
                 error = Loc("Update_Error_Malformed", "Could not parse the release version.");
                 return null;
             }
 
-            if (latest <= current)
+            // A PreySense Pro build of the same version is newer when its build number is higher.
+            if (latest < current || (latest == current && (!forkTag || latestBuild <= CurrentForkBuild)))
             {
                 isUpToDate = true;
                 return null;

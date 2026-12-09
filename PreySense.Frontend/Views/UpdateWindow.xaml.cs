@@ -64,7 +64,7 @@ public partial class UpdateWindow : Window
             {
                 _renderedReleaseTag = release.TagName;
                 TextCurrentVersionBadge.Text = UpdateCheckService.DisplayVersion;
-                TextNewVersionBadge.Text = "v" + PreySense.Core.ReleaseVersion.Format(release.Version);
+                TextNewVersionBadge.Text = UpdateCheckService.DisplayReleaseVersion(release);
                 string sizeText = release.AssetSizeBytes is > 0 ? FormatBytes(release.AssetSizeBytes.Value) : "";
                 string dateText = release.PublishedAt is { } dt ? dt.LocalDateTime.ToString("d") : "";
                 TextSizeAndDate.Text = string.Join(" · ", new[] { sizeText, dateText }.Where(s => !string.IsNullOrEmpty(s)));
