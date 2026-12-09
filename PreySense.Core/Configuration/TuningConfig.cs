@@ -48,6 +48,25 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IntelEpoOverrideState? IntelEpoOverride { get; set; }
 
+        /// <summary>RTX Guard: NVIDIA services it stopped, started again when the guard ends (also after a crash).</summary>
+        [JsonPropertyOrder(19)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? RtxGuardStoppedServices { get; set; }
+
+        /// <summary>RTX Guard: apps it set to "Power saving" after they woke the RTX (program paths or Store app IDs).</summary>
+        [JsonPropertyOrder(20)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? RtxGuardMovedApps { get; set; }
+
+        /// <summary>RTX Guard: "High performance" apps it switched to Power saving, with the user's original value.</summary>
+        [JsonPropertyOrder(21)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, string>? RtxGuardOverriddenApps { get; set; }
+
+        /// <summary>RTX Guard: true while it has the RTX's HDMI/DisplayPort audio controller turned off.</summary>
+        [JsonPropertyOrder(22)]
+        public bool RtxGuardDisabledAudio { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -96,6 +115,12 @@ namespace PreySense.Core.Configuration
             AdapterPowerPresetVersion = AdapterPowerPresetVersion,
             ProcessorPolicySnapshot = ProcessorPolicySnapshot?.Clone(),
             IntelEpoOverride = IntelEpoOverride?.Clone(),
+            RtxGuardStoppedServices = RtxGuardStoppedServices?.ToList(),
+            RtxGuardMovedApps = RtxGuardMovedApps?.ToList(),
+            RtxGuardOverriddenApps = RtxGuardOverriddenApps is null
+                ? null
+                : new Dictionary<string, string>(RtxGuardOverriddenApps, StringComparer.OrdinalIgnoreCase),
+            RtxGuardDisabledAudio = RtxGuardDisabledAudio,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
@@ -182,6 +207,28 @@ namespace PreySense.Core.Configuration
 
         /// <summary>Maximum E-core frequency in MHz. Zero is unlimited; null leaves the setting unchanged.</summary>
         public int? CpuECoreMaxFrequencyMhz { get; set; }
+
+        /// <summary>
+        /// True keeps things from waking the RTX in this mode while the screen is on the integrated GPU: NVIDIA's
+        /// polling services are stopped, its HDMI audio is turned off, and apps found on the RTX are set to "Power saving".
+        /// </summary>
+        public bool? RtxGuard { get; set; }
+
+        /// <summary>Apply this mode's Windows core parking settings (the values below; null leaves Windows' own).</summary>
+        public bool ApplyCoreParking { get; set; }
+
+        /// <summary>Core parking minimum cores (CPMINCORES), in percent of each core class; 100 keeps every core unparked.</summary>
+        public int? CpuMinUnparkedCoresPercent { get; set; }
+
+        /// <summary>Core parking maximum cores (CPMAXCORES), in percent of each core class; the rest always stay parked.</summary>
+        public int? CpuMaxUnparkedCoresPercent { get; set; }
+
+        /// <summary>True parks cores eagerly: unpark one at a time after sustained load, park all that can be parked quickly.</summary>
+        public bool? CpuParkEagerly { get; set; }
+
+        [JsonIgnore]
+        public bool HasCoreParkingValues =>
+            CpuMinUnparkedCoresPercent.HasValue || CpuMaxUnparkedCoresPercent.HasValue || CpuParkEagerly == true;
 
         /// <summary>Apply the independent ERM4 GPU offsets for this mode.</summary>
         public bool ApplyGpuLimits { get; set; }

@@ -29,23 +29,8 @@ public class PowerLimitRestrictionRemovalTests
         cfg.Tuning.Balanced.CpuBoostMode = 2;
         ConfigurationService.Validate(cfg);
 
-        var game = new GameProfile
-        {
-            Id = Guid.NewGuid().ToString("D"),
-            DisplayName = "PL2-below-PL1",
-            PowerMode = 1,
-            CpuPl1Watts = 120,
-            CpuPl2Watts = 80,
-            TauSeconds = 56,
-            CpuPCoreMaxFrequencyMhz = 4500
-        };
-        ConfigurationService.ValidateGameProfile(game);
-
         cfg.Tuning.Balanced.CpuPl1Watts = 251;
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ConfigurationService.Validate(cfg));
-
-        game.CpuPl2Watts = 251;
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ConfigurationService.ValidateGameProfile(game));
     }
 
     [TestMethod]
@@ -71,20 +56,6 @@ public class PowerLimitRestrictionRemovalTests
                   "Performance": { "CpuPl1Watts": 75, "CpuPl2Watts": 260, "CpuTurboTimeLimitSeconds": 28 },
                   "Turbo": { "CpuPl1Watts": 85, "CpuPl2Watts": 280, "CpuTurboTimeLimitSeconds": 28 }
                 }
-              },
-              "Games": {
-                "Profiles": [
-                  {
-                    "Id": "11111111-1111-1111-1111-111111111111",
-                    "DisplayName": "Legacy High PL",
-                    "ExecutablePath": "C:\\Games\\Test\\test.exe",
-                    "PowerMode": 4,
-                    "ApplyCpuLimits": true,
-                    "CpuPl1Watts": 260,
-                    "CpuPl2Watts": 295,
-                    "TauSeconds": 56
-                  }
-                ]
               }
             }
             """;
@@ -95,8 +66,6 @@ public class PowerLimitRestrictionRemovalTests
 
             Assert.AreEqual(250, loaded.Tuning.Balanced.CpuPl1Watts);
             Assert.AreEqual(250, loaded.Tuning.Balanced.CpuPl2Watts);
-            Assert.AreEqual(250, loaded.Games.Profiles[0].CpuPl1Watts);
-            Assert.AreEqual(250, loaded.Games.Profiles[0].CpuPl2Watts);
             Assert.AreEqual(ApplicationTheme.Charcoal, loaded.General.Theme, "Unrelated settings must be preserved.");
             Assert.AreEqual(280, loaded.Tuning.FactoryStaticCpuPl2Watts, "Factory static calibration must not be clamped.");
             Assert.AreEqual(280, loaded.Tuning.FactoryDefaults["Turbo"].CpuPl2Watts, "Factory calibration must not be clamped.");

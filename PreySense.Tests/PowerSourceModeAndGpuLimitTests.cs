@@ -98,9 +98,6 @@ public class PowerSourceModeAndGpuLimitTests
             {
                 CollectionAssert.Contains(hw.SetCalls, (byte)0x06);
 
-                var game = new GameProfile { ExecutablePath = "test.exe", PowerMode = 0x06 };
-                Assert.IsTrue(vm.TryCreateGameTuningPlan(game, out _, out _));
-                Assert.AreEqual((byte)0x06, game.PowerMode);
             });
         }
         finally

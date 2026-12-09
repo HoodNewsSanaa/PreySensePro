@@ -368,7 +368,7 @@ public class GpuPowerCapTests
     }
 
     [TestMethod]
-    public void NonErm4System_DefaultsGpuPowerCapToMaxVbiosAcrossAllModesAndGames()
+    public void NonErm4System_DefaultsGpuPowerCapToMaxVbiosAcrossAllModes()
     {
         var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
         typeof(MainViewModel).GetField("_dispatcher", BindingFlags.NonPublic | BindingFlags.Instance)!
@@ -383,8 +383,6 @@ public class GpuPowerCapTests
 
         Assert.AreEqual(95, vm.ResolveDefaultGpuPowerCapTarget(2, customWatts: 95));
 
-        var game = new GameProfile { PowerMode = 1 };
-        Assert.IsNull(vm.GetGameGpuCapTarget(game));
 
         var state = new GpuPowerCapState("gpu0", MaximumWatts: 150, EnforcedMilliwatts: 115_000, CapMilliwatts: null, ManagedCap: false);
         typeof(MainViewModel).GetMethod("PublishGpuPowerCapRange", BindingFlags.NonPublic | BindingFlags.Instance)!
@@ -392,7 +390,6 @@ public class GpuPowerCapTests
 
         for (int modeIndex = 0; modeIndex < 5; modeIndex++)
             Assert.AreEqual(150, vm.ResolveDefaultGpuPowerCapTarget(modeIndex, customWatts: null));
-        Assert.AreEqual(150, vm.GetGameGpuCapTarget(game));
     }
 
     [TestMethod]

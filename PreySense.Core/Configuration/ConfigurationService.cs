@@ -49,8 +49,6 @@ namespace PreySense.Core.Configuration
         private Task _persistLoop = Task.CompletedTask;
         private DateTime _coalesceStartedUtc;
         private readonly TimeSpan _coalesceDelay;
-        private string? _cachedProtectedKey;
-        private string? _cachedPlaintextKey;
 
         public string ConfigPath => _configFilePath;
         public long Revision { get { lock (_gate) return _revision; } }
@@ -185,8 +183,6 @@ namespace PreySense.Core.Configuration
                 if (_shuttingDown)
                     throw new InvalidOperationException("Configuration is shutting down.");
                 var defaults = new PreySenseConfig { SchemaVersion = PreySenseConfig.CurrentSchemaVersion };
-                _cachedProtectedKey = null;
-                _cachedPlaintextKey = null;
                 var result = PersistLocked(defaults, origin: "Reset", raiseAccepted: true);
                 if (!result.Succeeded && result.Error != null)
                     throw result.Error;
@@ -221,24 +217,12 @@ namespace PreySense.Core.Configuration
                 ConfigurationPersistResult result = !_persistPending && _revision == _persistedRevision
                     ? ConfigurationPersistResult.Ok(_revision, _persistedRevision, skipped: true)
                     : PersistLocked(Clone(_currentConfig), origin: "Shutdown", raiseAccepted: false);
-                _cachedProtectedKey = null;
-                _cachedPlaintextKey = null;
                 _disposed = true;
                 return result;
             }
         }
 
         public void Dispose() => Shutdown();
-
-        public void SetSteamGridDbApiKey(string? apiKey)
-        {
-            Update(cfg =>
-            {
-                cfg.Games.SteamGridDbApiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
-                if (cfg.Games.SteamGridDbApiKey is null)
-                    cfg.Games.SteamGridDbApiKeyProtected = null;
-            });
-        }
 
         public static void Validate(PreySenseConfig config)
         {
@@ -336,45 +320,6 @@ namespace PreySense.Core.Configuration
                 throw new ArgumentOutOfRangeException(nameof(config.Lighting.Cover.Brightness), "Cover brightness must be 0-100.");
             if (config.Lighting.Cover.Speed is < 0 or > 100)
                 throw new ArgumentOutOfRangeException(nameof(config.Lighting.Cover.Speed), "Cover speed must be 0-100.");
-
-            config.Games ??= new GamesConfig();
-            config.Games.Enabled = true;
-            config.Games.ArtworkCacheEnabled = true;
-            config.Games.ScanDirectories ??= new();
-            config.Games.Profiles ??= new();
-            if (config.Games.Profiles.Count > 2048)
-                throw new ArgumentException("Too many game profiles.");
-            foreach (var profile in config.Games.Profiles)
-            {
-                if (profile == null) throw new ArgumentNullException(nameof(profile), "Game profile cannot be null.");
-                profile.RuntimeExecutables ??= new();
-                if (string.IsNullOrWhiteSpace(profile.Id))
-                    profile.Id = Guid.NewGuid().ToString("D");
-                ValidateGameProfile(profile);
-            }
-        }
-
-        public static void ValidateGameProfile(PreySense.Mode.GameProfile profile)
-        {
-            ArgumentNullException.ThrowIfNull(profile);
-            if (!Enum.IsDefined(profile.FanMode))
-                throw new ArgumentOutOfRangeException(nameof(profile.FanMode));
-            if (profile.PowerMode is not (0 or 1 or 4 or 5 or 6))
-                throw new ArgumentOutOfRangeException(nameof(profile.PowerMode), "Game PowerMode must be 0, 1, 4, 5, or 6.");
-            if (profile.CpuPl1Watts is < Driver.CpuPowerLimitConfiguration.MinPowerLimitWatts or > Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts)
-                throw new ArgumentOutOfRangeException(nameof(profile.CpuPl1Watts));
-            if (profile.CpuPl2Watts is < Driver.CpuPowerLimitConfiguration.MinPowerLimitWatts or > Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts)
-                throw new ArgumentOutOfRangeException(nameof(profile.CpuPl2Watts));
-            if (profile.TauSeconds is < 0 or > 449)
-                throw new ArgumentOutOfRangeException(nameof(profile.TauSeconds));
-            if (profile.CpuBoostMode is < 0 or > 6)
-                throw new ArgumentOutOfRangeException(nameof(profile.CpuBoostMode));
-            if (profile.CpuPCoreMaxFrequencyMhz is < 0 or > 10000)
-                throw new ArgumentOutOfRangeException(nameof(profile.CpuPCoreMaxFrequencyMhz));
-            if (profile.CpuECoreMaxFrequencyMhz is < 0 or > 10000)
-                throw new ArgumentOutOfRangeException(nameof(profile.CpuECoreMaxFrequencyMhz));
-            if (profile.GpuPowerCapWatts is < 5 or > 999)
-                throw new ArgumentOutOfRangeException(nameof(profile.GpuPowerCapWatts));
         }
 
         private static void ValidateHexColor(string? color)
@@ -406,6 +351,11 @@ namespace PreySense.Core.Configuration
                 throw new ArgumentOutOfRangeException($"Tuning.{modeName}.CpuBoostMode", $"CpuBoostMode for {modeName} must be between 0 and 6.");
             ValidateProcessorPolicyValue(mode.CpuPCoreMaxFrequencyMhz, nameof(mode.CpuPCoreMaxFrequencyMhz), 10000);
             ValidateProcessorPolicyValue(mode.CpuECoreMaxFrequencyMhz, nameof(mode.CpuECoreMaxFrequencyMhz), 10000);
+            ValidateProcessorPolicyValue(mode.CpuMinUnparkedCoresPercent, nameof(mode.CpuMinUnparkedCoresPercent), 100);
+            ValidateProcessorPolicyValue(mode.CpuMaxUnparkedCoresPercent, nameof(mode.CpuMaxUnparkedCoresPercent), 100);
+            if (mode.CpuMinUnparkedCoresPercent > mode.CpuMaxUnparkedCoresPercent)
+                throw new ArgumentOutOfRangeException($"Tuning.{modeName}.CpuMinUnparkedCoresPercent",
+                    $"Minimum unparked cores for {modeName} can't be above the maximum.");
             if (mode.GpuWatts is < 1 or > 999)
                 throw new ArgumentOutOfRangeException($"Tuning.{modeName}.GpuWatts", $"GPU target watts for {modeName} must be between 1W and 999W.");
             if (mode.GpuPowerCapWatts is < 5 or > 999)
@@ -462,8 +412,6 @@ namespace PreySense.Core.Configuration
                 _persistedJson = null;
                 _persistedLastWriteTimeUtc = default;
                 _persistedLength = -1;
-                _cachedProtectedKey = null;
-                _cachedPlaintextKey = null;
                 _revision = 0;
                 _persistedRevision = 0;
                 return new PreySenseConfig { SchemaVersion = PreySenseConfig.CurrentSchemaVersion };
@@ -556,26 +504,6 @@ namespace PreySense.Core.Configuration
             NormalizeFanMode(loaded.Fans.Turbo);
             loaded.Lighting ??= new LightingConfig();
             loaded.Overlay ??= new OverlayConfig();
-            loaded.Games ??= new GamesConfig();
-            loaded.Games.Enabled = true;
-            loaded.Games.ArtworkCacheEnabled = true;
-            loaded.Games.ScanDirectories ??= new();
-            loaded.Games.Profiles ??= new();
-            foreach (var profile in loaded.Games.Profiles)
-            {
-                if (profile != null)
-                {
-                    profile.RuntimeExecutables ??= new();
-                    if (string.IsNullOrWhiteSpace(profile.Id))
-                        profile.Id = Guid.NewGuid().ToString("D");
-                    Games.GogLibraryImporter.RecoverLegacyStoreIdentity(profile);
-                    if (profile.CpuPl1Watts > Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts)
-                        profile.CpuPl1Watts = Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts;
-                    if (profile.CpuPl2Watts > Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts)
-                        profile.CpuPl2Watts = Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts;
-                }
-            }
-
             loaded.Tuning.Quiet ??= new ModeTuningConfig();
             loaded.Tuning.Eco ??= new ModeTuningConfig();
             loaded.Tuning.Balanced ??= new ModeTuningConfig();
@@ -741,11 +669,7 @@ namespace PreySense.Core.Configuration
             config.Tuning.FactoryDefaults = modeOrder.Where(defaults.ContainsKey)
                 .Concat(defaults.Keys.Except(modeOrder).Order(StringComparer.Ordinal))
                 .ToDictionary(mode => mode, mode => defaults[mode]);
-            // Never write the decrypted API key. Protected blob stays in SteamGridDbApiKeyProtected.
-            string? key = config.Games.SteamGridDbApiKey;
-            config.Games.SteamGridDbApiKey = null;
-            try { return JsonSerializer.Serialize(config, SerializerOptions); }
-            finally { config.Games.SteamGridDbApiKey = key; }
+            return JsonSerializer.Serialize(config, SerializerOptions);
         }
 
         private static PreySenseConfig Clone(PreySenseConfig source)
@@ -764,106 +688,12 @@ namespace PreySense.Core.Configuration
             return clone;
         }
 
-        private void HydrateCredentials(PreySenseConfig config)
-        {
-            config.Games.SteamGridDbApiKey = null;
-            string? protectedValue = config.Games.SteamGridDbApiKeyProtected;
-            if (string.IsNullOrWhiteSpace(protectedValue))
-            {
-                _cachedProtectedKey = null;
-                _cachedPlaintextKey = null;
-                return;
-            }
+        // Fork: the Games tab (and its SteamGridDB key, the only stored credential) is removed.
+        private void HydrateCredentials(PreySenseConfig config) { }
 
-            if (string.Equals(_cachedProtectedKey, protectedValue, StringComparison.Ordinal))
-            {
-                config.Games.SteamGridDbApiKey = _cachedPlaintextKey;
-                return;
-            }
+        private void ExtractCredentials(PreySenseConfig config) { }
 
-            try
-            {
-                string plain = DpapiStringProtector.UnprotectFromBase64(protectedValue);
-                _cachedProtectedKey = protectedValue;
-                _cachedPlaintextKey = plain;
-                config.Games.SteamGridDbApiKey = plain;
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error($"Credential hydrate failed: {ex.Message}");
-                // Leave plaintext null; keep Protected so the blob is not wiped on decrypt failure.
-            }
-        }
-
-        /// <summary>
-        /// Seal an available plaintext value. Explicit clearing clears the protected value too.
-        /// </summary>
-        private void ExtractCredentials(PreySenseConfig config)
-        {
-            if (string.IsNullOrWhiteSpace(config.Games.SteamGridDbApiKey))
-            {
-                config.Games.SteamGridDbApiKey = null;
-                return;
-            }
-
-            ProtectPlaintextIntoConfig(config);
-        }
-
-        /// <summary>
-        /// Seals plaintext SteamGridDB keys into <see cref="GamesConfig.SteamGridDbApiKeyProtected"/>.
-        /// Existing protected blobs are preserved when plaintext is absent.
-        /// </summary>
-        private bool SealAndMigrateCredentials(PreySenseConfig config)
-        {
-            if (string.IsNullOrWhiteSpace(config.Games.SteamGridDbApiKey))
-            {
-                config.Games.SteamGridDbApiKey = null;
-                return false;
-            }
-
-            string? beforeProtected = config.Games.SteamGridDbApiKeyProtected;
-            ProtectPlaintextIntoConfig(config);
-            return !string.Equals(beforeProtected, config.Games.SteamGridDbApiKeyProtected, StringComparison.Ordinal);
-        }
-
-        private void ProtectPlaintextIntoConfig(PreySenseConfig config)
-        {
-            string plain = config.Games.SteamGridDbApiKey!.Trim();
-            if (!string.IsNullOrWhiteSpace(config.Games.SteamGridDbApiKeyProtected))
-            {
-                if (string.Equals(_cachedProtectedKey, config.Games.SteamGridDbApiKeyProtected, StringComparison.Ordinal) &&
-                    string.Equals(_cachedPlaintextKey, plain, StringComparison.Ordinal))
-                {
-                    config.Games.SteamGridDbApiKey = null;
-                    return;
-                }
-                try
-                {
-                    string existing = DpapiStringProtector.UnprotectFromBase64(config.Games.SteamGridDbApiKeyProtected);
-                    _cachedProtectedKey = config.Games.SteamGridDbApiKeyProtected;
-                    _cachedPlaintextKey = existing;
-                    if (string.Equals(existing, plain, StringComparison.Ordinal))
-                    {
-                        config.Games.SteamGridDbApiKey = null;
-                        return;
-                    }
-                }
-                catch
-                {
-                    // Existing blob is unusable; re-protect below.
-                }
-            }
-
-            string protectedValue = DpapiStringProtector.ProtectToBase64(plain);
-            string roundTrip = DpapiStringProtector.UnprotectFromBase64(protectedValue);
-            if (!string.Equals(roundTrip, plain, StringComparison.Ordinal))
-                throw new InvalidOperationException("SteamGridDB credential protection verification failed.");
-
-            _cachedProtectedKey = protectedValue;
-            _cachedPlaintextKey = plain;
-            config.Games.SteamGridDbApiKeyProtected = protectedValue;
-            config.Games.SteamGridDbApiKey = null;
-        }
+        private bool SealAndMigrateCredentials(PreySenseConfig config) => false;
 
         private readonly object _notificationGate = new();
         private long _nextNotification;

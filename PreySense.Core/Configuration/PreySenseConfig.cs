@@ -50,9 +50,6 @@ namespace PreySense.Core.Configuration
         /// <summary>On-Screen Display (OSD) overlay layout and metric preferences.</summary>
         public OverlayConfig Overlay { get; set; } = new();
 
-        /// <summary>Opt-in game detection and executable-to-operating-mode profiles.</summary>
-        public GamesConfig Games { get; set; } = new();
-
         public PreySenseConfig Clone() => new()
         {
             AdditionalSettings = AdditionalSettings is not null ? new Dictionary<string, System.Text.Json.JsonElement>(AdditionalSettings) : null,
@@ -64,44 +61,7 @@ namespace PreySense.Core.Configuration
             Tuning = Tuning?.Clone()!,
             Fans = Fans?.Clone()!,
             Lighting = Lighting?.Clone()!,
-            Overlay = Overlay?.Clone()!,
-            Games = Games?.Clone()!
-        };
-    }
-
-    public sealed class GamesConfig
-    {
-        public bool Enabled { get; set; } = true;
-        public bool ShowPerformanceModeControl { get; set; } = true;
-        public bool ShowCpuBoostControl { get; set; } = true;
-        public bool ShowCpuPowerLimitControl { get; set; } = true;
-        public bool ShowGpuPowerLimitControl { get; set; } = true;
-        public List<string> ScanDirectories { get; set; } = new();
-        public bool ArtworkCacheEnabled { get; set; } = true;
-
-        /// <summary>
-        /// Decrypted SteamGridDB API key for in-memory use and legacy JSON loads.
-        /// Never written to disk by <see cref="ConfigurationService"/>; prefer <see cref="SteamGridDbApiKeyProtected"/>.
-        /// </summary>
-        public string? SteamGridDbApiKey { get; set; }
-
-        /// <summary>Windows DPAPI (CurrentUser) protected SteamGridDB API key, Base64-encoded for JSON storage.</summary>
-        public string? SteamGridDbApiKeyProtected { get; set; }
-
-        public List<GameProfile> Profiles { get; set; } = new();
-
-        public GamesConfig Clone() => new()
-        {
-            Enabled = Enabled,
-            ShowPerformanceModeControl = ShowPerformanceModeControl,
-            ShowCpuBoostControl = ShowCpuBoostControl,
-            ShowCpuPowerLimitControl = ShowCpuPowerLimitControl,
-            ShowGpuPowerLimitControl = ShowGpuPowerLimitControl,
-            ScanDirectories = ScanDirectories?.ToList() ?? new(),
-            ArtworkCacheEnabled = ArtworkCacheEnabled,
-            SteamGridDbApiKey = SteamGridDbApiKey,
-            SteamGridDbApiKeyProtected = SteamGridDbApiKeyProtected,
-            Profiles = Profiles?.Select(p => p?.Copy()!).ToList() ?? new()
+            Overlay = Overlay?.Clone()!
         };
     }
 
@@ -177,6 +137,11 @@ namespace PreySense.Core.Configuration
 
         public string? SkippedUpdateVersion { get; set; }
 
+        /// <summary>
+        /// Minutes the laptop stays awake while the Predator-key black screen is up (0 = Windows' own timers decide).
+        /// </summary>
+        public int BlackScreenKeepAwakeMinutes { get; set; }
+
         public GeneralConfig Clone() => (GeneralConfig)MemberwiseClone();
     }
 
@@ -204,6 +169,21 @@ namespace PreySense.Core.Configuration
 
         /// <summary>True while a PreySense-initiated battery calibration cycle is awaiting completion or cancellation.</summary>
         public bool CalibrationInProgress { get; set; }
+
+        /// <summary>Seconds the battery widget averages the discharge rate over (30 to 1800).</summary>
+        public int WidgetAverageSeconds { get; set; } = 300;
+
+        /// <summary>True when the battery widget was left open: it reopens with PreySense.</summary>
+        public bool WidgetOpen { get; set; }
+
+        /// <summary>The battery widget's last position (device-independent pixels); null puts it top-right.</summary>
+        public double? WidgetLeft { get; set; }
+        public double? WidgetTop { get; set; }
+
+        /// <summary>Show the battery session and health lines in the widget.</summary>
+        public bool WidgetShowDetails { get; set; } = true;
+
+        public double WidgetOpacity { get; set; } = 1.0;
 
         public BatteryConfig Clone() => (BatteryConfig)MemberwiseClone();
     }

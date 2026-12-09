@@ -22,7 +22,6 @@ namespace PreySense.Frontend
         private bool _startupCompleted;
         private bool _diagnosticOnly;
         private Core.Configuration.ConfigurationService? _configuration;
-        private bool _sessionEnding;
         private const string SingleInstanceMutexName = "PreySenseApp_Unique_System_Mutex_999";
 
         internal static bool IsCaptureSession { get; } =
@@ -328,6 +327,7 @@ namespace PreySense.Frontend
             var viewModel = (ViewModels.MainViewModel)mainWindow.DataContext;
             viewModel.NotifyApplicationReady();
             Services.OverlayBridge.StartIfNeeded();
+            Views.BatteryWidgetWindow.ShowIfRemembered();
 
             _startupBackgroundCts = new CancellationTokenSource();
             ScheduleStartupUpdateCheck(_startupBackgroundCts.Token);
@@ -343,7 +343,6 @@ namespace PreySense.Frontend
                 mainWindow.ShowDashboard();
             }
             _startupCompleted = true;
-            Services.GameArtworkBitmapCache.ScheduleWarmup(mainWindow, viewModel, _startupBackgroundCts.Token);
             AppLogger.Info($"PreySense {typeof(App).Assembly.GetName().Version} started (minimized={startMinimized}).");
         }
 
@@ -351,32 +350,6 @@ namespace PreySense.Frontend
         {
             AppLogger.SetDebugLogging(e.Snapshot.General.DebugLogging);
             Core.Services.TemperatureDisplay.SetPreference(e.Snapshot.General.TemperatureUnit);
-        }
-
-        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
-        {
-            base.OnSessionEnding(e);
-            if (e.Cancel || _sessionEnding || MainWindow?.DataContext is not ViewModels.MainViewModel vm)
-                return;
-
-            _sessionEnding = true;
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            var cleanup = vm.PrepareGameModeShutdownAsync(deadline.Token);
-            if (!cleanup.IsCompleted)
-            {
-                // WPF must keep dispatching while the hardware worker restores owned state.
-                var frame = new DispatcherFrame();
-                _ = cleanup.WaitAsync(deadline.Token).ContinueWith(
-                    task =>
-                    {
-                        if (task.IsFaulted)
-                            AppLogger.Error($"Session-ending game restoration failed: {task.Exception}");
-                        frame.Continue = false;
-                    }, TaskScheduler.Default);
-                Dispatcher.PushFrame(frame);
-            }
-            if (!cleanup.IsCompletedSuccessfully)
-                AppLogger.Error("Session-ending game restoration did not complete within the shutdown budget.");
         }
 
         protected override void OnExit(ExitEventArgs e)

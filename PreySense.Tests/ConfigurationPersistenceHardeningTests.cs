@@ -73,21 +73,6 @@ public class ConfigurationPersistenceHardeningTests
     }
 
     [TestMethod]
-    public void SteamGridDbKey_IsStoredDpapiProtectedInJson()
-    {
-        var service = new ConfigurationService(_path);
-        service.SetSteamGridDbApiKey("secret-test-key");
-        string json = File.ReadAllText(_path);
-        Assert.DoesNotContain("secret-test-key", json);
-        using var doc = JsonDocument.Parse(json);
-        string? protectedValue = doc.RootElement.GetProperty("Games").GetProperty("SteamGridDbApiKeyProtected").GetString();
-        Assert.IsFalse(string.IsNullOrWhiteSpace(protectedValue));
-        Assert.AreEqual("secret-test-key", service.GetCurrent().Games.SteamGridDbApiKey);
-        Assert.IsFalse(Directory.Exists(Path.Combine(_dir, "Secrets")));
-        Assert.AreEqual("secret-test-key", new ConfigurationService(_path).GetCurrent().Games.SteamGridDbApiKey);
-    }
-
-    [TestMethod]
     public void OrphanTempFiles_AreRemovedOnConstruct()
     {
         File.WriteAllText(Path.Combine(_dir, ConfigurationService.ConfigFileName + ".deadbeef.tmp"), "{}");
@@ -211,36 +196,9 @@ public class ConfigurationPersistenceHardeningTests
     }
 
     [TestMethod]
-    public void SteamGridDbKey_CacheInvalidatesOnChangeClearResetAndReload()
-    {
-        var service = new ConfigurationService(_path);
-        service.SetSteamGridDbApiKey("key-alpha");
-        Assert.AreEqual("key-alpha", service.GetCurrent().Games.SteamGridDbApiKey);
-
-        service.SetSteamGridDbApiKey("key-beta");
-        Assert.AreEqual("key-beta", service.GetCurrent().Games.SteamGridDbApiKey);
-
-        service.SetSteamGridDbApiKey(null);
-        Assert.IsNull(service.GetCurrent().Games.SteamGridDbApiKey);
-        Assert.IsNull(service.GetCurrent().Games.SteamGridDbApiKeyProtected);
-
-        service.SetSteamGridDbApiKey("key-gamma");
-        Assert.AreEqual("key-gamma", service.GetCurrent().Games.SteamGridDbApiKey);
-
-        service.ResetToDefaults();
-        Assert.IsNull(service.GetCurrent().Games.SteamGridDbApiKey);
-
-        // External file replacement followed by Reload() must return the new key, not a stale cached one.
-        var external = new ConfigurationService(_path);
-        external.SetSteamGridDbApiKey("key-delta");
-        Assert.AreEqual("key-delta", service.Reload().Games.SteamGridDbApiKey);
-    }
-
-    [TestMethod]
     public void UpdateCore_IsolatesSnapshotsAndRecoversOnFailedDurableWrite()
     {
         var service = new ConfigurationService(_path);
-        service.SetSteamGridDbApiKey("initial-key");
 
         PreySenseConfig? capturedDraft = null;
         service.Update(c =>
@@ -251,23 +209,21 @@ public class ConfigurationPersistenceHardeningTests
 
         // Mutating the captured draft after Update() returns must not affect the stored snapshot.
         capturedDraft!.General.Language = "es-ES";
-        capturedDraft.Games.ScanDirectories.Add(@"C:\MutatedAfterReturn");
+        capturedDraft.Tuning.Balanced.CpuPl1Watts = 99;
         var current = service.GetCurrent();
         Assert.AreEqual("fr-FR", current.General.Language);
-        Assert.IsEmpty(current.Games.ScanDirectories);
+        Assert.AreNotEqual(99, current.Tuning.Balanced.CpuPl1Watts);
 
-        // Failed durable write while file is locked must leave both Language and DPAPI key intact.
+        // Failed durable write while file is locked must leave the stored settings intact.
         using (File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             Assert.Throws<IOException>(() => service.Update(c =>
             {
                 c.General.Language = "zh-CN";
-                c.Games.SteamGridDbApiKey = "failed-write-key";
             }));
         }
 
         var recovered = service.GetCurrent();
         Assert.AreEqual("fr-FR", recovered.General.Language);
-        Assert.AreEqual("initial-key", recovered.Games.SteamGridDbApiKey);
     }
 }

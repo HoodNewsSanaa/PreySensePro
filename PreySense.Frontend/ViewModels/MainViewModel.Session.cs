@@ -90,7 +90,7 @@ namespace PreySense.Frontend.ViewModels
                 return;
 
             PersistSessionSettingsSnapshot(
-                _exclusiveGameSession.CapturedGlobalConfig?.PowerMode ?? ActivePowerMode,
+                ActivePowerMode,
                 IsAutoRefreshRateEnabled,
                 IsBatteryLimitEnabled,
                 ProfileManager.SourceProfileMode(AcPowerModeIndex),
@@ -105,7 +105,7 @@ namespace PreySense.Frontend.ViewModels
             if (_disposed || _isRestoringSession)
                 return;
 
-            byte activeMode = _exclusiveGameSession.CapturedGlobalConfig?.PowerMode ?? ActivePowerMode;
+            byte activeMode = ActivePowerMode;
             bool autoRefresh = IsAutoRefreshRateEnabled;
             bool batteryLimit = IsBatteryLimitEnabled;
             byte acMode = ProfileManager.SourceProfileMode(AcPowerModeIndex);
@@ -175,9 +175,6 @@ namespace PreySense.Frontend.ViewModels
             await RestoreSessionSettingsAsync("startup");
             if (_disposed) return;
             _ = ApplyStartupLightingAsync();
-            await _dispatcher.InvokeAsync(InitializeGameMode);
-            if (_disposed)
-                return;
             int batteryLimit = IsBatteryLimitEnabled ? 1 : 0;
 
             await Task.Run(() =>
@@ -208,46 +205,6 @@ namespace PreySense.Frontend.ViewModels
                 try { UpdatePowerSourceState(await Task.Run(_hw.GetPowerSource)); }
                 catch (Exception ex) { AppLogger.Error($"Could not read power source after resume: {ex.Message}"); }
                 RefreshSupportedPowerModes();
-                if (_gameLaunchWatcher is not null)
-                    await _gameLaunchWatcher.RecheckForegroundAfterResumeAsync();
-                if (_exclusiveGameSession?.IsActive == true)
-                {
-                    await _exclusiveGameSession.ExecuteAsync(ReconcileActiveGameAfterResumeAsync);
-                    if (_exclusiveGameSession.IsActive)
-                    {
-                        if (OverlayBridge.ShouldRun)
-                            await _dispatcher.InvokeAsync(OverlayBridge.StartIfNeeded);
-                        return;
-                    }
-                }
-            }
-
-            async Task<bool> ReconcileActiveGameAfterResumeAsync()
-            {
-                if (_disposed || !_exclusiveGameSession.IsActive)
-                    return true;
-                if (!IsModeAvailable(ActivePowerMode) || !await Task.Run(() =>
-                    _hw.TryGetPowerMode(out byte live) && live == ActivePowerMode))
-                    return await RestoreGlobalTuningSnapshotAsync(endSession: true, CancellationToken.None);
-                if (!await TryEnterModeSwitchGateAsync()) return false;
-                try
-                {
-                    var current = GetQuickTuningState(_exclusiveGameSession.Generation);
-                    if (current is null)
-                        return false;
-                    var request = new DriverTuningRequest(current.PowerMode, current.CpuPl1Watts, current.CpuPl2Watts,
-                        current.CpuTauSeconds, ApplyCpuLimits: current.ApplyCpuLimits,
-                        GpuPowerCapWatts: current.GpuPowerLimitWatts, ManageGpuPowerCap: current.ApplyGpuLimits);
-                    var result = await Task.Run(() => ExecuteRequestedTuning(request));
-                    if (!result.Success)
-                    {
-                        GameModeStatus = result.Status;
-                        return false;
-                    }
-                    await ApplyTemporaryFanModeAsync(current.PowerMode, current.FanMode, CancellationToken.None);
-                    return true;
-                }
-                finally { ExitModeSwitchGate(); }
             }
 
             bool gateHeld = false;
@@ -315,6 +272,8 @@ namespace PreySense.Frontend.ViewModels
                     if (source == PowerSourceKind.Unknown) { DiagnosticMessage = restoreWarning; return; }
                     _startupProcessorPolicyApplied = true;
                     _ = ApplyStartupCpuProcessorPolicyIfCurrentAsync(mode);
+                    if (RtxGuardEnabledHere)
+                        _ = Task.Run(() => ApplyRtxGuardForMode(mode));
                     ScheduleHotkeyLightingRestoreAfterModeSwitch();
                     bool onAc = source == PowerSourceKind.Ac;
                     _lastAcState = onAc;
@@ -342,8 +301,6 @@ namespace PreySense.Frontend.ViewModels
                     ExitModeSwitchGate();
                 }
             }
-            if (!_disposed && string.Equals(reason, "resume", StringComparison.OrdinalIgnoreCase) && _gameLaunchWatcher != null)
-                await _gameLaunchWatcher.RecheckForegroundAfterResumeAsync();
         }
 
         private string ApplyPersistedHardwareSettings(byte? modeOverride = null, bool applyKbdTimeout = true)

@@ -1,0 +1,558 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using PreySense.Frontend.Services;
+using PreySense.Gpu;
+using PreySense.Mode;
+
+namespace PreySense.Frontend.ViewModels;
+
+/// <summary>
+/// Per-mode "RTX Guard". While a guarded mode is active and the screen is on the integrated GPU, NVIDIA's polling
+/// services are stopped, the RTX's HDMI/DisplayPort audio is turned off, apps set to "High performance" are switched
+/// to "Power saving", and whenever the RTX wakes, the apps found on it are set to "Power saving" so they use Intel
+/// from their next start. Everything comes back when a mode without the guard is selected, when the RTX drives the
+/// screen, or when PreySense quits. Moved apps stay listed until undone from Settings.
+/// The guard only reads Windows' own records of the RTX; it never asks NVIDIA's driver, so watching doesn't wake it.
+/// </summary>
+public partial class MainViewModel
+{
+    private static readonly TimeSpan RtxGuardInterval = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Reading the GPU counters touches the RTX, and NVIDIA's driver only powers it down after about 5 seconds
+    /// without any activity. So the guard looks once just after each wake, then at most every 30 seconds while
+    /// the RTX stays awake; checking more often would itself keep it awake.
+    /// </summary>
+    private static readonly TimeSpan RtxGuardLookInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long after a GPU mode switch the guard leaves the RTX alone.</summary>
+    private static readonly TimeSpan RtxGuardSwitchSettle = TimeSpan.FromSeconds(15);
+
+    private static readonly object _rtxGuardGate = new();
+    private Timer? _rtxGuardTimer;
+    private bool _rtxGuardActive;
+    private volatile bool _rtxGuardServicesPending;
+    private int _rtxGuardChecking;
+    private bool _rtxGuardSawAsleep = true;
+    private DateTime _rtxGuardLastLook = DateTime.MinValue;
+    private long _gpuSwitchSettlesAtTicks;
+    private bool? _keptAppsOnIntel;
+    private bool? _movedAppsApplied;
+    private bool? _highPerformanceOverridden;
+
+    /// <summary>
+    /// The guard only touches the real system with the real hardware service: tests (fake hardware) never stop
+    /// services, change graphics preferences or turn devices off.
+    /// </summary>
+    private bool RtxGuardEnabledHere => _hw is ProductionHardwareService && TuningConfigurationReader is null;
+
+    internal bool IsRtxGuardActive => _rtxGuardActive;
+
+    internal bool RtxGuardForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).RtxGuard == true;
+
+    internal void SetRtxGuardForModeIndex(int modeIndex, bool enabled)
+    {
+        byte mode = ModeIndexToByte(modeIndex);
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).RtxGuard = enabled ? true : null);
+        if (mode == ActivePowerMode)
+            System.Threading.Tasks.Task.Run(() => ApplyRtxGuardForMode(mode));
+    }
+
+    partial void OnActivePowerModeChanged(byte value)
+    {
+        if (!RtxGuardEnabledHere || _disposed) return;
+        System.Threading.Tasks.Task.Run(() => ApplyRtxGuardForMode(value));
+    }
+
+    /// <summary>Turns the guard on or off to match the mode (and cleans up after a crash at the first call).</summary>
+    internal void ApplyRtxGuardForMode(byte mode)
+    {
+        if (!RtxGuardEnabledHere) return;
+        try
+        {
+            if (!ProfileManager.IsSupportedMode(mode)) return;
+            var tuning = TuningStore.GetCurrent().Tuning;
+            bool wanted = ProfileForMode(tuning, mode).RtxGuard == true;
+            lock (_rtxGuardGate)
+            {
+                if (_disposed) return;
+                if (wanted && !_rtxGuardActive)
+                {
+                    _rtxGuardActive = true;
+                    _rtxGuardServicesPending = true;
+                    _rtxGuardSawAsleep = true;
+                    TryStopGuardServices();
+                    AppLogger.Log($"[RTX Guard] {GetModeTitle(mode)}: guard on.");
+                }
+                else if (!wanted && (_rtxGuardActive || tuning.RtxGuardStoppedServices is { Count: > 0 } || tuning.RtxGuardDisabledAudio))
+                {
+                    StopRtxGuardLocked();
+                    AppLogger.Log($"[RTX Guard] {GetModeTitle(mode)}: guard off.");
+                }
+                UpdateRtxGuardTimerLocked();
+                SyncAppsOnIntelLocked(_rtxGuardActive && !ScreenOnRtx());
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[RTX Guard] " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Apps PreySense set to Power saving only stay on Intel while Intel drives the screen; with the RTX driving it
+    /// they go back to their own choice, so everything runs on one GPU instead of copying frames across.
+    /// </summary>
+    private void SyncAppsOnIntelLocked(bool keepAppsOnIntel)
+    {
+        _keptAppsOnIntel = keepAppsOnIntel;
+        SyncMovedAppPreferences(keepAppsOnIntel);
+        SyncHighPerformanceOverrides(keepAppsOnIntel);
+    }
+
+    /// <summary>True when a screen on the desktop is driven by the RTX (or the screens can't be listed).</summary>
+    private static bool ScreenOnRtx() => RtxGuard.IsDesktopScreenOnAdapter("NVIDIA") != false;
+
+    private bool GpuSwitchUnsettled() => DateTime.UtcNow.Ticks < Interlocked.Read(ref _gpuSwitchSettlesAtTicks);
+
+    /// <summary>
+    /// Stops NVIDIA's polling services, but only while the screen is on Intel and no GPU switch is settling:
+    /// NVIDIA's display switching needs them while the RTX drives the screen.
+    /// </summary>
+    private void TryStopGuardServices()
+    {
+        if (ScreenOnRtx() || GpuSwitchUnsettled()) return; // tried again on the next tick
+        var stopped = RtxGuard.StopServices(RtxGuard.PollingServices);
+        _rtxGuardServicesPending = false;
+        try { DisableNvidiaAudioForGuard(); }
+        catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
+        if (stopped.Count == 0) return;
+        TuningStore.Update(cfg =>
+        {
+            var list = cfg.Tuning.RtxGuardStoppedServices ??= new();
+            foreach (string name in stopped)
+                if (!list.Contains(name, StringComparer.OrdinalIgnoreCase)) list.Add(name);
+        });
+    }
+
+    private void StopRtxGuardLocked()
+    {
+        _rtxGuardActive = false;
+        _rtxGuardServicesPending = false;
+        var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList() ?? new List<string>();
+        if (services.Count > 0)
+        {
+            RtxGuard.StartServices(services);
+            TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = null);
+        }
+        try { RestoreNvidiaAudioForGuard(); }
+        catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
+    }
+
+    private void UpdateRtxGuardTimerLocked()
+    {
+        if (_rtxGuardActive)
+        {
+            _rtxGuardTimer ??= new Timer(_ => RtxGuardTick(), null, Timeout.Infinite, Timeout.Infinite);
+            _rtxGuardTimer.Change(RtxGuardInterval, RtxGuardInterval);
+        }
+        else
+        {
+            _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+    }
+
+    // ---- The RTX's HDMI/DisplayPort audio ----
+    // It shares the RTX's power switch, and Windows' audio system touches it whenever it lists audio outputs or an app
+    // starts sound, waking the whole RTX each time. While guarded with the screen on Intel, PreySense turns it off;
+    // only sound through a monitor wired to the RTX is lost.
+
+    private void DisableNvidiaAudioForGuard()
+    {
+        if (TuningStore.GetCurrent().Tuning.RtxGuardDisabledAudio) return;
+        if (RtxGuard.IsNvidiaAudioDisabled() != false) return; // none, or the user turned it off: leave it alone
+        if (!RtxGuard.SetNvidiaAudioEnabled(false)) return;
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardDisabledAudio = true);
+    }
+
+    private void RestoreNvidiaAudioForGuard()
+    {
+        if (!TuningStore.GetCurrent().Tuning.RtxGuardDisabledAudio) return;
+        RtxGuard.SetNvidiaAudioEnabled(true);
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardDisabledAudio = false);
+    }
+
+    // ---- GPU mode switches ----
+
+    /// <summary>
+    /// NVIDIA's display switching API needs its services. Before a GPU mode switch, starts the ones the guard stopped
+    /// (and the Display Container); returns true when the guard should stop them again afterwards.
+    /// </summary>
+    internal bool ResumeNvidiaServicesForSwitch()
+    {
+        if (!RtxGuardEnabledHere) return false;
+        Interlocked.Exchange(ref _gpuSwitchSettlesAtTicks, (DateTime.UtcNow + TimeSpan.FromMinutes(2)).Ticks);
+        var stopped = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices;
+        if (!_rtxGuardActive && stopped is not { Count: > 0 }) return false;
+        var started = (stopped ?? new List<string>()).Append(RtxGuard.DisplayContainerService)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(name => RtxGuard.StartAndWait(name, TimeSpan.FromSeconds(15)))
+            .ToList();
+        if (started.Count == 0) return _rtxGuardActive;
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices?.RemoveAll(name =>
+            started.Contains(name, StringComparer.OrdinalIgnoreCase)));
+        Thread.Sleep(3000); // let NVIDIA's API come up
+        return true;
+    }
+
+    /// <summary>After a GPU mode switch: once it settles, the guard stops the services again (if the screen is on Intel).</summary>
+    internal void PauseNvidiaServicesAfterSwitch(bool resumed)
+    {
+        if (!RtxGuardEnabledHere) return;
+        Interlocked.Exchange(ref _gpuSwitchSettlesAtTicks, (DateTime.UtcNow + RtxGuardSwitchSettle).Ticks);
+        if (!resumed) return;
+        lock (_rtxGuardGate)
+            if (_rtxGuardActive) _rtxGuardServicesPending = true; // the tick stops them once the switch has settled
+    }
+
+    /// <summary>At quit: give NVIDIA's services, the audio controller and the user's High performance choices back.</summary>
+    private void StopRtxGuardForExit()
+    {
+        if (!RtxGuardEnabledHere) return;
+        // Runs on the UI thread at quit: never wait long for a guard change still in progress.
+        bool locked = false;
+        try
+        {
+            Monitor.TryEnter(_rtxGuardGate, TimeSpan.FromSeconds(2), ref locked);
+            _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            _rtxGuardTimer?.Dispose();
+            _rtxGuardTimer = null;
+            _rtxGuardActive = false;
+            var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList();
+            if (services is { Count: > 0 })
+            {
+                RtxGuard.StartServices(services); // Start() only sends the request: quick
+                TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = null);
+            }
+            RestoreNvidiaAudioForGuard();
+            _highPerformanceOverridden = false;
+            RestoreHighPerformanceApps();
+        }
+        catch (Exception ex) { AppLogger.Error("[RTX Guard] exit: " + ex.Message); }
+        finally { if (locked) Monitor.Exit(_rtxGuardGate); }
+    }
+
+    /// <summary>Every 2 s while guarded: reads Windows' cached RTX power state; looks further only when it is awake.</summary>
+    private void RtxGuardTick()
+    {
+        if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0) return;
+        try
+        {
+            if (!_rtxGuardActive || _disposed || GpuSwitchUnsettled()) return;
+
+            // Follow the screen: apps go back to their own choice while the RTX drives it, and come back to Intel after.
+            bool keepOnIntel = !ScreenOnRtx();
+            if (keepOnIntel != _keptAppsOnIntel)
+                lock (_rtxGuardGate)
+                    if (_rtxGuardActive) SyncAppsOnIntelLocked(keepOnIntel);
+            if (!keepOnIntel)
+            {
+                _rtxGuardSawAsleep = false;
+                return; // the RTX is meant to be awake: nothing to watch
+            }
+
+            if (_rtxGuardServicesPending)
+                lock (_rtxGuardGate)
+                    if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
+
+            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+            bool awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+            if (!awake)
+            {
+                _rtxGuardSawAsleep = true; // asleep or off: nothing to do
+                return;
+            }
+            bool justWoke = _rtxGuardSawAsleep;
+            _rtxGuardSawAsleep = false;
+            if (!justWoke && DateTime.UtcNow - _rtxGuardLastLook < RtxGuardLookInterval) return;
+            if (justWoke) Thread.Sleep(1000); // let the app that woke it get going, so it shows up in the counters
+            _rtxGuardLastLook = DateTime.UtcNow;
+
+            // Services that restarted themselves (recovery settings, NVIDIA's updater) go again.
+            if (!_rtxGuardServicesPending && RtxGuard.AnyRunning(RtxGuard.PollingServices))
+                lock (_rtxGuardGate)
+                    if (_rtxGuardActive) TryStopGuardServices();
+
+            // Re-read every time: the RTX gets a new adapter ID whenever it is restarted.
+            var luids = RtxGuard.NvidiaAdapterLuids();
+            if (luids.Count == 0) return;
+            var pids = RtxGuard.ProcessesOnAdapters(luids);
+            if (pids is null || pids.Count == 0) return;
+            MoveAppsToIntegrated(pids);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[RTX Guard] " + ex.Message);
+        }
+        finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
+    }
+
+    // ---- Moving the apps found on the RTX ----
+
+    private void MoveAppsToIntegrated(IEnumerable<int> pids)
+    {
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+        var caught = new List<string>();
+        foreach (int pid in pids)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
+                if (process.MainModule?.FileName is not string path) continue;
+                string entry = AppEntryFor(process, path, windowsDir);
+                if (IsMovableApp(entry, windowsDir) && !caught.Contains(entry, StringComparer.OrdinalIgnoreCase))
+                    caught.Add(entry);
+            }
+            catch { } // protected or already gone
+        }
+        if (caught.Count == 0) return;
+
+        var moved = new List<string>();
+        foreach (string entry in caught)
+        {
+            if (RtxGuard.SetPowerSaving(entry))
+            {
+                moved.Add(entry);
+                AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was on the RTX; set to Power saving.");
+            }
+            else TryOverrideCaughtApp(entry); // it had a choice of its own: switched only if that was High performance
+        }
+        // Apps often draw through helper programs (a launcher's browser, Chromium's GPU process). Running programs
+        // from the same install folder go with the one that was caught, so the whole app moves at once.
+        foreach (string helper in RunningHelpersOf(caught, windowsDir))
+        {
+            if (moved.Contains(helper, StringComparer.OrdinalIgnoreCase) || !RtxGuard.SetPowerSaving(helper)) continue;
+            moved.Add(helper);
+            AppLogger.Log($"[RTX Guard] {Path.GetFileName(helper)} belongs to the same app; set to Power saving.");
+        }
+        if (moved.Count == 0) return;
+        TuningStore.Update(cfg =>
+        {
+            var list = cfg.Tuning.RtxGuardMovedApps ??= new();
+            foreach (string entry in moved)
+                if (!list.Contains(entry, StringComparer.OrdinalIgnoreCase)) list.Add(entry);
+        });
+        string message = LocalizationService.Format("RTX_Guard_Moved_Apps", string.Join(", ", moved.Select(ShortAppName).Distinct()));
+        _dispatcher.BeginInvoke(() => DiagnosticMessage = message);
+    }
+
+    /// <summary>
+    /// What an app is moved under. A Store app or one of Windows' own packaged apps goes under its app ID: Windows
+    /// keeps their graphics choice there, and a Store app's WindowsApps folder changes with each update.
+    /// </summary>
+    internal static string AppEntryFor(Process process, string path, string windowsDir) =>
+        (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
+        && RtxGuard.PackagedAppId(process) is string appId ? appId : path;
+
+    /// <summary>Adds (or takes back) the Power saving choices PreySense made, keeping the list for next time.</summary>
+    private void SyncMovedAppPreferences(bool apply)
+    {
+        if (_movedAppsApplied == apply) return;
+        _movedAppsApplied = apply;
+        var apps = (TuningStore.GetCurrent().Tuning.RtxGuardMovedApps ?? new()).ToList();
+        foreach (string entry in apps)
+        {
+            if (apply) RtxGuard.SetPowerSaving(entry);
+            else RtxGuard.RemovePowerSaving(entry);
+        }
+        if (apps.Count > 0)
+            AppLogger.Log($"[RTX Guard] {(apply ? "Re-applied" : "Took back")} Power saving for {apps.Count} app(s).");
+    }
+
+    internal IReadOnlyList<string> RtxGuardMovedApps =>
+        (TuningStore.GetCurrent().Tuning.RtxGuardMovedApps ?? new()).ToList();
+
+    /// <summary>Gives every app the guard moved its own graphics choice back and forgets them.</summary>
+    internal int UndoRtxGuardMovedApps()
+    {
+        var apps = RtxGuardMovedApps;
+        foreach (string entry in apps) RtxGuard.RemovePowerSaving(entry);
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardMovedApps = null);
+        return apps.Count;
+    }
+
+    // ---- "High performance" apps ----
+    // Apps set to "High performance" in Windows' graphics settings call the RTX every time they start, and Windows'
+    // per-app choice beats NVIDIA's global setting. While guarded, those apps are switched to Power saving up front;
+    // the user's choices come back when the guard ends, when PreySense quits, or at the next start after a crash.
+
+    private void SyncHighPerformanceOverrides(bool apply)
+    {
+        if (_highPerformanceOverridden == apply) return;
+        _highPerformanceOverridden = apply;
+        if (apply) OverrideHighPerformanceApps();
+        else RestoreHighPerformanceApps();
+    }
+
+    private void OverrideHighPerformanceApps()
+    {
+        var done = RtxGuard.HighPerformanceApps().Where(app => RtxGuard.OverrideToPowerSaving(app.Key, app.Value)).ToList();
+        if (done.Count == 0) return;
+        RecordOverrides(done);
+        AppLogger.Log($"[RTX Guard] Switched {done.Count} High performance app(s) to Power saving: "
+            + string.Join(", ", done.Select(app => ShortAppName(app.Key))));
+    }
+
+    /// <summary>An app caught on the RTX already had a choice of its own: switch it too if that is High performance.</summary>
+    private void TryOverrideCaughtApp(string entry)
+    {
+        if (_highPerformanceOverridden != true) return;
+        if (!RtxGuard.HighPerformanceApps().TryGetValue(entry, out string? original)) return;
+        if (!RtxGuard.OverrideToPowerSaving(entry, original)) return;
+        RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
+        AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was set to High performance; switched to Power saving.");
+    }
+
+    private void RecordOverrides(IEnumerable<KeyValuePair<string, string>> overridden) =>
+        TuningStore.Update(cfg =>
+        {
+            var map = cfg.Tuning.RtxGuardOverriddenApps ??= new(StringComparer.OrdinalIgnoreCase);
+            foreach (var app in overridden)
+                map.TryAdd(app.Key, app.Value); // keep the first original if it was recorded before a crash
+        });
+
+    private void RestoreHighPerformanceApps()
+    {
+        var map = TuningStore.GetCurrent().Tuning.RtxGuardOverriddenApps;
+        if (map is not { Count: > 0 }) return;
+        foreach (var app in map.ToList())
+            RtxGuard.RestoreOverride(app.Key, app.Value);
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardOverriddenApps = null);
+        AppLogger.Log($"[RTX Guard] Put back High performance for {map.Count} app(s).");
+    }
+
+    // ---- Which apps may be moved ----
+
+    /// <summary>
+    /// Windows' own programs that are never moved: the desktop, taskbar, Start, sign-in and the background pieces
+    /// every app shares.
+    /// </summary>
+    private static readonly HashSet<string> ProtectedWindowsPrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dwm", "csrss", "smss", "wininit", "winlogon", "services", "lsass", "svchost", "fontdrvhost", "sihost",
+        "ctfmon", "explorer", "ApplicationFrameHost", "ShellExperienceHost", "StartMenuExperienceHost", "ShellHost",
+        "SearchHost", "SearchApp", "TextInputHost", "LockApp", "LogonUI", "RuntimeBroker", "dllhost", "conhost",
+        "taskhostw", "audiodg", "WmiPrvSE", "consent", "smartscreen", "backgroundTaskHost", "WUDFHost", "spoolsv",
+        "SearchIndexer", "SearchProtocolHost", "SearchFilterHost", "MsMpEng", "SecurityHealthService",
+        "SecurityHealthSystray", "SecurityHealthHost", "rundll32", "dasHost", "UserOOBEBroker", "SystemSettingsBroker",
+        "CompPkgSrv", "WidgetService", "CrossDeviceResume", "LsaIso", "Registry", "MemCompression",
+        "SgrmBroker", "NisSrv", "PreySense",
+    };
+
+    /// <summary>Windows' own packaged shell pieces (app ID prefixes) that are never moved.</summary>
+    private static readonly string[] ProtectedWindowsPackages =
+    [
+        "MicrosoftWindows.Client.CBS_", "MicrosoftWindows.Client.Core_", "MicrosoftWindows.Client.FileExp_",
+        "MicrosoftWindows.Client.LKG_", "MicrosoftWindows.Client.AIX_", "MicrosoftWindows.LKG.",
+        "Microsoft.Windows.ShellExperienceHost_", "Microsoft.Windows.StartMenuExperienceHost_", "Microsoft.Windows.Search_",
+        "Microsoft.Windows.CloudExperienceHost_", "Microsoft.Windows.ContentDeliveryManager_", "Microsoft.LockApp_",
+        "Microsoft.Windows.AssignedAccessLockApp_", "Microsoft.Windows.XGpuEjectDialog_", "Microsoft.Windows.CapturePicker_",
+        "Microsoft.Windows.PinningConfirmationDialog_", "Microsoft.Windows.PeopleExperienceHost_",
+        "Microsoft.Windows.OOBENetworkCaptivePortal_", "Microsoft.Windows.OOBENetworkConnectionFlow_",
+        "Microsoft.AAD.BrokerPlugin_", "Microsoft.Win32WebViewHost_", "Microsoft.CredDialogHost_", "Microsoft.ECApp_",
+        "Microsoft.AsyncTextService_", "Microsoft.Windows.Apprep.ChxApp_", "Microsoft.Windows.CallingShellApp_",
+        "Microsoft.Windows.PrintQueueActionCenter_", "Microsoft.Windows.ParentalControls_",
+    ];
+
+    /// <summary>
+    /// Apps that can be moved: user programs and Windows' own apps (Settings, Photos, Task Manager, …), but not the
+    /// Windows pieces the desktop runs on, NVIDIA's programs or PreySense.
+    /// </summary>
+    internal static bool IsMovableApp(string? path, string windowsDir)
+    {
+        if (RtxGuard.IsPackagedAppId(path))
+            return !path!.StartsWith("NVIDIACorp.", StringComparison.OrdinalIgnoreCase)
+                && !ProtectedWindowsPackages.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)) return false;
+        if (path.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)) return false;
+        if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)) return false; // moved by app ID
+        if (ProtectedWindowsPrograms.Contains(Path.GetFileNameWithoutExtension(path))) return false;
+        if (path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
+        {
+            string inWindows = path[windowsDir.Length..];
+            if (inWindows.StartsWith("SystemApps\\", StringComparison.OrdinalIgnoreCase)) return false;
+            if (inWindows.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Running programs (other than the caught ones) whose file is inside a caught app's install folder.</summary>
+    private static List<string> RunningHelpersOf(IReadOnlyCollection<string> caught, string windowsDir)
+    {
+        // Windows' own folders hold unrelated programs, so a Windows app (Task Manager) takes no helpers along.
+        var folders = caught.Select(InstallFolderFor).Where(f => f is not null).Select(f => f!)
+            .Where(f => !f.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var helpers = new List<string>();
+        if (folders.Count == 0) return helpers;
+        int sessionId = Process.GetCurrentProcess().SessionId;
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                string? path;
+                try
+                {
+                    if (process.SessionId != sessionId) continue;
+                    path = process.MainModule?.FileName;
+                }
+                catch { continue; } // protected or already gone
+                if (!IsMovableApp(path, windowsDir) || caught.Contains(path!, StringComparer.OrdinalIgnoreCase)) continue;
+                if (folders.Any(f => path!.StartsWith(f, StringComparison.OrdinalIgnoreCase))
+                    && !helpers.Contains(path!, StringComparer.OrdinalIgnoreCase))
+                    helpers.Add(path!);
+            }
+        }
+        return helpers;
+    }
+
+    /// <summary>
+    /// The folder an app is installed in (the program's own folder, with a trailing backslash), or null when that
+    /// folder is too broad to stand for one app: a drive, Program Files, the user's profile or AppData roots.
+    /// </summary>
+    internal static string? InstallFolderFor(string? exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath) || !Path.IsPathRooted(exePath)) return null;
+        string? dir = Path.GetDirectoryName(exePath);
+        if (string.IsNullOrEmpty(dir)) return null;
+        dir = dir.TrimEnd('\\');
+        var parts = dir.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return null; // C:\
+        string last = parts[^1];
+        string[] broad =
+        [
+            "Program Files", "Program Files (x86)", "ProgramData", "Users", "AppData", "Local", "Roaming",
+            "LocalLow", "Programs", "Desktop", "Downloads", "Documents", "bin", "Games", "Apps",
+        ];
+        if (broad.Contains(last, StringComparer.OrdinalIgnoreCase)) return null;
+        if (parts.Length == 3 && parts[1].Equals("Users", StringComparison.OrdinalIgnoreCase)) return null; // C:\Users\name
+        return dir + "\\";
+    }
+
+    /// <summary>A program's name, or a Store app's ("Microsoft.YourPhone_8wekyb3d8bbwe!App" → "YourPhone").</summary>
+    internal static string ShortAppName(string entry)
+    {
+        if (entry.Contains('\\')) return Path.GetFileNameWithoutExtension(entry);
+        if (entry.StartsWith("windows.immersivecontrolpanel_", StringComparison.OrdinalIgnoreCase)) return "Settings";
+        string package = entry.Split('!')[0];
+        int underscore = package.IndexOf('_');
+        if (underscore > 0) package = package[..underscore];
+        return package[(package.LastIndexOf('.') + 1)..];
+    }
+}

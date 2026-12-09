@@ -101,7 +101,6 @@ public class BugFixAndOptimizationRegressionTests
             LedColors = new Dictionary<int, string> { [0] = "#778899" }
         };
         original.Overlay.Slots.Add(new OverlaySlotConfig { CpuMetric = "Temperature", GpuMetric = "Temperature" });
-        original.Games.Profiles.Add(new GameProfile { ExecutablePath = @"C:\Games\test.exe", PowerMode = 5, ApplyCpuProcessorPolicy = true, CpuPCoreMaxFrequencyMhz = 4500 });
 
         var clone = original.Clone();
         clone.Tuning.Turbo.CpuPl1Watts = 50;
@@ -110,8 +109,6 @@ public class BugFixAndOptimizationRegressionTests
         clone.Lighting.PowerModeColors["5"] = "#FFFFFF";
         clone.Lighting.Devices["kbd"].LedColors[0] = "#000000";
         clone.Overlay.Slots[0].CpuMetric = "None";
-        clone.Games.Profiles[0].ApplyCpuProcessorPolicy = false;
-        clone.Games.Profiles[0].CpuPCoreMaxFrequencyMhz = 3800;
 
         Assert.AreEqual(95, original.Tuning.Turbo.CpuPl1Watts);
         Assert.AreEqual(85, original.Tuning.FactoryDefaults["Turbo"].CpuPl1Watts);
@@ -119,8 +116,6 @@ public class BugFixAndOptimizationRegressionTests
         Assert.AreEqual("#112233", original.Lighting.PowerModeColors["5"]);
         Assert.AreEqual("#778899", original.Lighting.Devices["kbd"].LedColors[0]);
         Assert.AreNotEqual("None", original.Overlay.Slots[0].CpuMetric);
-        Assert.IsTrue(original.Games.Profiles[0].ApplyCpuProcessorPolicy);
-        Assert.AreEqual(4500, original.Games.Profiles[0].CpuPCoreMaxFrequencyMhz);
     }
 
     [TestMethod]
@@ -157,13 +152,6 @@ public class BugFixAndOptimizationRegressionTests
         Assert.AreEqual("Driver unavailable", executorFailure.Status);
     }
 
-    [TestMethod]
-    public void GameExecutableDedup_NormalizesCaseAndRelativePathsAgainstPrimaryExe()
-    {
-        string primary = GameProfileStore.NormalizeExecutablePath(@"C:\Games\Sample\..\Sample\game.exe");
-        string candidate = GameProfileStore.NormalizeExecutablePath(@"c:\games\sample\GAME.EXE");
-        Assert.IsTrue(string.Equals(primary, candidate, StringComparison.OrdinalIgnoreCase));
-    }
 }
 
 [TestClass]
@@ -221,48 +209,6 @@ public class MainViewModelPersistenceRegressionTests
         finally
         {
             store.Update(cfg => cfg.Battery = originalBattery);
-        }
-    }
-
-    [TestMethod]
-    public void SaveEditedGameProfile_PreservesDateAddedAndLastPlayedTimestamps()
-    {
-        var store = ConfigurationService.Instance;
-        var originalGames = store.GetCurrent().Games.Clone();
-        try
-        {
-            var added = new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero);
-            var played = new DateTimeOffset(2026, 11, 30, 22, 30, 0, TimeSpan.Zero);
-            var original = new GameProfile
-            {
-                Id = "g-ts-test",
-                DisplayName = "Timestamp Game",
-                ExecutablePath = @"C:\Games\tsgame.exe",
-                DateAddedUtc = added,
-                LastPlayedUtc = played
-            };
-            var staleDraft = new GameProfile
-            {
-                Id = "g-ts-test",
-                DisplayName = "Timestamp Game Edited",
-                ExecutablePath = @"C:\Games\tsgame.exe",
-                DateAddedUtc = null,
-                LastPlayedUtc = null
-            };
-
-            using var vm = new MainViewModel(new MockHardwareService());
-            vm.GameProfiles.Clear();
-            vm.GameProfiles.Add(original);
-
-            Assert.IsTrue(vm.SaveEditedGameProfile(original, staleDraft, out string error), error);
-            var saved = vm.GameProfiles.Single(p => p.Id == "g-ts-test");
-            Assert.AreEqual("Timestamp Game Edited", saved.DisplayName);
-            Assert.AreEqual(added, saved.DateAddedUtc);
-            Assert.AreEqual(played, saved.LastPlayedUtc);
-        }
-        finally
-        {
-            store.Update(cfg => cfg.Games = originalGames);
         }
     }
 

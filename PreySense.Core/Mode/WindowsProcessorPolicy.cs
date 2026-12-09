@@ -251,7 +251,10 @@ public sealed record ProcessorPolicyRequest(
     bool ApplyEnabled,
     int? PCoreMaxFrequencyMhz = null,
     int? ECoreMaxFrequencyMhz = null,
-    int? BoostMode = null);
+    int? BoostMode = null,
+    int? MinUnparkedCoresPercent = null,
+    int? MaxUnparkedCoresPercent = null,
+    bool ParkEagerly = false);
 
 public enum ProcessorPolicyBaselineSource
 {
@@ -387,6 +390,36 @@ public static class WindowsProcessorPolicy
     internal static readonly Guid MaxFrequency = new("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
     internal static readonly Guid MaxFrequencyClass1 = new("75b0ae3f-bce0-45a7-8c89-c9611c25e101");
     internal static readonly Guid BoostMode = new("be337238-0d82-4146-a960-4f3749d470c7");
+
+    // Core parking (CPMINCORES / CPMAXCORES), in percent of each core class. Class 1 is the P-cores on hybrid chips.
+    internal static readonly Guid MinUnparkedCores = new("0cc5b647-c1df-4637-891a-dec35c318583");
+    internal static readonly Guid MinUnparkedCoresClass1 = new("0cc5b647-c1df-4637-891a-dec35c318584");
+    internal static readonly Guid MaxUnparkedCores = new("ea062031-0e34-4ff1-9b6d-eb1059334028");
+    internal static readonly Guid MaxUnparkedCoresClass1 = new("ea062031-0e34-4ff1-9b6d-eb1059334029");
+
+    // How fast Windows unparks and parks cores: policy 0 ideal, 1 single core, 2 all possible, 3 one eighth; times are check intervals.
+    internal static readonly Guid ParkingIncreasePolicy = new("c7be0679-2817-4d69-9d02-519a537ed0c6");
+    internal static readonly Guid ParkingDecreasePolicy = new("71021b41-c749-4d21-be74-a00f335d582b");
+    internal static readonly Guid ParkingIncreaseTime = new("2ddd5a84-5a71-437e-912a-db0b8c788732");
+    internal static readonly Guid ParkingDecreaseTime = new("dfd10d17-d5eb-45dd-877a-9a34ddd15c82");
+
+    /// <summary>Choices offered for the minimum unparked cores, in percent; 100 keeps every core unparked.</summary>
+    public static readonly int[] MinUnparkedCoresChoices = [0, 10, 25, 50, 75, 100];
+
+    /// <summary>Choices offered for the maximum unparked cores, in percent; the rest always stay parked.</summary>
+    public static readonly int[] MaxUnparkedCoresChoices = [100, 75, 50, 25];
+
+    /// <summary>
+    /// Park eagerly: unpark one core at a time and only after 3 checks of sustained load; park every core that can be
+    /// parked after 1 check. Windows' Balanced uses ideal / ideal, 1 and 3.
+    /// </summary>
+    internal static readonly (Guid Setting, uint Value)[] EagerParking =
+    [
+        (ParkingIncreasePolicy, 1),
+        (ParkingDecreasePolicy, 2),
+        (ParkingIncreaseTime, 3),
+        (ParkingDecreaseTime, 1),
+    ];
     private static readonly IPowerSchemeStore DefaultStore = new PowrProfSchemeStore();
     private static readonly object Gate = new();
 
@@ -409,6 +442,18 @@ public static class WindowsProcessorPolicy
         if (topology.IsHybrid)
         {
             Add(MaxFrequency, request.ECoreMaxFrequencyMhz, 10000, nameof(request.ECoreMaxFrequencyMhz));
+        }
+        Add(MinUnparkedCores, request.MinUnparkedCoresPercent, 100, nameof(request.MinUnparkedCoresPercent));
+        Add(MaxUnparkedCores, request.MaxUnparkedCoresPercent, 100, nameof(request.MaxUnparkedCoresPercent));
+        if (topology.IsHybrid)
+        {
+            Add(MinUnparkedCoresClass1, request.MinUnparkedCoresPercent, 100, nameof(request.MinUnparkedCoresPercent));
+            Add(MaxUnparkedCoresClass1, request.MaxUnparkedCoresPercent, 100, nameof(request.MaxUnparkedCoresPercent));
+        }
+        if (request.ParkEagerly)
+        {
+            foreach (var (setting, value) in EagerParking)
+                settings.Add(setting, value);
         }
 
         lock (Gate)

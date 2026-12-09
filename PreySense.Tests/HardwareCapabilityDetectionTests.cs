@@ -80,9 +80,6 @@ public class HardwareCapabilityDetectionTests
             Assert.IsEmpty(hw.SetCalls);
             Assert.AreEqual((byte)0x01, vm.ActivePowerMode);
 
-            // Game tuning rejects unsupported mode
-            var game = new GameProfile { ExecutablePath = "test.exe", PowerMode = 0x05 };
-            Assert.IsFalse(vm.TryCreateGameTuningPlan(game, out _, out _));
         });
     }
 

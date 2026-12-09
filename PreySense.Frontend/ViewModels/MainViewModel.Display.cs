@@ -120,7 +120,7 @@ namespace PreySense.Frontend.ViewModels
             if (Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) == 0)
                 return false;
 
-            if (biosDiscrete || nvidiaDisabled == true || _exclusiveGameSession.IsActive)
+            if (biosDiscrete || nvidiaDisabled == true)
             {
                 Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 0);
                 return false;

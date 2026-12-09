@@ -366,24 +366,6 @@ public class SharedUiRegressionTests
     });
 
     [TestMethod]
-    public void GamesWindow_UsesSharedPortraitCardWithoutVisualBrush()
-    {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
-        var view = File.ReadAllText(Path.Combine(root, "PreySense.Frontend", "Views", "GamesWindow.xaml"));
-        StringAssert.Contains(view, "<controls:PortraitGameCard");
-        StringAssert.Contains(view, "GamesLibraryViewport");
-        var xaml = File.ReadAllText(Path.Combine(root, "PreySense.Frontend", "Controls", "PortraitGameCard.xaml"));
-        StringAssert.Contains(xaml, "<controls:GameArtworkFrame IsPortrait=\"True\"");
-        StringAssert.Contains(xaml, "Stretch=\"UniformToFill\"");
-        Assert.IsFalse(xaml.Contains("OpacityMask", StringComparison.Ordinal));
-        Assert.IsFalse(xaml.Contains("VisualBrush", StringComparison.Ordinal));
-        var card = System.Xml.Linq.XElement.Parse(xaml);
-        var launchButton = card.Descendants().Single(element => (string?)element.Attribute("Click") == "LaunchClicked");
-        Assert.IsNull(card.Attribute("ToolTip"));
-        Assert.AreEqual("{Binding DisplayName}", (string?)launchButton.Attribute("ToolTip"));
-    }
-
-    [TestMethod]
     public void CachedControls_InvalidateAndRenderOnBrushAndDimensionChanges()
     {
         OnSta(window =>
@@ -496,25 +478,6 @@ public class SharedUiRegressionTests
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(15)));
         if (failure is not null)
             ExceptionDispatchInfo.Capture(failure).Throw();
-    }
-
-    [TestMethod]
-    public void GamesWindow_SteamGridDbRow_UsesRoundedPasswordBoxWithoutSaveOrClearButtons()
-    {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
-        var controlsXaml = File.ReadAllText(Path.Combine(root, "PreySense.Frontend", "Styles", "Controls.xaml"));
-        var gamesXaml = File.ReadAllText(Path.Combine(root, "PreySense.Frontend", "Views", "GamesWindow.xaml"));
-
-        StringAssert.Contains(controlsXaml, "x:Key=\"RoundedPasswordBoxStyle\" TargetType=\"{x:Type PasswordBox}\"");
-        StringAssert.Contains(controlsXaml, "<Style TargetType=\"{x:Type PasswordBox}\" BasedOn=\"{StaticResource RoundedPasswordBoxStyle}\" />");
-        StringAssert.Contains(controlsXaml, "CornerRadius=\"6\"");
-
-        StringAssert.Contains(gamesXaml, "x:Name=\"SteamGridDbApiKeyBox\"");
-        StringAssert.Contains(gamesXaml, "Style=\"{StaticResource RoundedPasswordBoxStyle}\"");
-        StringAssert.Contains(gamesXaml, "Clear_Cache");
-        Assert.IsFalse(gamesXaml.Contains("SaveSteamGridDbKey_Click", StringComparison.Ordinal));
-        Assert.IsFalse(gamesXaml.Contains("ClearSteamGridDbKey_Click", StringComparison.Ordinal));
-        Assert.IsFalse(gamesXaml.Contains("{loc:Translate Clear}", StringComparison.Ordinal));
     }
 
     [TestMethod]

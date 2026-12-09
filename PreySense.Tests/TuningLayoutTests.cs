@@ -56,19 +56,5 @@ public class TuningLayoutTests
             Assert.Contains($"ElementName={switchName}", vis);
             Assert.Contains("BoolToVis", vis);
         }
-
-        var gameConfigDoc = XDocument.Load(Path.Combine(root.FullName, "PreySense.Frontend", "Views", "GameConfigWindow.xaml"));
-        Assert.IsTrue(gameConfigDoc.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "CpuBoostSwitch"),
-            "GameConfigWindow must expose CpuBoostSwitch.");
-        foreach (var switchName in new[] { "CpuLimitsSwitch", "CpuBoostSwitch", "CpuProcessorPolicySwitch", "GpuLimitsSwitch" })
-        {
-            Assert.IsTrue(
-                gameConfigDoc.Descendants().Any(e =>
-                {
-                    string? vis = (string?)e.Attribute("Visibility");
-                    return vis is not null && vis.Contains($"ElementName={switchName}") && vis.Contains("BoolToVis");
-                }),
-                $"GameConfigWindow must collapse controls for {switchName} when off.");
-        }
     }
 }

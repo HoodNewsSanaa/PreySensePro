@@ -167,8 +167,10 @@ namespace PreySense.Frontend
                         });
                     },
                     onBrightnessDelta: delta => vm.HandleFnBrightness(delta, "Keyboard"),
-                    onPredatorGPressed: () => RunOnUi(ToggleQuickGaming),
-                    dashboardDeduplicator: HidModeKeyWatcher.DashboardActivationDeduplicator.Shared);
+                    dashboardDeduplicator: HidModeKeyWatcher.DashboardActivationDeduplicator.Shared,
+                    // Holding the Predator key turns every screen black until the next input.
+                    onPredatorLongPress: () => RunOnUi(() =>
+                        Views.ScreenBlackoutWindow.ShowNow(DataContext is MainViewModel mvm ? mvm.BlackScreenKeepAwakeMinutes : 0)));
                 HidModeKeyWatcher.DashboardKeyPressed += OnHidDashboardKeyPressed;
             }
             catch { }
@@ -190,7 +192,6 @@ namespace PreySense.Frontend
             if (_sessionResourcesDisposed) return;
             _sessionResourcesDisposed = true;
             HidModeKeyWatcher.DashboardKeyPressed -= OnHidDashboardKeyPressed;
-            DismissQuickGaming(instant: true, restoreFocus: false);
             _windowActivityEvents?.Dispose();
             _windowActivityEvents = null;
             _hidArrivalWatcher?.Dispose();
@@ -205,6 +206,7 @@ namespace PreySense.Frontend
             }
             _hwndSource = null;
             OverlayBridge.Dispose();
+            Views.BatteryWidgetWindow.CloseForExit();
             if (DataContext is MainViewModel vm)
                 vm.Dispose();
         }
@@ -226,12 +228,9 @@ namespace PreySense.Frontend
                 try
                 {
                     if (DataContext is MainViewModel vm)
-                    {
                         await vm.PrepareRefreshRateShutdownAsync();
-                        await vm.PrepareGameModeShutdownAsync();
-                    }
                 }
-                catch (Exception ex) { PreySense.AppLogger.Error($"Game tuning shutdown restore failed: {ex}"); }
+                catch (Exception ex) { PreySense.AppLogger.Error($"Shutdown restore failed: {ex}"); }
                 finally
                 {
                     // Also drain if either preceding restore failed. Keep the dispatcher
@@ -340,9 +339,6 @@ namespace PreySense.Frontend
         private void FansButton_Click(object sender, RoutedEventArgs e) =>
             ShowToolWindow<Views.FanCurveWindow>();
 
-        private void GamesButton_Click(object sender, RoutedEventArgs e) =>
-            ShowToolWindow<Views.GamesWindow>();
-
         private void ShowModeSettingsWindow() => ShowToolWindow<Views.ModeSettingsWindow>();
 
         private void KeyboardButton_Click(object sender, RoutedEventArgs e)
@@ -358,7 +354,6 @@ namespace PreySense.Frontend
         private void ShowToolWindow<TWindow>(TWindow? preloaded = null) where TWindow : Window, new()
         {
             if (_isExplicitExit) return;
-            _flyoutCoordinator.PrepareShowGroupA(() => DismissQuickGaming(instant: true, restoreFocus: false));
             string windowName = typeof(TWindow).Name;
             try
             {

@@ -1917,4 +1917,139 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="Temperature_Unit" xml:space="preserve">
     <value>Unidad de temperatura</value>
   </data>
+  <data name="Core_Parking" xml:space="preserve">
+    <value>Aparcamiento de núcleos</value>
+  </data>
+  <data name="Min_Unparked_Cores" xml:space="preserve">
+    <value>Mínimo de núcleos activos</value>
+  </data>
+  <data name="Max_Unparked_Cores" xml:space="preserve">
+    <value>Máximo de núcleos activos</value>
+  </data>
+  <data name="Park_Cores_Eagerly" xml:space="preserve">
+    <value>Aparcar núcleos pronto</value>
+  </data>
+  <data name="Park_Cores_Eagerly_Tooltip" xml:space="preserve">
+    <value>Activa los núcleos de uno en uno y solo con carga sostenida, y aparca rápido los que están inactivos.</value>
+  </data>
+  <data name="Windows_Decides" xml:space="preserve">
+    <value>Lo decide Windows</value>
+  </data>
+  <data name="Core_Parking_All_Unparked" xml:space="preserve">
+    <value>{0}% (todos activos)</value>
+  </data>
+  <data name="Core_Parking_No_Limit" xml:space="preserve">
+    <value>{0}% (sin límite)</value>
+  </data>
+  <data name="Extras_Section" xml:space="preserve">
+    <value>Extras</value>
+  </data>
+  <data name="Black_Screen_Hint" xml:space="preserve">
+    <value>Mantén pulsada la tecla Predator para poner todas las pantallas en negro. Cualquier tecla, clic o movimiento del ratón las recupera.</value>
+  </data>
+  <data name="Black_Screen_Keep_Awake" xml:space="preserve">
+    <value>Mantener activo con la pantalla negra</value>
+  </data>
+  <data name="Black_Screen_Minutes" xml:space="preserve">
+    <value>{0} minutos</value>
+  </data>
+  <data name="Battery_Widget" xml:space="preserve">
+    <value>Widget de batería</value>
+  </data>
+  <data name="Battery_Widget_Toggle" xml:space="preserve">
+    <value>Mostrar / ocultar</value>
+  </data>
+  <data name="Battery_Widget_Tooltip" xml:space="preserve">
+    <value>Arrastra para mover · doble clic para más o menos detalle · clic derecho para opciones</value>
+  </data>
+  <data name="Battery_Widget_Reading" xml:space="preserve">
+    <value>Leyendo la batería…</value>
+  </data>
+  <data name="Battery_Widget_Average_Over" xml:space="preserve">
+    <value>Media de</value>
+  </data>
+  <data name="Battery_Widget_Opacity" xml:space="preserve">
+    <value>Opacidad</value>
+  </data>
+  <data name="Battery_Widget_Show_Details" xml:space="preserve">
+    <value>Mostrar detalles</value>
+  </data>
+  <data name="Battery_Widget_Restart_Session" xml:space="preserve">
+    <value>Reiniciar sesión de batería</value>
+  </data>
+  <data name="Battery_Widget_Seconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="Battery_Widget_Minutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="Battery_Widget_No_Battery" xml:space="preserve">
+    <value>No se encontró ninguna batería</value>
+  </data>
+  <data name="Battery_Widget_Now_Avg" xml:space="preserve">
+    <value>{0} W ahora · {1} W de media</value>
+  </data>
+  <data name="Battery_Widget_Charging" xml:space="preserve">
+    <value>Cargando a {0} W</value>
+  </data>
+  <data name="Battery_Widget_Plugged_In" xml:space="preserve">
+    <value>Enchufado</value>
+  </data>
+  <data name="Battery_Widget_Idle" xml:space="preserve">
+    <value>En reposo</value>
+  </data>
+  <data name="Battery_Widget_Time_Left" xml:space="preserve">
+    <value>~{0} restantes (media de {1})</value>
+  </data>
+  <data name="Battery_Widget_Time_To_Full" xml:space="preserve">
+    <value>~{0} hasta la carga completa</value>
+  </data>
+  <data name="Battery_Widget_Session" xml:space="preserve">
+    <value>Desenchufado {0} · usado {1} ({2} Wh) · pico {3} W</value>
+  </data>
+  <data name="Battery_Widget_Session_Pending" xml:space="preserve">
+    <value>La sesión de batería empieza al desenchufar</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Awake" xml:space="preserve">
+    <value>RTX activa</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Asleep" xml:space="preserve">
+    <value>RTX en reposo</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Off" xml:space="preserve">
+    <value>RTX apagada (desactivada)</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Unknown" xml:space="preserve">
+    <value>RTX —</value>
+  </data>
+  <data name="Battery_Widget_Cycles" xml:space="preserve">
+    <value>{0} ciclos</value>
+  </data>
+  <data name="Battery_Widget_Capacity_Of_Design" xml:space="preserve">
+    <value>Capacidad {0} Wh de {1} Wh de diseño ({2}%)</value>
+  </data>
+  <data name="Battery_Widget_Capacity" xml:space="preserve">
+    <value>Capacidad completa {0} Wh</value>
+  </data>
+  <data name="RTX_Guard" xml:space="preserve">
+    <value>RTX Guard</value>
+  </data>
+  <data name="RTX_Guard_Hint" xml:space="preserve">
+    <value>Con este modo activo y la pantalla en la GPU integrada: detiene los servicios en segundo plano de NVIDIA, desactiva el audio HDMI de la RTX y pone en Ahorro de energía las apps que despiertan la RTX.</value>
+  </data>
+  <data name="RTX_Guard_Moved_Apps" xml:space="preserve">
+    <value>RTX Guard: {0} despertó la RTX y ahora usa la GPU integrada. Reiníciala para terminar de moverla.</value>
+  </data>
+  <data name="RTX_Guard_Undo_Moved" xml:space="preserve">
+    <value>Apps movidas fuera de la RTX</value>
+  </data>
+  <data name="RTX_Guard_Undo" xml:space="preserve">
+    <value>Deshacer</value>
+  </data>
+  <data name="RTX_Guard_Nothing_Moved" xml:space="preserve">
+    <value>RTX Guard no ha movido ninguna app.</value>
+  </data>
+  <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
+    <value>¿Devolver a estas apps su propia configuración de gráficos? {0}</value>
+  </data>
 </root>

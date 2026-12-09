@@ -71,6 +71,7 @@ public class WindowsProcessorPolicyTests
             EfficiencyClasses: Array.AsReadOnly<byte>([0, 1, 2]),
             CoreCountByClass: new Dictionary<byte, int> { [0] = 2, [1] = 8, [2] = 8 });
 
+    /// <summary>Core parking is written only when a mode asks for it (see the CoreParking_ tests).</summary>
     private static void AssertForbiddenGuidsUntouched(FakePowerSchemeStore store)
     {
         Guid[] forbidden =
@@ -104,6 +105,44 @@ public class WindowsProcessorPolicyTests
         Assert.AreEqual(detected.EfficiencyClasses.Count >= 2, detected.IsHybrid);
         Assert.AreEqual(detected.EfficiencyClasses.Contains((byte)1), detected.HasClass1);
         Assert.AreEqual(detected.EfficiencyClasses.Contains((byte)2), detected.HasClass2);
+    }
+
+    [TestMethod]
+    public void CoreParking_HybridWritesBothClasses_AndRestoresWindowsValuesWhenTurnedOff()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.SeedAllStandardSettings(BalancedScheme, ac: 0, dc: 0);
+        store.Seed(BalancedScheme, CoreParkingMinCoresGuid, 10, 5);
+        store.Seed(BalancedScheme, CoreParkingMinCoresClass1Guid, 10, 5);
+        store.Seed(BalancedScheme, CoreParkingMaxCoresGuid, 100, 100);
+        store.Seed(BalancedScheme, new Guid("ea062031-0e34-4ff1-9b6d-eb1059334029"), 100, 100);
+
+        ProcessorPolicySnapshot? snapshot = null;
+        var request = new ProcessorPolicyRequest(ApplyEnabled: true, MinUnparkedCoresPercent: 100, MaxUnparkedCoresPercent: 100);
+        var result = WindowsProcessorPolicy.Apply(request, HybridTwoClassTopology(), store, ref snapshot);
+
+        Assert.IsTrue(result.Success);
+        Assert.AreEqual((100u, 100u), store.Get(BalancedScheme, CoreParkingMinCoresGuid));
+        Assert.AreEqual((100u, 100u), store.Get(BalancedScheme, CoreParkingMinCoresClass1Guid));
+        Assert.IsFalse(store.Writes.Any(w => w.Setting == CoreParkingMaxCoresGuid), "Already 100: nothing to write.");
+
+        result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(ApplyEnabled: true), HybridTwoClassTopology(), store, ref snapshot);
+
+        Assert.IsTrue(result.Success);
+        Assert.AreEqual((10u, 5u), store.Get(BalancedScheme, CoreParkingMinCoresGuid));
+        Assert.AreEqual((10u, 5u), store.Get(BalancedScheme, CoreParkingMinCoresClass1Guid));
+    }
+
+    [TestMethod]
+    public void CoreParking_NotRequested_LeavesParkingSettingsAlone()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.SeedAllStandardSettings(BalancedScheme, ac: 0, dc: 0);
+        ProcessorPolicySnapshot? snapshot = null;
+
+        WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(ApplyEnabled: true, BoostMode: 2), HybridTwoClassTopology(), store, ref snapshot);
+
+        AssertForbiddenGuidsUntouched(store);
     }
 
     [TestMethod]

@@ -1,5 +1,4 @@
 using PreySense.Core.Configuration;
-using PreySense.Core.Games;
 using PreySense.Frontend.Services;
 using PreySense.Mode;
 
@@ -87,21 +86,6 @@ public class KeyboardHookTests
         Assert.IsFalse(hook.ProcessKeyEvent(VkG, ScG, isKeyDown: false, isKeyUp: true, now: 3050));
         Assert.AreEqual(0, predatorCount);
         Assert.AreEqual(0, predatorGCount);
-    }
-
-    [TestMethod]
-    public void GameSessionCoordinator_SessionActiveChanged_FiresOnBeginAndEnd()
-    {
-        var coordinator = new GameSessionCoordinator();
-        var events = new List<bool>();
-        coordinator.SessionActiveChanged += (_, active) => events.Add(active);
-
-        var profile = new GameProfile { Id = "g1", DisplayName = "Test Game", ExecutablePath = @"C:\Games\game.exe" };
-        Assert.IsTrue(coordinator.TryBegin(profile, 1234, DateTime.UtcNow, @"C:\Games\game.exe", new GlobalTuningSnapshot()));
-        coordinator.CompleteActivation();
-        _ = coordinator.End();
-
-        CollectionAssert.AreEqual(new[] { true, false }, events);
     }
 
     [TestMethod]

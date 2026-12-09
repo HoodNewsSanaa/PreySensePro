@@ -44,6 +44,9 @@ namespace PreySense.Frontend.Views
             DropdownCpuBoost.SelectionChanged += CpuBoostDropdown_Changed;
             PopulateWindowsPowerModeChoices();
             DropdownWindowsPowerMode.SelectionChanged += WindowsPowerModeDropdown_Changed;
+            PopulateCoreParkingChoices();
+            DropdownMinUnparkedCores.SelectionChanged += CoreParking_Changed;
+            DropdownMaxUnparkedCores.SelectionChanged += CoreParking_Changed;
             Services.LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
             Closed += (_, _) =>
             {
@@ -52,6 +55,8 @@ namespace PreySense.Frontend.Views
                     vm.PropertyChanged -= OnTuningVmPropertyChanged;
                 DropdownCpuBoost.SelectionChanged -= CpuBoostDropdown_Changed;
                 DropdownWindowsPowerMode.SelectionChanged -= WindowsPowerModeDropdown_Changed;
+                DropdownMinUnparkedCores.SelectionChanged -= CoreParking_Changed;
+                DropdownMaxUnparkedCores.SelectionChanged -= CoreParking_Changed;
                 Services.LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
                 DataContext = null;
             };
@@ -333,6 +338,8 @@ namespace PreySense.Frontend.Views
             }
 
             LoadProcessorPolicyRows(vm);
+            if (SwitchRtxGuard != null)
+                SwitchRtxGuard.IsChecked = vm.RtxGuardForModeIndex(_selectedModeIndex);
 
             UpdateApplyLimitPanels();
             UpdateActionButtonsEnabled();
@@ -345,6 +352,7 @@ namespace PreySense.Frontend.Views
             Draft.ApplyCpuBoost = SwitchApplyCpuBoost?.IsChecked == true;
             Draft.ApplyCpuLimits = SwitchApplyCpuLimits?.IsChecked == true;
             Draft.ApplyCpuProcessorPolicy = SwitchApplyCpuProcessorPolicy?.IsChecked == true;
+            Draft.ApplyCoreParking = SwitchApplyCoreParking?.IsChecked == true;
             Draft.ApplyGpuLimits = SwitchApplyGpuLimits?.IsChecked == true;
             Draft.ApplyWindowsPowerMode = SwitchApplyWindowsPowerMode?.IsChecked == true;
             UpdateApplyLimitPanels();
@@ -402,6 +410,8 @@ namespace PreySense.Frontend.Views
                 RowPCoreMaxFrequency.IsEnabled = processorPolicyEnabled;
             if (RowECoreMaxFrequency != null)
                 RowECoreMaxFrequency.IsEnabled = processorPolicyEnabled;
+            if (CoreParkingPanel != null)
+                CoreParkingPanel.IsEnabled = SwitchApplyCoreParking?.IsChecked == true;
             if (WindowsPowerModePanel != null)
                 WindowsPowerModePanel.IsEnabled = SwitchApplyWindowsPowerMode?.IsChecked == true;
             if (DataContext is not MainViewModel vm || !_drafts.ContainsKey(_selectedModeIndex)) return;
@@ -413,6 +423,7 @@ namespace PreySense.Frontend.Views
         private bool HasActiveProcessorPolicyToRestore(MainViewModel vm) =>
             _processorPolicyAppliedInSession ||
             vm.SavedTuningMode(_selectedModeIndex).ApplyCpuProcessorPolicy ||
+            vm.SavedTuningMode(_selectedModeIndex).ApplyCoreParking ||
             vm.SavedTuningMode(_selectedModeIndex).ApplyCpuBoost;
 
         private void UpdateActionButtonsEnabled()
@@ -423,7 +434,7 @@ namespace PreySense.Frontend.Views
             bool gpuPowerActive = hasDraft && draft!.ApplyGpuLimits &&
                 vm.GetGpuPowerLimitAvailability(ModeIndexToByte(_selectedModeIndex), draft.GpuPowerCapWatts.HasValue) == GpuPowerLimitAvailability.Supported;
             bool cpuBoostActive = SwitchApplyCpuBoost?.IsChecked == true;
-            bool cpuProcessorPolicyActive = SwitchApplyCpuProcessorPolicy?.IsChecked == true;
+            bool cpuProcessorPolicyActive = SwitchApplyCpuProcessorPolicy?.IsChecked == true || SwitchApplyCoreParking?.IsChecked == true;
             bool cpuProcessorPolicyRestorePending = !cpuProcessorPolicyActive && HasActiveProcessorPolicyToRestore(vm);
             bool winPowerActive = SwitchApplyWindowsPowerMode?.IsChecked == true;
             bool canAct = cpuActive || gpuPowerActive || cpuBoostActive || cpuProcessorPolicyActive || cpuProcessorPolicyRestorePending || winPowerActive;
@@ -696,9 +707,14 @@ namespace PreySense.Frontend.Views
                 : WindowsPowerPolicy.DefaultFor(selectedMode);
             Draft.WindowsPowerMode = selectedWinPowerMode;
 
-            bool applyCpuProcessorPolicy = SwitchApplyCpuProcessorPolicy?.IsChecked == true;
+            bool applyFrequencyPolicy = SwitchApplyCpuProcessorPolicy?.IsChecked == true;
+            bool applyCoreParking = SwitchApplyCoreParking?.IsChecked == true;
+            SyncProcessorPolicyToDraft(applyFrequencyPolicy);
+            Draft.ApplyCoreParking = applyCoreParking;
+            Draft.CpuParkEagerly = SwitchParkEagerly?.IsChecked == true ? true : null;
+            // Core parking goes through the same Windows processor policy writer as the frequency caps.
+            bool applyCpuProcessorPolicy = applyFrequencyPolicy || applyCoreParking;
             bool shouldRestoreProcessorPolicy = !applyCpuProcessorPolicy && HasActiveProcessorPolicyToRestore(vm);
-            SyncProcessorPolicyToDraft(applyCpuProcessorPolicy);
 
             if (!persist && !applyCpuLimits && gpuPowerCapWatts is null && !applyCpuBoost && !applyWindowsPowerMode && !applyCpuProcessorPolicy && !shouldRestoreProcessorPolicy)
             {
@@ -852,6 +868,7 @@ namespace PreySense.Frontend.Views
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
             PopulateWindowsPowerModeChoices();
+            PopulateCoreParkingChoices();
             if (DataContext is MainViewModel vm)
             {
                 bool wasUpdating = _isUpdatingUi;
@@ -881,6 +898,7 @@ namespace PreySense.Frontend.Views
                 RefreshFrequencyRow(RowPCoreMaxFrequency, _baseline?.PCoreMaxFrequencyMhz, Draft.CpuPCoreMaxFrequencyMhz);
                 RefreshFrequencyRow(RowECoreMaxFrequency, _baseline?.ECoreMaxFrequencyMhz, Draft.CpuECoreMaxFrequencyMhz);
                 UpdateProcessorPolicyTitles(vm.IsHybridCpuTopology);
+                LoadCoreParkingRows();
             }
             finally
             {
@@ -953,6 +971,10 @@ namespace PreySense.Frontend.Views
             target.ApplyCpuProcessorPolicy = false;
             target.CpuPCoreMaxFrequencyMhz = null;
             target.CpuECoreMaxFrequencyMhz = null;
+            target.ApplyCoreParking = false;
+            target.CpuMinUnparkedCoresPercent = null;
+            target.CpuMaxUnparkedCoresPercent = null;
+            target.CpuParkEagerly = null;
         }
 
         private static void CopyProcessorPolicyFields(ModeTuningConfig source, ModeTuningConfig destination)
@@ -960,6 +982,92 @@ namespace PreySense.Frontend.Views
             destination.ApplyCpuProcessorPolicy = source.ApplyCpuProcessorPolicy;
             destination.CpuPCoreMaxFrequencyMhz = source.CpuPCoreMaxFrequencyMhz;
             destination.CpuECoreMaxFrequencyMhz = source.CpuECoreMaxFrequencyMhz;
+            destination.ApplyCoreParking = source.ApplyCoreParking;
+            destination.CpuMinUnparkedCoresPercent = source.CpuMinUnparkedCoresPercent;
+            destination.CpuMaxUnparkedCoresPercent = source.CpuMaxUnparkedCoresPercent;
+            destination.CpuParkEagerly = source.CpuParkEagerly;
+        }
+
+        // Index 0 of both core parking dropdowns is "Windows decides" (null); the rest follow the choice arrays.
+        private void PopulateCoreParkingChoices()
+        {
+            bool wasUpdating = _isUpdatingUi;
+            _isUpdatingUi = true;
+            try
+            {
+                Fill(DropdownMinUnparkedCores, WindowsProcessorPolicy.MinUnparkedCoresChoices, 100, "Core_Parking_All_Unparked");
+                Fill(DropdownMaxUnparkedCores, WindowsProcessorPolicy.MaxUnparkedCoresChoices, 100, "Core_Parking_No_Limit");
+            }
+            finally
+            {
+                _isUpdatingUi = wasUpdating;
+            }
+
+            static void Fill(SettingDropdownRow? row, int[] choices, int specialValue, string specialKey)
+            {
+                if (row == null) return;
+                int selected = row.SelectedIndex;
+                var items = new List<string> { Services.LocalizationService.Get("Windows_Decides") };
+                foreach (int percent in choices)
+                {
+                    items.Add(percent == specialValue
+                        ? Services.LocalizationService.Format(specialKey, percent)
+                        : $"{percent}%");
+                }
+                row.ItemsSource = items;
+                if (selected >= 0 && selected < items.Count)
+                    row.SelectedIndex = selected;
+            }
+        }
+
+        private void LoadCoreParkingRows()
+        {
+            bool wasUpdating = _isUpdatingUi;
+            _isUpdatingUi = true;
+            try
+            {
+                if (SwitchApplyCoreParking != null)
+                    SwitchApplyCoreParking.IsChecked = Draft.ApplyCoreParking;
+                if (DropdownMinUnparkedCores != null)
+                    DropdownMinUnparkedCores.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.MinUnparkedCoresChoices, Draft.CpuMinUnparkedCoresPercent);
+                if (DropdownMaxUnparkedCores != null)
+                    DropdownMaxUnparkedCores.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.MaxUnparkedCoresChoices, Draft.CpuMaxUnparkedCoresPercent);
+                if (SwitchParkEagerly != null)
+                    SwitchParkEagerly.IsChecked = Draft.CpuParkEagerly == true;
+            }
+            finally
+            {
+                _isUpdatingUi = wasUpdating;
+            }
+
+            static int ChoiceIndex(int[] choices, int? percent) =>
+                percent is int p && Array.IndexOf(choices, p) is int i and >= 0 ? i + 1 : 0;
+        }
+
+        /// <summary>RTX Guard is saved (and applied to the active mode) right away, not with Apply / Save.</summary>
+        private void RtxGuard_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isUpdatingUi || DataContext is not MainViewModel vm) return;
+            vm.SetRtxGuardForModeIndex(_selectedModeIndex, SwitchRtxGuard?.IsChecked == true);
+        }
+
+        private void CoreParking_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex)) return;
+            Draft.CpuMinUnparkedCoresPercent = ChoiceValue(WindowsProcessorPolicy.MinUnparkedCoresChoices, DropdownMinUnparkedCores?.SelectedIndex ?? 0);
+            Draft.CpuMaxUnparkedCoresPercent = ChoiceValue(WindowsProcessorPolicy.MaxUnparkedCoresChoices, DropdownMaxUnparkedCores?.SelectedIndex ?? 0);
+            Draft.CpuParkEagerly = SwitchParkEagerly?.IsChecked == true ? true : null;
+
+            // Windows can't keep more cores unparked than it is allowed to unpark: lower the minimum to match.
+            if (Draft.CpuMinUnparkedCoresPercent > Draft.CpuMaxUnparkedCoresPercent)
+            {
+                Draft.CpuMinUnparkedCoresPercent = Draft.CpuMaxUnparkedCoresPercent;
+                LoadCoreParkingRows();
+            }
+            UpdateActionButtonsEnabled();
+
+            static int? ChoiceValue(int[] choices, int index) =>
+                index >= 1 && index <= choices.Length ? choices[index - 1] : null;
         }
 
         private void HandleFreqDraft(SettingSliderRow? row, double newValue)

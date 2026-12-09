@@ -132,17 +132,25 @@ public partial class MainViewModel
         draft.ApplyCpuProcessorPolicy = saved.ApplyCpuProcessorPolicy;
         draft.CpuPCoreMaxFrequencyMhz = saved.CpuPCoreMaxFrequencyMhz;
         draft.CpuECoreMaxFrequencyMhz = saved.CpuECoreMaxFrequencyMhz;
+        draft.ApplyCoreParking = saved.ApplyCoreParking;
+        draft.CpuMinUnparkedCoresPercent = saved.CpuMinUnparkedCoresPercent;
+        draft.CpuMaxUnparkedCoresPercent = saved.CpuMaxUnparkedCoresPercent;
+        draft.CpuParkEagerly = saved.CpuParkEagerly;
     }
 
     internal static ProcessorPolicyRequest BuildProcessorPolicyRequest(ModeTuningConfig profile, bool includeBoost = true)
     {
         int? boost = includeBoost && profile.ApplyCpuBoost ? profile.EffectiveCpuBoostMode : null;
-        bool applyEnabled = profile.ApplyCpuProcessorPolicy || boost.HasValue;
+        bool parking = profile.ApplyCoreParking;
+        bool applyEnabled = profile.ApplyCpuProcessorPolicy || boost.HasValue || parking;
         return new(
             ApplyEnabled: applyEnabled,
             PCoreMaxFrequencyMhz: profile.ApplyCpuProcessorPolicy ? profile.CpuPCoreMaxFrequencyMhz : null,
             ECoreMaxFrequencyMhz: profile.ApplyCpuProcessorPolicy ? profile.CpuECoreMaxFrequencyMhz : null,
-            BoostMode: boost);
+            BoostMode: boost,
+            MinUnparkedCoresPercent: parking ? profile.CpuMinUnparkedCoresPercent : null,
+            MaxUnparkedCoresPercent: parking ? profile.CpuMaxUnparkedCoresPercent : null,
+            ParkEagerly: parking && profile.CpuParkEagerly == true);
     }
 
     internal ProcessorPolicyBaselineInfo ReadProcessorPolicyBaseline()
@@ -268,11 +276,11 @@ public partial class MainViewModel
 
     internal async Task ApplyStartupCpuProcessorPolicyIfCurrentAsync(byte mode)
     {
-        if (_disposed || _exclusiveGameSession?.IsActive == true || ActivePowerMode != mode)
+        if (_disposed || ActivePowerMode != mode)
             return;
         await ApplyCpuProcessorPolicyForModeAsync(
             mode,
-            () => !_disposed && _exclusiveGameSession?.IsActive != true && ActivePowerMode == mode);
+            () => !_disposed && ActivePowerMode == mode);
     }
 
     internal Task<bool> ApplyProcessorPolicyDraftAsync(ModeTuningConfig draft)

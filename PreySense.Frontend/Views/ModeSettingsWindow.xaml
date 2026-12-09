@@ -211,6 +211,47 @@
                                                    TextWrapping="Wrap"/>
                                     </Border>
                                 </StackPanel>
+
+                                <!-- CORE PARKING -->
+                                <StackPanel x:Name="BorderCoreParking">
+                                    <Separator/>
+                                    <Grid Margin="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <controls:ThemedIcon Data="{StaticResource Lucide.CircuitBoard}" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Translate Core_Parking}" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                        </StackPanel>
+                                        <controls:RectangularSwitch x:Name="SwitchApplyCoreParking" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="EnableCoreParking"
+                                            AutomationProperties.Name="{loc:Translate Core_Parking}"
+                                            Checked="ApplyLimitsToggle_Changed" Unchecked="ApplyLimitsToggle_Changed"/>
+                                    </Grid>
+
+                                    <StackPanel x:Name="CoreParkingPanel" Margin="0,6,0,0" services:Motion.Reveal="True"
+                                                Visibility="{Binding IsChecked, ElementName=SwitchApplyCoreParking, Converter={StaticResource BoolToVis}}">
+                                        <controls:SettingDropdownRow x:Name="DropdownMinUnparkedCores" Title="{loc:Translate Min_Unparked_Cores}" DropdownMinWidth="160"
+                                            InputAutomationId="Tuning.DropdownMinUnparkedCores"/>
+                                        <controls:SettingDropdownRow x:Name="DropdownMaxUnparkedCores" Title="{loc:Translate Max_Unparked_Cores}" DropdownMinWidth="160"
+                                            InputAutomationId="Tuning.DropdownMaxUnparkedCores"/>
+                                        <Grid Margin="{StaticResource StandardRowMargin}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{loc:Translate Park_Cores_Eagerly}" Style="{DynamicResource SettingLabelStyle}" VerticalAlignment="Center"
+                                                       ToolTip="{loc:Translate Park_Cores_Eagerly_Tooltip}"/>
+                                            <controls:RectangularSwitch x:Name="SwitchParkEagerly" Grid.Column="1"
+                                                Width="56" Height="26" VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="Tuning.SwitchParkEagerly"
+                                                AutomationProperties.Name="{loc:Translate Park_Cores_Eagerly}"
+                                                Checked="CoreParking_Changed" Unchecked="CoreParking_Changed"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -254,6 +295,29 @@
                                                    TextWrapping="Wrap"/>
                                     </Border>
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- RTX GUARD (saved right away, per mode) -->
+                        <Border x:Name="BorderRtxGuard" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{StaticResource StandardSectionMargin}">
+                            <StackPanel>
+                                <Grid Margin="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:ThemedIcon Data="{StaticResource Lucide.ShieldCheck}" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Translate RTX_Guard}" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                    </StackPanel>
+                                    <controls:RectangularSwitch x:Name="SwitchRtxGuard" Grid.Column="1"
+                                        Width="56" Height="26" VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Tuning.SwitchRtxGuard"
+                                        AutomationProperties.Name="{loc:Translate RTX_Guard}"
+                                        Checked="RtxGuard_Changed" Unchecked="RtxGuard_Changed"/>
+                                </Grid>
+                                <TextBlock Text="{loc:Translate RTX_Guard_Hint}" Style="{DynamicResource SettingLabelStyle}"
+                                           TextWrapping="Wrap" Opacity="0.75" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
 

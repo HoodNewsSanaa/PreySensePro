@@ -155,6 +155,29 @@ namespace PreySense.Frontend.Views
             (Owner as MainWindow ?? Application.Current.MainWindow as MainWindow)?.QuitApplication();
         }
 
+        private void BatteryWidgetButton_Click(object sender, RoutedEventArgs e) => BatteryWidgetWindow.Toggle();
+
+        private void UndoRtxGuardMovedApps_Click(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.MainViewModel vm) return;
+            var apps = vm.RtxGuardMovedApps;
+            var dialog = new CustomModalDialog
+            {
+                Owner = this,
+                Title = Services.LocalizationService.WindowTitle("RTX_Guard"),
+                HeaderSubtitle = Services.LocalizationService.WindowSubtitle("RTX_Guard"),
+                Message = apps.Count == 0
+                    ? Services.LocalizationService.Get("RTX_Guard_Nothing_Moved")
+                    : Services.LocalizationService.Format("RTX_Guard_Undo_Confirm",
+                        string.Join(", ", apps.Select(ViewModels.MainViewModel.ShortAppName).Distinct())),
+                ConfirmText = Services.LocalizationService.Get(apps.Count == 0 ? "OK" : "RTX_Guard_Undo"),
+                CancelText = Services.LocalizationService.Get("Cancel"),
+                ShowCancelButton = apps.Count > 0
+            };
+            if (dialog.ShowDialog() == true && apps.Count > 0)
+                vm.UndoRtxGuardMovedApps();
+        }
+
         private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
         {
             if (_diagnosticsWindow is { IsLoaded: true } existing)

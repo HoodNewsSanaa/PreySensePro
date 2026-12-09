@@ -46,7 +46,6 @@ public partial class MainWindow
         if (_isExplicitExit) return;
         if (reason == DashboardShowReason.TrayActivation && _visibilitySession.IsOpening && IsVisible)
             return;
-        _flyoutCoordinator.PrepareShowGroupA(() => DismissQuickGaming(instant: true, restoreFocus: false));
 
         // Already visible and idle — activate only; do not replay entrance animation.
         if (!_visibilitySession.IsHidden && IsVisible && WindowState != WindowState.Minimized && !_visibilitySession.IsOpening
@@ -164,14 +163,12 @@ public partial class MainWindow
 
     internal void UpdateForegroundActivityTracking()
     {
-        bool shouldTrack = !_isExplicitExit && !_sessionResourcesDisposed && (IsVisible || _quickGamingWindow is not null);
+        bool shouldTrack = !_isExplicitExit && !_sessionResourcesDisposed && IsVisible;
         if (shouldTrack)
         {
             AttachVisibilityHooks();
             _windowActivityEvents ??= new PreySense.Core.Services.ForegroundWindowEvents(window =>
             {
-                bool? appForeground = IsApplicationForeground(window);
-                _quickGamingVisibilitySession.RecordForeground(appForeground);
                 // A queued notification can describe an HWND that already lost foreground.
                 // QueueAutoHide samples the current foreground before arming the dashboard.
                 QueueAutoHide();
@@ -284,7 +281,6 @@ public partial class MainWindow
         if (_isExplicitExit || AutoHideScope.IsSuppressed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
         long dashboardRevision = _visibilitySession.Revision;
-        long quickGamingRevision = _quickGamingVisibilitySession.Revision;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
             if (_isExplicitExit || AutoHideScope.IsSuppressed)
@@ -294,15 +290,6 @@ public partial class MainWindow
             // Internal focus (Settings, Tuning, dialogs, popups) must not dismiss flyouts.
             // Only an unrelated external foreground window triggers auto-hide.
             bool? preySenseForeground = IsApplicationForeground(foreground);
-
-            if (_quickGamingWindow is { } quickWindow && quickWindow.IsVisible
-                && _quickGamingVisibilitySession.CanAutoHide(quickGamingRevision))
-            {
-                if (preySenseForeground == true)
-                    _quickGamingVisibilitySession.RecordForeground(true);
-                else if (_quickGamingVisibilitySession.ShouldAutoHide(quickGamingRevision, preySenseForeground))
-                    DismissQuickGaming();
-            }
 
             if (!IsVisible || !_visibilitySession.CanAutoHide(dashboardRevision))
                 return;
@@ -388,7 +375,7 @@ public partial class MainWindow
         if (fg == hwnd) return;
 
         // Global hotkeys invoked while hidden in the tray must bypass Windows' background
-        // foreground-lock so QuickGamingWindow receives keyboard/controller focus immediately.
+        // foreground-lock so the window receives keyboard focus immediately.
         uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
         uint currentThread = GetCurrentThreadId();
         bool attached = fgThread != 0 && fgThread != currentThread && AttachThreadInput(fgThread, currentThread, true);

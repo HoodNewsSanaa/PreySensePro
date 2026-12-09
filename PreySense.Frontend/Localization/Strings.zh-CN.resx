@@ -1917,4 +1917,139 @@
   <data name="Temperature_Unit" xml:space="preserve">
     <value>温度单位</value>
   </data>
+  <data name="Core_Parking" xml:space="preserve">
+    <value>核心休眠</value>
+  </data>
+  <data name="Min_Unparked_Cores" xml:space="preserve">
+    <value>最少活动核心</value>
+  </data>
+  <data name="Max_Unparked_Cores" xml:space="preserve">
+    <value>最多活动核心</value>
+  </data>
+  <data name="Park_Cores_Eagerly" xml:space="preserve">
+    <value>积极休眠核心</value>
+  </data>
+  <data name="Park_Cores_Eagerly_Tooltip" xml:space="preserve">
+    <value>仅在持续负载时逐个唤醒核心，并快速休眠空闲核心。</value>
+  </data>
+  <data name="Windows_Decides" xml:space="preserve">
+    <value>由 Windows 决定</value>
+  </data>
+  <data name="Core_Parking_All_Unparked" xml:space="preserve">
+    <value>{0}%（全部活动）</value>
+  </data>
+  <data name="Core_Parking_No_Limit" xml:space="preserve">
+    <value>{0}%（不限制）</value>
+  </data>
+  <data name="Extras_Section" xml:space="preserve">
+    <value>附加功能</value>
+  </data>
+  <data name="Black_Screen_Hint" xml:space="preserve">
+    <value>按住 Predator 键可让所有屏幕变黑。按任意键、点击或移动鼠标即可恢复。</value>
+  </data>
+  <data name="Black_Screen_Keep_Awake" xml:space="preserve">
+    <value>黑屏时保持唤醒</value>
+  </data>
+  <data name="Black_Screen_Minutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="Battery_Widget" xml:space="preserve">
+    <value>电池小组件</value>
+  </data>
+  <data name="Battery_Widget_Toggle" xml:space="preserve">
+    <value>显示 / 隐藏</value>
+  </data>
+  <data name="Battery_Widget_Tooltip" xml:space="preserve">
+    <value>拖动以移动 · 双击切换详细程度 · 右键打开选项</value>
+  </data>
+  <data name="Battery_Widget_Reading" xml:space="preserve">
+    <value>正在读取电池…</value>
+  </data>
+  <data name="Battery_Widget_Average_Over" xml:space="preserve">
+    <value>平均时长</value>
+  </data>
+  <data name="Battery_Widget_Opacity" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="Battery_Widget_Show_Details" xml:space="preserve">
+    <value>显示详细信息</value>
+  </data>
+  <data name="Battery_Widget_Restart_Session" xml:space="preserve">
+    <value>重新开始电池会话</value>
+  </data>
+  <data name="Battery_Widget_Seconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="Battery_Widget_Minutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="Battery_Widget_No_Battery" xml:space="preserve">
+    <value>未找到电池</value>
+  </data>
+  <data name="Battery_Widget_Now_Avg" xml:space="preserve">
+    <value>当前 {0} W · 平均 {1} W</value>
+  </data>
+  <data name="Battery_Widget_Charging" xml:space="preserve">
+    <value>正在以 {0} W 充电</value>
+  </data>
+  <data name="Battery_Widget_Plugged_In" xml:space="preserve">
+    <value>已接通电源</value>
+  </data>
+  <data name="Battery_Widget_Idle" xml:space="preserve">
+    <value>空闲</value>
+  </data>
+  <data name="Battery_Widget_Time_Left" xml:space="preserve">
+    <value>剩余约 {0}（{1} 平均）</value>
+  </data>
+  <data name="Battery_Widget_Time_To_Full" xml:space="preserve">
+    <value>约 {0} 后充满</value>
+  </data>
+  <data name="Battery_Widget_Session" xml:space="preserve">
+    <value>已拔电 {0} · 已用 {1}（{2} Wh）· 峰值 {3} W</value>
+  </data>
+  <data name="Battery_Widget_Session_Pending" xml:space="preserve">
+    <value>拔下电源后开始电池会话</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Awake" xml:space="preserve">
+    <value>RTX 已唤醒</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Asleep" xml:space="preserve">
+    <value>RTX 休眠中</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Off" xml:space="preserve">
+    <value>RTX 已关闭（已禁用）</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Unknown" xml:space="preserve">
+    <value>RTX —</value>
+  </data>
+  <data name="Battery_Widget_Cycles" xml:space="preserve">
+    <value>{0} 次循环</value>
+  </data>
+  <data name="Battery_Widget_Capacity_Of_Design" xml:space="preserve">
+    <value>容量 {0} Wh / 设计 {1} Wh（{2}%）</value>
+  </data>
+  <data name="Battery_Widget_Capacity" xml:space="preserve">
+    <value>满电容量 {0} Wh</value>
+  </data>
+  <data name="RTX_Guard" xml:space="preserve">
+    <value>RTX Guard</value>
+  </data>
+  <data name="RTX_Guard_Hint" xml:space="preserve">
+    <value>此模式开启且屏幕由集成显卡驱动时：停止 NVIDIA 后台服务，关闭 RTX 的 HDMI 音频，并把唤醒 RTX 的应用设为“节能”。</value>
+  </data>
+  <data name="RTX_Guard_Moved_Apps" xml:space="preserve">
+    <value>RTX Guard：{0} 唤醒了 RTX，现已改用集成显卡。重启该应用即可完成切换。</value>
+  </data>
+  <data name="RTX_Guard_Undo_Moved" xml:space="preserve">
+    <value>已移出 RTX 的应用</value>
+  </data>
+  <data name="RTX_Guard_Undo" xml:space="preserve">
+    <value>撤销</value>
+  </data>
+  <data name="RTX_Guard_Nothing_Moved" xml:space="preserve">
+    <value>RTX Guard 尚未移动任何应用。</value>
+  </data>
+  <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
+    <value>要恢复这些应用自己的图形设置吗？{0}</value>
+  </data>
 </root>

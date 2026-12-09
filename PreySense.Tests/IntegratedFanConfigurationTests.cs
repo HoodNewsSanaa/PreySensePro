@@ -23,11 +23,6 @@ public class IntegratedFanConfigurationTests
                         { "CpuRiseC": 58, "GpuRiseC": 50, "CpuTargetRpm": 1750, "GpuTargetRpm": 1650 }
                       ]
                     }
-                  },
-                  "Games": {
-                    "Profiles": [
-                      { "DisplayName": "Stable game", "ExecutablePath": "game.exe", "ApplyFanOverride": true, "FanMode": 2 }
-                    ]
                   }
                 }
                 """);
@@ -56,9 +51,6 @@ public class IntegratedFanConfigurationTests
             var leadIn = reloaded.Fans.Balanced.NativeStages!.Single();
             Assert.AreEqual((1750, 1650, 58, 50),
                 (leadIn.CpuTargetRpm, leadIn.GpuTargetRpm, leadIn.CpuRiseC, leadIn.GpuRiseC));
-            var game = reloaded.Games.Profiles.Single();
-            Assert.IsTrue(game.ApplyFanOverride);
-            Assert.AreEqual(FanControlMode.Custom, game.FanMode);
         }
         finally { directory.Delete(recursive: true); }
     }

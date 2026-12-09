@@ -244,7 +244,6 @@ namespace PreySense.Frontend.ViewModels
 
             var tuningStartupTask = InitializeTuningAndSessionAsync();
             _ = ApplyStartupCpuProcessorPolicyAfterSessionAsync(tuningStartupTask);
-            InitializeGameMode();
             _ = InitializeLcdOverdriveAsync(_hw is MockHardwareService
                 ? null : PreySense.Core.Configuration.ConfigurationService.Instance);
             if (_hw is MockHardwareService)
@@ -347,7 +346,7 @@ namespace PreySense.Frontend.ViewModels
             if (ShouldIgnorePowerModeChange(mode)) return;
             bool confirmed = await Task.Run(() => _hw.TryGetPowerMode(out byte actual) && actual == mode);
             // A local selection or shutdown can happen while native readback is in flight.
-            if (!confirmed || ShouldIgnorePowerModeChange(mode) || _exclusiveGameSession?.IsActive == true) return;
+            if (!confirmed || ShouldIgnorePowerModeChange(mode)) return;
             if (IsHardwareTuningEnabled)
             {
                 // ApplyModeSwitchCoreAsync already calls RestoreFanMode after the switch.
@@ -385,8 +384,8 @@ namespace PreySense.Frontend.ViewModels
         {
             if (_disposed) return;
             // Save before the disposed guard suppresses persistence; lighting is drained below.
-            StopGameMode();
             PersistFinalSessionSettings();
+            StopRtxGuardForExit();
             SetMainWindowTelemetryVisible(false);
             SetRefreshRateUiActive(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.

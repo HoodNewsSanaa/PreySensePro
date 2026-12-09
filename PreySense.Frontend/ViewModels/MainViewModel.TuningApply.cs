@@ -184,6 +184,10 @@ public partial class MainViewModel
                 profile.ApplyCpuProcessorPolicy = false;
                 profile.CpuPCoreMaxFrequencyMhz = null;
                 profile.CpuECoreMaxFrequencyMhz = null;
+                profile.ApplyCoreParking = false;
+                profile.CpuMinUnparkedCoresPercent = null;
+                profile.CpuMaxUnparkedCoresPercent = null;
+                profile.CpuParkEagerly = null;
                 profile.GpuWatts = null;
                 profile.GpuPowerCapWatts = null;
                 profile.ApplyCpuLimits = false;

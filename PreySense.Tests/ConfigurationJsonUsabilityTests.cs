@@ -102,9 +102,8 @@ public class ConfigurationJsonUsabilityTests
     }
 
     [TestMethod]
-    public void PublicV333Configuration_RetainsAllPreferencesCurvesLightingGamesAndCredentials()
+    public void PublicV333Configuration_RetainsAllPreferencesCurvesAndLighting()
     {
-        string protectedKey = DpapiStringProtector.ProtectToBase64("v333-secret-key");
         File.WriteAllText(_path, JsonSerializer.Serialize(new
         {
             SchemaVersion = 4,
@@ -134,24 +133,6 @@ public class ConfigurationJsonUsabilityTests
                 PowerModeColors = new Dictionary<string, string> { ["05"] = "#AA11BB" },
                 Keyboard = new { Brightness = 45, BacklightTimeoutSeconds = 60, EffectTag = "MODE" }
             },
-            Games = new
-            {
-                SteamGridDbApiKeyProtected = protectedKey,
-                Profiles = new[]
-                {
-                    new
-                    {
-                        Id = "v333-fixture",
-                        DisplayName = "Fixture Game",
-                        ExecutablePath = @"C:\Games\fixture.exe",
-                        IsFavorite = true,
-                        Enabled = false,
-                        PowerMode = 4,
-                        ApplyFanOverride = true,
-                        FanMode = 2
-                    }
-                }
-            },
             HardwareProfiles = new { FixtureDevice = new { Capabilities = new[] { "FanTableRead" } } }
         }));
         using var service = new ConfigurationService(_path);
@@ -169,13 +150,6 @@ public class ConfigurationJsonUsabilityTests
         Assert.AreEqual("#AA11BB", config.Lighting.PowerModeColors["05"]);
         Assert.AreEqual(45, config.Lighting.Keyboard.Brightness);
         Assert.AreEqual(60, config.Lighting.Keyboard.BacklightTimeoutSeconds);
-        Assert.AreEqual("v333-secret-key", config.Games.SteamGridDbApiKey);
-        var game = config.Games.Profiles.Single();
-        Assert.AreEqual("Fixture Game", game.DisplayName);
-        Assert.IsTrue(game.IsFavorite);
-        Assert.IsFalse(game.Enabled);
-        Assert.AreEqual((byte)4, game.PowerMode);
-        Assert.IsTrue(game.ApplyFanOverride);
         service.Save(config);
         using var saved = JsonDocument.Parse(File.ReadAllText(_path));
         Assert.AreEqual("FanTableRead", saved.RootElement.GetProperty("HardwareProfiles")
@@ -252,16 +226,6 @@ public class ConfigurationJsonUsabilityTests
                   "CpuPl1Watts": 400,
                   "CpuPl2Watts": 350
                 }
-              },
-              "Games": {
-                "Profiles": [
-                  {
-                    "DisplayName": "Override Game",
-                    "ExecutablePath": "C:\\Games\\Override\\game.exe",
-                    "ApplyFanOverride": true,
-                    "FanMode": 2
-                  }
-                ]
               }
             }
             """);
@@ -276,8 +240,5 @@ public class ConfigurationJsonUsabilityTests
         Assert.AreEqual(1, config.Tuning.AdapterPowerPresetVersion);
         Assert.AreEqual(250, config.Tuning.Balanced.CpuPl1Watts!.Value);
         Assert.AreEqual(250, config.Tuning.Balanced.CpuPl2Watts!.Value);
-        var profile = config.Games.Profiles.Single();
-        Assert.IsTrue(profile.ApplyFanOverride);
-        Assert.AreEqual(Mode.FanControlMode.Custom, profile.FanMode);
     }
 }

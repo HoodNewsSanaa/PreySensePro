@@ -1917,4 +1917,139 @@
   <data name="Intel_EPO_Updating" xml:space="preserve">
     <value>Intel EPO अपडेट हो रहा है…</value>
   </data>
+  <data name="Core_Parking" xml:space="preserve">
+    <value>कोर पार्किंग</value>
+  </data>
+  <data name="Min_Unparked_Cores" xml:space="preserve">
+    <value>न्यूनतम सक्रिय कोर</value>
+  </data>
+  <data name="Max_Unparked_Cores" xml:space="preserve">
+    <value>अधिकतम सक्रिय कोर</value>
+  </data>
+  <data name="Park_Cores_Eagerly" xml:space="preserve">
+    <value>कोर जल्दी पार्क करें</value>
+  </data>
+  <data name="Park_Cores_Eagerly_Tooltip" xml:space="preserve">
+    <value>लगातार लोड पर ही कोर एक-एक करके चालू करता है, और खाली कोर जल्दी पार्क करता है।</value>
+  </data>
+  <data name="Windows_Decides" xml:space="preserve">
+    <value>Windows तय करे</value>
+  </data>
+  <data name="Core_Parking_All_Unparked" xml:space="preserve">
+    <value>{0}% (सभी सक्रिय)</value>
+  </data>
+  <data name="Core_Parking_No_Limit" xml:space="preserve">
+    <value>{0}% (कोई सीमा नहीं)</value>
+  </data>
+  <data name="Extras_Section" xml:space="preserve">
+    <value>अतिरिक्त</value>
+  </data>
+  <data name="Black_Screen_Hint" xml:space="preserve">
+    <value>सभी स्क्रीन काली करने के लिए Predator कुंजी दबाए रखें। कोई भी कुंजी, क्लिक या माउस हिलाने से वापस आ जाती है।</value>
+  </data>
+  <data name="Black_Screen_Keep_Awake" xml:space="preserve">
+    <value>काली स्क्रीन के दौरान जगाए रखें</value>
+  </data>
+  <data name="Black_Screen_Minutes" xml:space="preserve">
+    <value>{0} मिनट</value>
+  </data>
+  <data name="Battery_Widget" xml:space="preserve">
+    <value>बैटरी विजेट</value>
+  </data>
+  <data name="Battery_Widget_Toggle" xml:space="preserve">
+    <value>दिखाएँ / छिपाएँ</value>
+  </data>
+  <data name="Battery_Widget_Tooltip" xml:space="preserve">
+    <value>हिलाने के लिए खींचें · कम या ज़्यादा विवरण के लिए डबल-क्लिक · विकल्पों के लिए राइट-क्लिक</value>
+  </data>
+  <data name="Battery_Widget_Reading" xml:space="preserve">
+    <value>बैटरी पढ़ी जा रही है…</value>
+  </data>
+  <data name="Battery_Widget_Average_Over" xml:space="preserve">
+    <value>औसत अवधि</value>
+  </data>
+  <data name="Battery_Widget_Opacity" xml:space="preserve">
+    <value>अपारदर्शिता</value>
+  </data>
+  <data name="Battery_Widget_Show_Details" xml:space="preserve">
+    <value>विवरण दिखाएँ</value>
+  </data>
+  <data name="Battery_Widget_Restart_Session" xml:space="preserve">
+    <value>बैटरी सत्र फिर से शुरू करें</value>
+  </data>
+  <data name="Battery_Widget_Seconds" xml:space="preserve">
+    <value>{0} से</value>
+  </data>
+  <data name="Battery_Widget_Minutes" xml:space="preserve">
+    <value>{0} मि</value>
+  </data>
+  <data name="Battery_Widget_No_Battery" xml:space="preserve">
+    <value>कोई बैटरी नहीं मिली</value>
+  </data>
+  <data name="Battery_Widget_Now_Avg" xml:space="preserve">
+    <value>अभी {0} W · औसत {1} W</value>
+  </data>
+  <data name="Battery_Widget_Charging" xml:space="preserve">
+    <value>{0} W पर चार्ज हो रहा है</value>
+  </data>
+  <data name="Battery_Widget_Plugged_In" xml:space="preserve">
+    <value>प्लग इन</value>
+  </data>
+  <data name="Battery_Widget_Idle" xml:space="preserve">
+    <value>निष्क्रिय</value>
+  </data>
+  <data name="Battery_Widget_Time_Left" xml:space="preserve">
+    <value>~{0} बाकी ({1} औसत)</value>
+  </data>
+  <data name="Battery_Widget_Time_To_Full" xml:space="preserve">
+    <value>पूरा होने में ~{0}</value>
+  </data>
+  <data name="Battery_Widget_Session" xml:space="preserve">
+    <value>अनप्लग {0} · उपयोग {1} ({2} Wh) · अधिकतम {3} W</value>
+  </data>
+  <data name="Battery_Widget_Session_Pending" xml:space="preserve">
+    <value>अनप्लग करने पर बैटरी सत्र शुरू होता है</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Awake" xml:space="preserve">
+    <value>RTX जागा हुआ</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Asleep" xml:space="preserve">
+    <value>RTX सो रहा है</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Off" xml:space="preserve">
+    <value>RTX बंद (अक्षम)</value>
+  </data>
+  <data name="Battery_Widget_Rtx_Unknown" xml:space="preserve">
+    <value>RTX —</value>
+  </data>
+  <data name="Battery_Widget_Cycles" xml:space="preserve">
+    <value>{0} चक्र</value>
+  </data>
+  <data name="Battery_Widget_Capacity_Of_Design" xml:space="preserve">
+    <value>क्षमता {0} Wh / डिज़ाइन {1} Wh ({2}%)</value>
+  </data>
+  <data name="Battery_Widget_Capacity" xml:space="preserve">
+    <value>पूर्ण क्षमता {0} Wh</value>
+  </data>
+  <data name="RTX_Guard" xml:space="preserve">
+    <value>RTX Guard</value>
+  </data>
+  <data name="RTX_Guard_Hint" xml:space="preserve">
+    <value>यह मोड चालू होने और स्क्रीन इंटीग्रेटेड GPU पर होने पर: NVIDIA की बैकग्राउंड सेवाएँ रोकता है, RTX का HDMI ऑडियो बंद करता है, और RTX को जगाने वाले ऐप्स को पावर सेविंग पर सेट करता है।</value>
+  </data>
+  <data name="RTX_Guard_Moved_Apps" xml:space="preserve">
+    <value>RTX Guard: {0} ने RTX को जगाया और अब इंटीग्रेटेड GPU का उपयोग करता है। इसे पूरा करने के लिए ऐप फिर से शुरू करें।</value>
+  </data>
+  <data name="RTX_Guard_Undo_Moved" xml:space="preserve">
+    <value>RTX से हटाए गए ऐप्स</value>
+  </data>
+  <data name="RTX_Guard_Undo" xml:space="preserve">
+    <value>पूर्ववत करें</value>
+  </data>
+  <data name="RTX_Guard_Nothing_Moved" xml:space="preserve">
+    <value>RTX Guard ने कोई ऐप नहीं हटाया है।</value>
+  </data>
+  <data name="RTX_Guard_Undo_Confirm" xml:space="preserve">
+    <value>इन ऐप्स की अपनी ग्राफ़िक्स सेटिंग वापस दें? {0}</value>
+  </data>
 </root>

@@ -148,6 +148,31 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Section: Predator key long press and battery widget -->
+                    <Border Style="{StaticResource OriginalSectionPanelStyle}">
+                        <StackPanel>
+                            <Grid Style="{StaticResource OriginalSectionTitlePanelStyle}">
+                                <TextBlock Text="{loc:Translate Extras_Section}" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                            </Grid>
+                            <TextBlock Text="{loc:Translate Black_Screen_Hint}" Style="{DynamicResource SettingLabelStyle}"
+                                       TextWrapping="Wrap" Opacity="0.75" Margin="0,0,0,6"/>
+                            <controls:SettingDropdownRow Title="{loc:Translate Black_Screen_Keep_Awake}"
+                                                         ItemsSource="{Binding BlackScreenKeepAwakeChoiceNames}"
+                                                         SelectedIndex="{Binding BlackScreenKeepAwakeIndex, Mode=TwoWay}"
+                                                         DropdownWidth="NaN"
+                                                         DropdownMinWidth="160"
+                                                         InputAutomationId="Settings.BlackScreenKeepAwake"/>
+                            <controls:SettingActionRow Title="{loc:Translate RTX_Guard_Undo_Moved}"
+                                                       ActionText="{loc:Translate RTX_Guard_Undo}"
+                                                       Click="UndoRtxGuardMovedApps_Click"
+                                                       AutomationProperties.AutomationId="Settings.UndoRtxGuardMovedApps"/>
+                            <controls:SettingActionRow Title="{loc:Translate Battery_Widget}"
+                                                       ActionText="{loc:Translate Battery_Widget_Toggle}"
+                                                       Click="BatteryWidgetButton_Click"
+                                                       AutomationProperties.AutomationId="Settings.BatteryWidget"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Section: Hardware Diagnostics -->
                     <Border Style="{StaticResource OriginalSectionPanelStyle}" Margin="0">
                         <controls:SettingActionRow x:Name="BtnHardwareDiagnostics"

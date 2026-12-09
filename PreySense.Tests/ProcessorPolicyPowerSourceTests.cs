@@ -163,7 +163,6 @@ public class ProcessorPolicyPowerSourceTests
         {
             cfg.Session.AcPowerMode = acMode;
             cfg.Session.BatteryPowerMode = batteryMode;
-            cfg.Games.Profiles.Clear();
         });
 
         var hw = new RecordingHardwareService
@@ -452,99 +451,4 @@ public class ProcessorPolicyPowerSourceTests
         }
     }
 
-    [TestMethod]
-    [DataRow((byte)0x01)] // AC profile differs from game mode (0x04)
-    [DataRow((byte)0x04)] // AC profile matches game mode (0x04)
-    public async Task ExclusiveGameSession_PreservesGameModeOnAc_AndYieldsOnBattery_WithOverlayOrdering(byte acProfileMode)
-    {
-        var (vm, hw, store, config, original) = CreateFixture(acMode: acProfileMode, batteryMode: 0x06);
-        try
-        {
-            config.Tuning.Performance.ApplyCpuProcessorPolicy = true;
-            config.Tuning.Performance.CpuPCoreMaxFrequencyMhz = 4900;
-            config.Tuning.Eco.ApplyCpuProcessorPolicy = true;
-            config.Tuning.Eco.CpuPCoreMaxFrequencyMhz = 3100;
-            config.Tuning.Balanced.ApplyCpuProcessorPolicy = true;
-            config.Tuning.Balanced.CpuPCoreMaxFrequencyMhz = 4400;
-
-            vm.DriverTuningExecutor = _ => new(true, "ok");
-            vm.WindowsPowerPolicyApplier = async (mode, source) =>
-            {
-                store.BeginOverlaySwitch();
-                try
-                {
-                    store.RecordEvent($"overlay-start:{mode}:{source}");
-                    await Task.Delay(25);
-                    store.EffectiveOverlay = source == PowerSourceKind.Battery ? BatteryOverlay : AcOverlay;
-                    store.RecordEvent($"overlay-end:{mode}:{source}");
-                }
-                finally { store.EndOverlaySwitch(); }
-            };
-
-            var game = new GameProfile
-            {
-                ExecutablePath = "game.exe",
-                PowerMode = 0x04,
-                Enabled = true,
-                ApplyCpuLimits = false,
-                ApplyGpuLimits = false,
-                ApplyFanOverride = false
-            };
-
-            Assert.IsTrue(await vm.StartExclusiveGameSessionAsync(game, new GameLaunchContext(4321, null, null)));
-            Assert.IsTrue(vm.IsExclusiveGameSessionActive);
-            Assert.AreEqual((byte)0x04, vm.ActivePowerMode);
-
-            // AC transition during an active game must preserve the game's mode (0x04)
-            // and apply Windows overlay before processor policy.
-            store.Events.Clear();
-            store.Writes.Clear();
-            store.EffectiveOverlay = BatteryOverlay;
-            config.Tuning.Performance.CpuPCoreMaxFrequencyMhz = 4700;
-            hw.SetCalls.Clear();
-            hw.PowerSource = PowerSourceKind.Ac;
-            TriggerTransition(vm, PowerSourceKind.Ac);
-            await vm.LastPowerSourceTransitionTask;
-
-            Assert.AreEqual(0, store.ConcurrentOverlapCount);
-            Assert.IsTrue(vm.IsExclusiveGameSessionActive);
-            Assert.AreEqual((byte)0x04, vm.ActivePowerMode);
-            Assert.IsEmpty(hw.SetCalls, "AC transition must not override active game's power mode.");
-
-            int acOverlayStart = store.Events.IndexOf("overlay-start:4:Ac");
-            int acOverlayEnd = store.Events.IndexOf("overlay-end:4:Ac");
-            int acRead = store.Events.IndexOf("read-overlay:ac-overlay");
-            int acWrite = store.Events.IndexOf("write:ac-overlay:4700");
-            Assert.IsGreaterThanOrEqualTo(0, acOverlayStart);
-            Assert.IsGreaterThan(acOverlayStart, acOverlayEnd);
-            Assert.IsGreaterThan(acOverlayEnd, acRead);
-            Assert.IsGreaterThan(acRead, acWrite);
-
-            // Battery transition must end the game session, switch to Battery profile (Eco 0x06),
-            // and apply Battery overlay before Eco processor policy.
-            store.Events.Clear();
-            store.Writes.Clear();
-            hw.PowerSource = PowerSourceKind.Battery;
-            TriggerTransition(vm, PowerSourceKind.Battery);
-            await vm.LastPowerSourceTransitionTask;
-
-            Assert.AreEqual(0, store.ConcurrentOverlapCount);
-            Assert.IsFalse(vm.IsExclusiveGameSessionActive);
-            Assert.AreEqual((byte)0x06, vm.ActivePowerMode);
-            Assert.AreEqual((byte)0x06, hw.CurrentPowerMode);
-
-            int dcOverlayStart = store.Events.IndexOf("overlay-start:6:Battery");
-            int dcOverlayEnd = store.Events.IndexOf("overlay-end:6:Battery");
-            int dcRead = store.Events.FindIndex(dcOverlayEnd + 1, e => e == "read-overlay:dc-overlay");
-            int dcWrite = store.Events.IndexOf("write:dc-overlay:3100");
-            Assert.IsGreaterThanOrEqualTo(0, dcOverlayStart);
-            Assert.IsGreaterThan(dcOverlayStart, dcOverlayEnd);
-            Assert.IsGreaterThan(dcOverlayEnd, dcRead);
-            Assert.IsGreaterThan(dcRead, dcWrite);
-        }
-        finally
-        {
-            DisposeFixture(vm, original);
-        }
-    }
 }

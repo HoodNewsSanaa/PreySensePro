@@ -933,27 +933,7 @@ public static class UpdateCheckService
         _inFlightDownload = null;
     }
 
-    private static bool IsGameSessionActive()
-    {
-        if (TestIsGameSessionActiveProvider is { } provider)
-            return provider();
-        var app = Application.Current;
-        if (app is null)
-            return false;
-        var dispatcher = app.Dispatcher;
-        if (dispatcher.CheckAccess())
-        {
-            return app.MainWindow is MainWindow main &&
-                   main.DataContext is ViewModels.MainViewModel vm &&
-                   vm.IsExclusiveGameSessionActive;
-        }
-        if (dispatcher.HasShutdownStarted)
-            return false;
-        return dispatcher.Invoke(() =>
-            app.MainWindow is MainWindow main &&
-            main.DataContext is ViewModels.MainViewModel vm &&
-            vm.IsExclusiveGameSessionActive);
-    }
+    private static bool IsGameSessionActive() => TestIsGameSessionActiveProvider?.Invoke() ?? false;
 
     internal static string BuildPortableReplaceScript(int pid, string sourceExe, string targetExe, string digest, bool inline = false)
     {

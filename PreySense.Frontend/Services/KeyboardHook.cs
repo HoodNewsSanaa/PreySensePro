@@ -23,6 +23,18 @@ namespace PreySense.Frontend.Services
         private readonly Action? _onModeKeyPressed;
         private readonly Action<int>? _onBrightnessDelta;
         private readonly Action? _onPredatorGPressed;
+        private readonly Action? _onPredatorLongPress;
+
+        /// <summary>Holding the Predator/Nitro key this long (alone) is a long press instead of a tap.</summary>
+        internal const long PredatorLongPressMs = 300;
+        internal static bool IsPredatorLongPress(long downTick, long upTick) => upTick - downTick >= PredatorLongPressMs;
+
+        // The long press fires from a timer while the key is still held, so it doesn't wait for the release.
+        // _predatorPressId changes on every press and release; a timer started for an older press does nothing.
+        private System.Threading.Timer? _longPressTimer;
+        private int _predatorPressId;
+        private int _longPressTimerPressId;
+        private volatile bool _longPressFired;
         private readonly HidModeKeyWatcher.DashboardActivationDeduplicator? _dashboardDeduplicator;
         private readonly HotkeyCoordinator? _hotkeyCoordinator;
         private bool _gDown;
@@ -51,8 +63,9 @@ namespace PreySense.Frontend.Services
             Action? onModeKeyPressed = null,
             Action<int>? onBrightnessDelta = null,
             Action? onPredatorGPressed = null,
-            HidModeKeyWatcher.DashboardActivationDeduplicator? dashboardDeduplicator = null)
-            : this(onPredatorSensePressed, onPredatorNumberPressed, onPredatorRPressed, onModeKeyPressed, onBrightnessDelta, onPredatorGPressed, startHook: true, dashboardDeduplicator ?? HidModeKeyWatcher.DashboardActivationDeduplicator.Shared, HotkeyCoordinator.Shared)
+            HidModeKeyWatcher.DashboardActivationDeduplicator? dashboardDeduplicator = null,
+            Action? onPredatorLongPress = null)
+            : this(onPredatorSensePressed, onPredatorNumberPressed, onPredatorRPressed, onModeKeyPressed, onBrightnessDelta, onPredatorGPressed, startHook: true, dashboardDeduplicator ?? HidModeKeyWatcher.DashboardActivationDeduplicator.Shared, HotkeyCoordinator.Shared, onPredatorLongPress)
         {
         }
 
@@ -65,7 +78,8 @@ namespace PreySense.Frontend.Services
             Action? onPredatorGPressed,
             bool startHook,
             HidModeKeyWatcher.DashboardActivationDeduplicator? dashboardDeduplicator = null,
-            HotkeyCoordinator? hotkeyCoordinator = null)
+            HotkeyCoordinator? hotkeyCoordinator = null,
+            Action? onPredatorLongPress = null)
         {
             _onPredatorSensePressed = onPredatorSensePressed ?? throw new ArgumentNullException(nameof(onPredatorSensePressed));
             _onPredatorNumberPressed = onPredatorNumberPressed;
@@ -73,6 +87,7 @@ namespace PreySense.Frontend.Services
             _onModeKeyPressed = onModeKeyPressed;
             _onBrightnessDelta = onBrightnessDelta;
             _onPredatorGPressed = onPredatorGPressed;
+            _onPredatorLongPress = onPredatorLongPress;
             _dashboardDeduplicator = dashboardDeduplicator;
             _hotkeyCoordinator = hotkeyCoordinator;
             _proc = HookCallback;
@@ -193,6 +208,8 @@ namespace PreySense.Frontend.Services
                 now - _predatorDownTick > HidModeKeyWatcher.DashboardActivationDeduplicator.KeyboardHoldTimeoutMs)
             {
                 _dashboardDeduplicator?.CancelKeyboardPress();
+                Interlocked.Increment(ref _predatorPressId);
+                _longPressFired = false;
                 _isPredatorKeyPressed = false;
                 _predatorUsedInCombo = false;
                 _predatorRComboDown = false;
@@ -259,14 +276,29 @@ namespace PreySense.Frontend.Services
                         _predatorDownTick = now;
                         _predatorUsedInCombo = false;
                         _predatorGUsed = false;
+                        _longPressFired = false;
                         _dashboardDeduplicator?.KeyboardPressed(now);
+                        StartLongPressTimer();
                     }
                 }
                 else if (isKeyUp)
                 {
                     if (_isPredatorKeyPressed)
                     {
+                        Interlocked.Increment(ref _predatorPressId);
                         bool tap = !_predatorUsedInCombo && !_suppressPredatorReleaseAction && !_predatorGUsed;
+                        if (_longPressFired)
+                        {
+                            tap = false;
+                        }
+                        else if (tap && _onPredatorLongPress != null && IsPredatorLongPress(_predatorDownTick, now))
+                        {
+                            // The timer didn't get to it (or isn't running in tests): the release decides.
+                            tap = false;
+                            PreySense.AppLogger.Debug(() => "KeyboardHook: Predator/Nitro key long press (on release).");
+                            SafeInvoke(_onPredatorLongPress);
+                        }
+                        // A long press is not a tap, so the HID copy of this press doesn't open the Dashboard either.
                         if (_dashboardDeduplicator?.KeyboardReleased(now, tap) ?? tap)
                         {
                             PreySense.AppLogger.Debug(() => $"KeyboardHook: Predator/Nitro key tap (vk=0x{vkCode:X2}, scan=0x{scanCode:X2}) -> Dashboard.");
@@ -278,6 +310,7 @@ namespace PreySense.Frontend.Services
                         }
                     }
                     _isPredatorKeyPressed = false;
+                    _longPressFired = false;
                     _predatorUsedInCombo = false;
                     _predatorRComboDown = false;
                     _predatorGUsed = false;
@@ -437,10 +470,37 @@ namespace PreySense.Frontend.Services
 
         #endregion
 
+        private void StartLongPressTimer()
+        {
+            if (_onPredatorLongPress == null)
+                return;
+            int pressId = Interlocked.Increment(ref _predatorPressId);
+            Volatile.Write(ref _longPressTimerPressId, pressId);
+            _longPressTimer ??= new System.Threading.Timer(_ => OnLongPressTimer(), null, Timeout.Infinite, Timeout.Infinite);
+            _longPressTimer.Change(PredatorLongPressMs, Timeout.Infinite);
+        }
+
+        private void OnLongPressTimer()
+        {
+            if (_isDisposed || _onPredatorLongPress == null)
+                return;
+            // Still the same press, still held, and not part of a combo (Predator+number, +R, +G).
+            if (Volatile.Read(ref _predatorPressId) != Volatile.Read(ref _longPressTimerPressId) ||
+                !_isPredatorKeyPressed || _predatorUsedInCombo || _predatorGUsed || _suppressPredatorReleaseAction ||
+                _longPressFired)
+            {
+                return;
+            }
+            _longPressFired = true;
+            PreySense.AppLogger.Debug(() => "KeyboardHook: Predator/Nitro key long press -> black screen.");
+            SafeInvoke(_onPredatorLongPress);
+        }
+
         public void Dispose()
         {
             if (_isDisposed) return;
             _isDisposed = true;
+            _longPressTimer?.Dispose();
 
             if (_hookThreadId != 0)
                 PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);

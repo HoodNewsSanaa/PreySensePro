@@ -929,9 +929,6 @@ public partial class MainViewModel
                 _zpcObservedFactoryTables[mode] = zpcFactory;
 
             var profile = LoadFanProfile(mode);
-            var (gameActive, applyOverride, overrideMode) = GetActiveGameFanOverride();
-            if (gameActive && applyOverride)
-                profile.ControlMode = overrideMode;
             ApplyRunningFanProfile(mode, profile);
         }
     }

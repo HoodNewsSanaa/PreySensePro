@@ -302,7 +302,6 @@ namespace PreySense.Tests
                             cfg.Session.ActivePowerMode = 1;
                             cfg.Session.AcPowerMode = 1;
                             cfg.Session.BatteryPowerMode = 6;
-                            cfg.Games.Profiles.Clear();
                         });
 
                         var hw = new RecordingModeHardware();

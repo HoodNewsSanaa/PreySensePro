@@ -244,7 +244,7 @@ namespace PreySense.Frontend.ViewModels
                 string s when byte.TryParse(s, out byte parsed) => parsed,
                 _ => 0xFF
             };
-            if (_exclusiveGameSession?.IsActive == true || !IsModeAvailable(mode)) return;
+            if (!IsModeAvailable(mode)) return;
             if (mode == PeekPendingOrActiveMode())
             {
                 if (await Task.Run(() => _hw.TryGetPowerMode(out byte live) && live == mode))
@@ -296,10 +296,7 @@ namespace PreySense.Frontend.ViewModels
 
         private Task<bool> ApplyManualModeAsync(byte mode)
         {
-            // The caller holds the mode gate. Game transitions acquire their session gate first.
-            // Never wait for the session gate here, since this would invert the ordering.
-            if (_exclusiveGameSession?.IsActive == true)
-                return Task.FromResult(false);
+            // The caller holds the mode gate.
             return ApplyAndRememberAsync();
 
             async Task<bool> ApplyAndRememberAsync()
@@ -618,8 +615,7 @@ namespace PreySense.Frontend.ViewModels
                     ? ProfileManager.SourceProfileMode(AcPowerModeIndex)
                     : (byte)0x01);
             byte mode = ProfileManager.ResolveFallbackMode(requested, SupportedPowerModes, source);
-            bool sameMode = PeekPendingOrActiveMode() == mode &&
-                !(source == PowerSourceKind.Battery && _exclusiveGameSession?.IsActive == true);
+            bool sameMode = PeekPendingOrActiveMode() == mode;
             if (!sameMode)
                 CancelPendingModeSwitch();
 
@@ -630,13 +626,7 @@ namespace PreySense.Frontend.ViewModels
         {
             try
             {
-                if (_exclusiveGameSession is null)
-                {
-                    await ExecuteSourceTransitionAsync(source, mode, sameMode);
-                    return;
-                }
-
-                await _exclusiveGameSession.ExecuteAsync(() => ExecuteSourceTransitionAsync(source, mode, sameMode));
+                await ExecuteSourceTransitionAsync(source, mode, sameMode);
             }
             catch (Exception ex) { AppLogger.Error($"Power source transition failed: {ex.Message}"); }
         }
@@ -645,33 +635,6 @@ namespace PreySense.Frontend.ViewModels
         {
             if (_disposed || source != _currentPowerSource)
                 return false;
-
-            if (_exclusiveGameSession?.IsActive == true)
-            {
-                if (source != PowerSourceKind.Battery)
-                {
-                    if (!await TryEnterModeSwitchGateAsync())
-                        return false;
-                    try
-                    {
-                        if (_disposed || source != _currentPowerSource)
-                            return false;
-                        await ApplyWindowsPowerPolicyAsync(ActivePowerMode);
-                        if (_disposed || source != _currentPowerSource)
-                            return false;
-                        await ApplyCpuProcessorPolicyForModeAsync(ActivePowerMode);
-                    }
-                    finally { ExitModeSwitchGate(); }
-                    return false;
-                }
-
-                bool restored = await RestoreGlobalTuningSnapshotAsync(endSession: true, CancellationToken.None);
-                if (!restored && IsModeAvailable(ActivePowerMode))
-                    return false;
-                // An incompatible AC-only mode must still yield to the battery profile.
-                // The session keeps its restoration state if cleanup failed.
-                sameMode = false;
-            }
 
             if (!sameMode)
                 return source == _currentPowerSource && await ApplyModeSwitchAsync(mode);
@@ -697,8 +660,7 @@ namespace PreySense.Frontend.ViewModels
 
             if (_disposed || source != _currentPowerSource)
                 return false;
-            if (_exclusiveGameSession?.IsActive != true)
-                await ReconcileGpuPowerCapForSourceAsync(source, mode);
+            await ReconcileGpuPowerCapForSourceAsync(source, mode);
             return true;
         }
 

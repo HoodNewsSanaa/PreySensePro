@@ -626,7 +626,18 @@ namespace PreySense.Frontend.ViewModels
         {
             attempts = Math.Max(1, attempts);
             if (_hw is ProductionHardwareService)
-                return await Task.Run(() => NvidiaDdsService.Instance.SwitchMode(mode, attempts, delayMs)).ConfigureAwait(false);
+            {
+                // RTX Guard: NVIDIA's display switching needs the services the guard stopped.
+                bool resumed = await Task.Run(ResumeNvidiaServicesForSwitch).ConfigureAwait(false);
+                try
+                {
+                    return await Task.Run(() => NvidiaDdsService.Instance.SwitchMode(mode, attempts, delayMs)).ConfigureAwait(false);
+                }
+                finally
+                {
+                    PauseNvidiaServicesAfterSwitch(resumed);
+                }
+            }
 
             var result = await Task.Run(() => _hw.SetDdsMode(mode)).ConfigureAwait(false);
             DdsStatus? status = await Task.Run(_hw.GetDdsStatus).ConfigureAwait(false);
