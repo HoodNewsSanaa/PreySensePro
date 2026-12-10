@@ -374,8 +374,12 @@ public partial class MainViewModel
 
     // ---- Moving the apps found on the RTX ----
 
-    /// <summary>Moves the apps behind these processes to Power saving. Returns what moved and what was left alone.</summary>
-    private (List<string> Moved, List<string> LeftAlone) MoveAppsToIntegrated(IEnumerable<int> pids)
+    /// <summary>
+    /// Moves the apps behind these processes to Power saving. Returns what moved and what was left alone. With
+    /// <paramref name="overrideHighPerformance"/> (the Move off RTX button) apps set to High performance are switched
+    /// too, even while RTX Guard isn't overriding them.
+    /// </summary>
+    private (List<string> Moved, List<string> LeftAlone) MoveAppsToIntegrated(IEnumerable<int> pids, bool overrideHighPerformance = false)
     {
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         var caught = new List<string>();
@@ -404,7 +408,7 @@ public partial class MainViewModel
                 AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was on the RTX; set to Power saving.");
             }
             // It had a choice of its own: switched only if that was High performance and the guard is on.
-            else if (TryOverrideCaughtApp(entry)) moved.Add(entry);
+            else if (TryOverrideCaughtApp(entry, overrideHighPerformance)) moved.Add(entry);
             else leftAlone.Add(entry);
         }
         // Apps often draw through helper programs (a launcher's browser, Chromium's GPU process). Running programs
@@ -485,14 +489,20 @@ public partial class MainViewModel
             + string.Join(", ", done.Select(app => ShortAppName(app.Key))));
     }
 
-    /// <summary>An app caught on the RTX already had a choice of its own: switch it too if that is High performance.</summary>
-    private bool TryOverrideCaughtApp(string entry)
+    /// <summary>
+    /// An app caught on the RTX already had a choice of its own: switch it too if that is High performance. While the
+    /// guard is overriding, the user's choice comes back when the guard ends. A <paramref name="force"/>d switch (the
+    /// Move off RTX button, pressed on purpose) stays: the user can set it back in Windows' graphics settings.
+    /// </summary>
+    private bool TryOverrideCaughtApp(string entry, bool force = false)
     {
-        if (_highPerformanceOverridden != true) return false;
+        bool guardOverriding = _highPerformanceOverridden == true;
+        if (!guardOverriding && !force) return false;
         if (!RtxGuard.HighPerformanceApps().TryGetValue(entry, out string? original)) return false;
         if (!RtxGuard.OverrideToPowerSaving(entry, original)) return false;
-        RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
-        AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was set to High performance; switched to Power saving.");
+        if (guardOverriding) RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
+        AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was set to High performance; switched to Power saving"
+            + (guardOverriding ? "." : " (Move off RTX)."));
         return true;
     }
 

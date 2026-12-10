@@ -2056,7 +2056,7 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
     <value>RTX'ten taşı</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>Şu anda RTX'i kullanan her uygulamayı Güç tasarrufu olarak ayarlar; bir sonraki açılışta Intel GPU'da çalışır. Uykudaysa RTX'i uyandırmaz.</value>
+    <value>Şu anda RTX'i kullanan her uygulamayı Intel GPU'ya taşır ve yeniden başlatır. Windows'ta Yüksek performansa ayarlı uygulamalar da değiştirilir. Uygulamalar normal şekilde kapanır, bu yüzden kaydetmek isteyip istemediğinizi sorabilir. Uyuyorsa RTX'i uyandırmaz.</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>RTX denetlenemedi. Yeniden deneyin.</value>
@@ -2070,14 +2070,8 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
     <value>RTX'i yalnızca Windows kullanıyor; taşınacak bir şey yok.</value>
   </data>
-  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
-    <value>Intel'e taşındı: {0}. Bitirmek için yeniden başlatın.</value>
-  </data>
   <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
-    <value>Zaten Intel'e ayarlı: {0}. Bitirmek için yeniden başlatın.</value>
-  </data>
-  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
-    <value>RTX'te bırakıldı (Windows'ta Yüksek performans): {0}.</value>
+    <value>Windows'taki ayarında bırakıldı: {0}.</value>
   </data>
   <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
     <value>RTX gücü kapalı</value>
@@ -2108,5 +2102,11 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   </data>
   <data name="Battery_Max_Tooltip" xml:space="preserve">
     <value>Kendi ayarlarıyla Eco; CPU 70 °C'ye ulaşana kadar fanlar kapalı kalır. Predator + 0.</value>
+  </data>
+  <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
+    <value>Intel'e taşındı ve yeniden başlatıldı: {0}.</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Intel'e ayarlandı ama hâlâ açık: {0}. Tamamlamak için kapatıp yeniden açın.</value>
   </data>
 </root>

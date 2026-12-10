@@ -162,6 +162,17 @@ public static class RtxGuard
     private const string PreferenceField = "GpuPreference=";
     private const int HighPerformancePreference = 2, PowerSavingPreference = 1;
 
+    /// <summary>True when an app's saved graphics choice is Power saving.</summary>
+    public static bool IsSetToPowerSaving(string entry)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(GpuPreferencesKey);
+            return key?.GetValue(entry) is string value && PreferenceOf(value) == PowerSavingPreference;
+        }
+        catch { return false; }
+    }
+
     /// <summary>The GpuPreference number in a graphics-settings value such as "AutoHDREnable=2097;GpuPreference=2;".</summary>
     internal static int? PreferenceOf(string value)
     {

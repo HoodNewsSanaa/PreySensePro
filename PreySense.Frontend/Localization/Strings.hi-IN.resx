@@ -2056,7 +2056,7 @@
     <value>RTX से हटाएँ</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>अभी RTX का उपयोग कर रहे हर ऐप को पावर सेविंग पर सेट करता है, ताकि अगली बार शुरू होने पर वह Intel GPU पर चले। RTX सो रहा हो तो उसे नहीं जगाता।</value>
+    <value>अभी RTX का उपयोग कर रहे हर ऐप को Intel GPU पर ले जाता है और उसे फिर से शुरू करता है। Windows में High performance पर सेट ऐप भी बदले जाते हैं। ऐप सामान्य तरीके से बंद होते हैं, इसलिए वे सहेजने के लिए पूछ सकते हैं। RTX सो रहा हो तो उसे नहीं जगाता।</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>RTX की जाँच नहीं हो सकी। फिर से कोशिश करें।</value>
@@ -2070,14 +2070,8 @@
   <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
     <value>केवल Windows RTX का उपयोग कर रहा है; हटाने को कुछ नहीं।</value>
   </data>
-  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
-    <value>Intel पर भेजे गए: {0}। पूरा करने के लिए इन्हें फिर से शुरू करें।</value>
-  </data>
   <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
-    <value>पहले से Intel पर सेट: {0}। पूरा करने के लिए फिर से शुरू करें।</value>
-  </data>
-  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
-    <value>RTX पर छोड़े गए (Windows में उच्च प्रदर्शन पर सेट): {0}।</value>
+    <value>Windows में जैसा सेट है वैसा छोड़ा गया: {0}।</value>
   </data>
   <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
     <value>RTX की पावर बंद</value>
@@ -2108,5 +2102,11 @@
   </data>
   <data name="Battery_Max_Tooltip" xml:space="preserve">
     <value>अपनी सेटिंग्स वाला Eco; CPU के 70 °C तक पहुँचने तक पंखे बंद रहते हैं। Predator + 0।</value>
+  </data>
+  <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
+    <value>Intel पर ले जाकर फिर से शुरू किए गए: {0}।</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Intel पर सेट, पर अभी भी खुले हैं: {0}। पूरा करने के लिए इन्हें बंद करके फिर खोलें।</value>
   </data>
 </root>

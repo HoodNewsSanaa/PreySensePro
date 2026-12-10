@@ -2056,7 +2056,7 @@
     <value>移出 RTX</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>将当前使用 RTX 的所有应用设为“节能”，下次启动时改用 Intel GPU。RTX 休眠时不会唤醒它。</value>
+    <value>将当前使用 RTX 的所有应用切换到 Intel GPU 并重新启动。在 Windows 中设为“高性能”的应用也会切换。应用会正常关闭，因此可以提示保存。RTX 处于睡眠时不会唤醒它。</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>无法检查 RTX，请重试。</value>
@@ -2070,14 +2070,8 @@
   <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
     <value>只有 Windows 在使用 RTX，无需移动。</value>
   </data>
-  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
-    <value>已改用 Intel：{0}。重启这些应用即可完成。</value>
-  </data>
   <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
-    <value>已设为 Intel：{0}。重启即可完成。</value>
-  </data>
-  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
-    <value>保留在 RTX 上（Windows 中设为“高性能”）：{0}。</value>
+    <value>保持 Windows 中的设置：{0}。</value>
   </data>
   <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
     <value>RTX 已断电</value>
@@ -2108,5 +2102,11 @@
   </data>
   <data name="Battery_Max_Tooltip" xml:space="preserve">
     <value>使用独立设置的 Eco 模式，CPU 达到 70 °C 前风扇保持关闭。Predator + 0。</value>
+  </data>
+  <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
+    <value>已切换到 Intel 并重新启动：{0}。</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
+    <value>已设为 Intel 但仍在运行：{0}。请关闭后重新打开以完成。</value>
   </data>
 </root>

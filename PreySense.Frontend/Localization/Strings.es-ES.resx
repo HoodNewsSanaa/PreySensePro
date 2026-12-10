@@ -2056,7 +2056,7 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
     <value>Sacar de la RTX</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>Pone en Ahorro de energía todas las apps que usan la RTX ahora, para que usen la GPU Intel desde su próximo inicio. No despierta la RTX si está en reposo.</value>
+    <value>Pasa a la GPU Intel todas las apps que usan la RTX ahora y las reinicia. También cambia las apps con Alto rendimiento en Windows. Las apps se cierran de forma normal, así que pueden pedir guardar. No despierta la RTX si está dormida.</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>No se pudo comprobar la RTX. Inténtalo de nuevo.</value>
@@ -2070,14 +2070,8 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="Move_Off_Rtx_Nothing" xml:space="preserve">
     <value>Solo Windows usa la RTX; no hay nada que mover.</value>
   </data>
-  <data name="Move_Off_Rtx_Moved_0" xml:space="preserve">
-    <value>Pasadas a Intel: {0}. Reinícialas para terminar.</value>
-  </data>
   <data name="Move_Off_Rtx_AlreadySet_0" xml:space="preserve">
-    <value>Ya configuradas en Intel: {0}. Reinicia para terminar.</value>
-  </data>
-  <data name="Move_Off_Rtx_HighPerformance_0" xml:space="preserve">
-    <value>Se quedan en la RTX (Alto rendimiento en Windows): {0}.</value>
+    <value>Se dejan como están en Windows: {0}.</value>
   </data>
   <data name="Battery_Widget_Rtx_PoweredOff" xml:space="preserve">
     <value>RTX sin alimentación</value>
@@ -2108,5 +2102,11 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   </data>
   <data name="Battery_Max_Tooltip" xml:space="preserve">
     <value>Eco con sus propios ajustes y ventiladores apagados hasta que la CPU llega a 70 °C. Predator + 0.</value>
+  </data>
+  <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
+    <value>Pasadas a Intel y reiniciadas: {0}.</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Configuradas para Intel pero aún abiertas: {0}. Ciérralas y vuelve a abrirlas para terminar.</value>
   </data>
 </root>
