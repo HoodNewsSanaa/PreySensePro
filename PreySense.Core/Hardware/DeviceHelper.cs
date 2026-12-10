@@ -74,6 +74,16 @@ namespace PreySense.Helpers
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
         private static extern int CM_Locate_DevNodeW(out int devInst, string pDeviceID, uint ulFlags);
 
+        [DllImport("cfgmgr32.dll")]
+        private static extern int CM_Get_Parent(out int parent, int device, uint flags);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern IntPtr SetupDiCreateDeviceInfoList(IntPtr classGuid, IntPtr hwndParent);
+
+        [DllImport("setupapi.dll", EntryPoint = "SetupDiOpenDeviceInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetupDiOpenDeviceInfo(IntPtr deviceInfoSet, string deviceInstanceId, IntPtr hwndParent,
+            uint openFlags, ref SP_DEVINFO_DATA deviceInfoData);
+
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
         private static extern int CM_Get_Device_IDW(int dnDevInst, char[] buffer, int bufferLen, uint ulFlags);
 
@@ -190,6 +200,40 @@ namespace PreySense.Helpers
                 return null;
             }
             finally { SetupDiDestroyDeviceInfoList(devices); }
+        }
+
+        /// <summary>
+        /// D-state (1 = D0 … 4 = D3) of the PCIe slot (parent root port) the first matching display device sits on.
+        /// Windows powers the slot down to D3 only when the device is fully off (D3cold). Reads Windows' record only.
+        /// </summary>
+        public static int? GetDisplayDeviceSlotPowerState(string hardwareIdSubstring)
+        {
+            if (!CachedInstanceIds.TryGetValue(hardwareIdSubstring, out string? instanceId))
+            {
+                QueryDisplayDevicePowerState(hardwareIdSubstring); // finds and caches the device's instance id
+                if (!CachedInstanceIds.TryGetValue(hardwareIdSubstring, out instanceId)) return null;
+            }
+            if (CM_Locate_DevNodeW(out int device, instanceId, 0) != CR_SUCCESS) return null;
+            if (CM_Get_Parent(out int slot, device, 0) != CR_SUCCESS) return null;
+            char[] idBuf = new char[512];
+            if (CM_Get_Device_IDW(slot, idBuf, idBuf.Length, 0) != CR_SUCCESS) return null;
+            int nul = Array.IndexOf(idBuf, '\0');
+            string slotId = new(idBuf, 0, nul >= 0 ? nul : idBuf.Length);
+
+            // Power data comes through the device-setup API (as for the display adapter itself); the
+            // Configuration Manager property call reports it as missing.
+            IntPtr set = SetupDiCreateDeviceInfoList(IntPtr.Zero, IntPtr.Zero);
+            if (set == IntPtr.Zero || set == new IntPtr(-1)) return null;
+            try
+            {
+                var info = new SP_DEVINFO_DATA { cbSize = Marshal.SizeOf<SP_DEVINFO_DATA>() };
+                if (!SetupDiOpenDeviceInfo(set, slotId, IntPtr.Zero, 0, ref info)) return null;
+                Span<byte> power = stackalloc byte[256];
+                return ReadDevicePropertyRef(set, ref info, 0x1E, out _, ref MemoryMarshal.GetReference(power), power.Length, out int size)
+                    ? DecodeDisplayDevicePowerState(power.Slice(0, size))
+                    : null;
+            }
+            finally { SetupDiDestroyDeviceInfoList(set); }
         }
 
         private static bool TryReadPowerStateByInstanceId(string instanceId, out int? powerState)

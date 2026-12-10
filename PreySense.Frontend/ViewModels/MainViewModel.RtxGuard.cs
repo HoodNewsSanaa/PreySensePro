@@ -132,6 +132,7 @@ public partial class MainViewModel
         _keptAppsOnIntel = keepAppsOnIntel;
         SyncMovedAppPreferences(keepAppsOnIntel);
         SyncHighPerformanceOverrides(keepAppsOnIntel);
+        SyncLaunchWatcherLocked(keepAppsOnIntel);
     }
 
     /// <summary>True when a screen on the desktop is driven by the RTX (or the screens can't be listed).</summary>
@@ -252,6 +253,7 @@ public partial class MainViewModel
             _rtxGuardTimer?.Dispose();
             _rtxGuardTimer = null;
             _rtxGuardActive = false;
+            StopLaunchWatcher();
             var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList();
             if (services is { Count: > 0 })
             {
@@ -290,16 +292,12 @@ public partial class MainViewModel
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
 
-            // The EC says whether the RTX really has power; reading it never touches the RTX. Off means asleep for
-            // sure. On, it can still be in a light sleep with power kept on, so Windows' record decides whether apps use it.
+            // Windows' record decides whether the RTX is on (D0), not the EC: the EC's flag also reads off in NVIDIA's
+            // light sleep (GC6), while Windows still has the RTX on and programs can still hold it. Neither read touches the RTX.
             bool? ecPowered = RtxPowerSensor.ReadPowered();
             NoteEcRtxPower(ecPowered);
-            bool awake = false;
-            if (ecPowered != false)
-            {
-                PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-                awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
-            }
+            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+            bool awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
             if (!awake)
             {
                 _rtxGuardSawAsleep = true; // asleep or off: nothing to do

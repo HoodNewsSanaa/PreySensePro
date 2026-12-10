@@ -141,15 +141,8 @@ public partial class MainViewModel
         if (PreySense.Helpers.DeviceHelper.ReadNvidiaDisplayDisabled() == true)
             return LocalizationService.Get("Move_Off_Rtx_Asleep");
 
-        bool? ecPowered = RtxPowerSensor.ReadPowered();
-        bool awake = false;
-        if (ecPowered != false)
-        {
-            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-            awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
-        }
         if (ScreenOnRtx()) return MoveToRtxNow();
-        if (!awake) return LocalizationService.Get("Move_Off_Rtx_Asleep");
+        if (RtxFullyOff()) return LocalizationService.Get("Move_Off_Rtx_Asleep");
 
         // Don't run at the same time as the guard's own check.
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -426,28 +419,53 @@ public partial class MainViewModel
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int checks = 0;
+            bool dwmRestarted = false;
             try
             {
                 while (watch.Elapsed + FollowUpInterval <= FollowUpLimit)
                 {
                     await Task.Delay(FollowUpInterval);
-                    if (_disposed || id != Volatile.Read(ref _moveOffRtxFollowUp) || ScreenOnRtx()) return;
+                    if (_disposed || id != Volatile.Read(ref _moveOffRtxFollowUp)) return;
+                    if (ScreenOnRtx())
+                    {
+                        AppLogger.Info("[Move off RTX] The screen is on the RTX now; stopped checking.");
+                        return;
+                    }
                     checks++;
-                    if (!RtxAwakeNow())
+                    if (RtxFullyOff())
                     {
                         AppLogger.Info($"[Move off RTX] The RTX is asleep (follow-up check {checks}).");
                         ShowMoveOffRtxStatusFromAnyThread(LocalizationService.Get("Move_Off_Rtx_Off"));
                         return;
                     }
-                    if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0) continue; // the guard is looking: next time
+                    if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0)
+                    {
+                        AppLogger.Debug(() => $"[Move off RTX] Follow-up check {checks}: RTX Guard is looking; next time.");
+                        continue;
+                    }
                     FreeRtxPass pass;
+                    List<string> holders;
                     try
                     {
                         var luids = RtxGuard.NvidiaAdapterLuids();
                         var pids = luids.Count == 0 ? null : RtxGuard.ProcessesOnAdapters(luids);
-                        if (pids is null || pids.Count == 0) continue; // nothing on it: it should fall asleep
+                        if (pids is null || pids.Count == 0)
+                        {
+                            AppLogger.Info($"[Move off RTX] Follow-up check {checks}: nothing is on the RTX; waiting for it to power off.");
+                            continue;
+                        }
                         MoveAppsToIntegrated(pids, overrideHighPerformance: true);
                         pass = FreeRtxHolders(pids, tries, allowExplorer: false);
+                        holders = pass.DidSomething ? new List<string>() : RtxHolderNames();
+                        // Only Windows left (the compositor's memory from when apps used the RTX): restart it once,
+                        // as the first pass does, then keep checking until Windows powers the RTX off.
+                        if (!pass.DidSomething && !dwmRestarted && ShouldRestartDwm(holders) && !ScreenOnRtx())
+                        {
+                            AppLogger.Info($"[Move off RTX] Follow-up check {checks}: only Windows holds the RTX; restarting the desktop compositor.");
+                            RestartDwm();
+                            dwmRestarted = true;
+                            continue;
+                        }
                     }
                     finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
                     if (pass.DidSomething)
@@ -456,7 +474,7 @@ public partial class MainViewModel
                                 .Concat(pass.HostsEnded > 0 ? [$"{pass.HostsEnded} Windows host(s)"] : Array.Empty<string>())) + ".");
                     else
                     {
-                        AppLogger.Info($"[Move off RTX] Follow-up check {checks}: nothing left to move; held by: {string.Join(", ", RtxHolderNames())}.");
+                        AppLogger.Info($"[Move off RTX] Follow-up check {checks}: nothing left to move; held by: {string.Join(", ", holders)}.");
                         return;
                     }
                 }
@@ -466,13 +484,23 @@ public partial class MainViewModel
         });
     }
 
-    /// <summary>Windows and the EC both say the RTX is awake (reads nothing from the RTX itself).</summary>
-    private static bool RtxAwakeNow()
+    /// <summary>
+    /// The RTX is fully off (D3cold): Windows has powered down its PCIe slot. Windows decides, not the EC: the EC's
+    /// flag also reads off in NVIDIA's light sleep (GC6), when Windows still has the RTX on (D0) and Windows' own
+    /// programs can still hold memory on it. Without a readable slot, the RTX's own state decides. Reads only
+    /// Windows' records, never the RTX.
+    /// </summary>
+    internal static bool RtxFullyOff()
     {
-        if (RtxPowerSensor.ReadPowered() == false) return false;
         PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-        return PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+        int? rtx = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE");
+        int? slot = rtx == 1 ? null : PreySense.Helpers.DeviceHelper.GetDisplayDeviceSlotPowerState("VEN_10DE");
+        return IsRtxFullyOff(rtx, slot);
     }
+
+    /// <summary>Windows' D-states (1 = D0 … 4 = D3): fully off when the slot is in D3, or, unreadable, the RTX is out of D0.</summary>
+    internal static bool IsRtxFullyOff(int? rtxState, int? slotState) =>
+        rtxState != 1 && (slotState is int slot ? slot == 4 : rtxState is int rtx && rtx != 1);
 
     private void ShowMoveOffRtxStatusFromAnyThread(string status)
     {
@@ -621,9 +649,7 @@ public partial class MainViewModel
         while (watch.Elapsed < wait)
         {
             Thread.Sleep(TimeSpan.FromSeconds(2));
-            if (RtxPowerSensor.ReadPowered() == false) return true;
-            PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
-            if (PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") is int state && state != 1) return true;
+            if (RtxFullyOff()) return true;
         }
         return false;
     }

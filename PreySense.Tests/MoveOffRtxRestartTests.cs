@@ -150,4 +150,32 @@ public sealed class MoveOffRtxRestartTests
         Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(false, hold, disposed: false));
         Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(true, hold, disposed: true));
     }
+    [TestMethod]
+    public void RtxCountsAsFullyOff_OnlyWhenWindowsPowersItsSlotDown()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, 4), "RTX and slot in D3: D3cold.");
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(1, null),
+            "Windows has it on (D0), as in NVIDIA's light sleep, even when the EC reads off.");
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, 1), "RTX in D3 with its slot on: not off yet.");
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, null), "No readable slot: the RTX's own state decides.");
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(null, null), "Unknown is not off.");
+    }
+    [TestMethod, TestCategory("Hardware")]
+    public void RtxSlotPowerState_ReadsFromWindows()
+    {
+        int? rtx = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE");
+        if (rtx is null) Assert.Inconclusive("No NVIDIA display adapter.");
+        int? slot = PreySense.Helpers.DeviceHelper.GetDisplayDeviceSlotPowerState("VEN_10DE");
+        Console.WriteLine($"RTX D{rtx - 1}, slot D{slot - 1}");
+        Assert.IsNotNull(slot);
+        Assert.IsTrue(slot <= rtx || rtx == 1, "A slot is never in a deeper state than the device on it.");
+    }
+    [TestMethod]
+    public void LaunchWatcher_ReadsAProgramPathRightAway()
+    {
+        string? path = PreySense.Frontend.ViewModels.MainViewModel.ImagePath(Environment.ProcessId);
+        Assert.IsNotNull(path);
+        Assert.AreEqual(Environment.ProcessPath, path, ignoreCase: true);
+        Assert.IsNull(PreySense.Frontend.ViewModels.MainViewModel.ImagePath(int.MaxValue - 1), "A process that doesn't exist has no path.");
+    }
 }
