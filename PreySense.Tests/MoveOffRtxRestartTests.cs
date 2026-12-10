@@ -78,4 +78,58 @@ public sealed class MoveOffRtxRestartTests
         try { Assert.IsNotNull(started, "Notepad should have started."); }
         finally { try { started?.Kill(); } catch { } }
     }
+    [TestMethod]
+    public void Steam_IsQuitAndStartedWithItsOwnCommands()
+    {
+        var steam = AppRestarter.OwnQuitFor(new[] { @"C:\Program Files (x86)\Steam\steam.exe" });
+        Assert.IsNotNull(steam);
+        Assert.AreEqual("-shutdown", steam.QuitArgs);
+        Assert.AreEqual("-silent", steam.StartArgs);
+        Assert.IsNull(AppRestarter.OwnQuitFor(new[] { @"C:\Program Files\Brave\brave.exe" }));
+    }
+
+    [TestMethod]
+    public void EachApp_IsTriedAtMostTwicePerPress()
+    {
+        var tries = new System.Collections.Generic.Dictionary<string, int>();
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(tries, "brave"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(tries, "BRAVE"), "Case doesn't matter once the comparer is set.");
+        var counted = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(counted, "brave"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(counted, "Brave"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(counted, "brave"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.TryOnceMore(counted, "steam"), "Other apps count separately.");
+    }
+
+    [TestMethod]
+    public void WakeLine_ShowsThreeProgramsAndCountsTheRest()
+    {
+        var five = new[] { "LockApp", "SearchHost", "steam", "WhatsApp.Root", "dwm" };
+        Assert.AreEqual("LockApp, SearchHost, steam +2", PreySense.Frontend.ViewModels.MainViewModel.WakeWhat(five, shortList: true));
+        Assert.AreEqual(string.Join(", ", five), PreySense.Frontend.ViewModels.MainViewModel.WakeWhat(five, shortList: false));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(PreySense.Frontend.ViewModels.MainViewModel.WakeWhat(Array.Empty<string>(), shortList: true)));
+    }
+
+    [TestMethod]
+    public void MoveToRtx_LeavesIntelsOwnSoftwareAlone()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsIntelSoftware(@"C:\Program Files\Intel\Intel Graphics Software\IntelGraphicsSoftware.exe"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsIntelSoftware(@"C:\Program Files\WindowsApps\AppUp.IntelGraphicsExperience_1.0_x64__8j3eq9eme6ctt\igcc.exe"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsIntelSoftware(@"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsIntelSoftware(null));
+    }
+    [TestMethod]
+    public void MoveToRtx_PicksOnlyWhatDrawsMostlyOnIntel()
+    {
+        const ulong MB = 1024 * 1024;
+        var intel = new System.Collections.Generic.HashSet<string> { "intel" };
+        var memory = new[]
+        {
+            (1, "intel", 40 * MB),                      // explorer: all on Intel
+            (2, "intel", 4 * MB), (2, "rtx", 300 * MB), // browser: a little video memory on Intel
+            (3, "intel", 30 * MB), (3, "rtx", 80 * MB), // more on the RTX
+            (4, "intel", 10 * MB),                      // too little to count
+        };
+        CollectionAssert.AreEqual(new[] { 1 }, PreySense.Frontend.ViewModels.MainViewModel.DrawingMostlyOnIntel(memory, intel));
+    }
 }

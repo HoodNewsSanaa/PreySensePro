@@ -84,6 +84,7 @@ public partial class MainViewModel
     internal void ApplyRtxGuardForMode(byte mode)
     {
         if (!RtxGuardEnabledHere) return;
+        RefreshMoveDirection();
         try
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
@@ -107,6 +108,13 @@ public partial class MainViewModel
                 }
                 UpdateRtxGuardTimerLocked();
                 SyncAppsOnIntelLocked(_rtxGuardActive && !ScreenOnRtx());
+                // A mode without the guard is one to use the RTX in: NVIDIA's own choice of GPU comes back.
+                if (!wanted && tuning.RtxGuardNvidiaPreferredGpu is not null)
+                    RestoreNvidiaPreferredGpu();
+                // Battery Max (as in the fork): programs with no GPU choice of their own, Windows' Start menu and
+                // Search among them, start on Intel. Set once; nothing is sent while PreySense's value is in place.
+                else if (wanted && mode == ProfileManager.BatteryMax && tuning.RtxGuardNvidiaPreferredGpu is null && !ScreenOnRtx())
+                    SetNvidiaPreferredGpuToIntegrated();
             }
         }
         catch (Exception ex)
@@ -253,6 +261,7 @@ public partial class MainViewModel
             RestoreNvidiaAudioForGuard();
             _highPerformanceOverridden = false;
             RestoreHighPerformanceApps();
+            RestoreNvidiaPreferredGpu(); // Battery Max sets it again at the next start
         }
         catch (Exception ex) { AppLogger.Error("[RTX Guard] exit: " + ex.Message); }
         finally { if (locked) Monitor.Exit(_rtxGuardGate); }
@@ -313,7 +322,7 @@ public partial class MainViewModel
             var luids = RtxGuard.NvidiaAdapterLuids();
             if (luids.Count == 0) return;
             var pids = RtxGuard.ProcessesOnAdapters(luids);
-            if (justWoke) LogWhatWokeRtx(pids);
+            if (justWoke) NoteRtxWake(pids);
             if (pids is null || pids.Count == 0) return;
             MoveAppsToIntegrated(pids);
         }
@@ -354,17 +363,18 @@ public partial class MainViewModel
     }
 
     /// <summary>Right after a wake: which programs are on the RTX (including ones the guard leaves alone).</summary>
-    private static void LogWhatWokeRtx(IEnumerable<int>? pids)
+    private void NoteRtxWake(IEnumerable<int>? pids)
     {
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (int pid in pids ?? Enumerable.Empty<int>())
         {
-            try { using var p = Process.GetProcessById(pid); names.Add(p.ProcessName); }
+            try { using var p = Process.GetProcessById(pid); if (p.Id != Environment.ProcessId) names.Add(p.ProcessName); }
             catch { } // already gone
         }
-        AppLogger.Log(names.Count > 0
+        AppLogger.Info(names.Count > 0
             ? $"[RTX Guard] RTX woke; on it: {string.Join(", ", names)}."
             : "[RTX Guard] RTX woke; no program is using it now.");
+        RecordRtxWake(DateTime.Now, names.ToList());
     }
 
     private static string FormatSpan(TimeSpan span) =>

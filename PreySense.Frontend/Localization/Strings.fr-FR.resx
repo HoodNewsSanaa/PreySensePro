@@ -2115,4 +2115,40 @@ Vous pouvez le réactiver à tout moment en sélectionnant Auto. Aucun redémarr
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>La RTX est toujours allumée, utilisée par : {0}.</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>Le processeur graphique préféré de NVIDIA est maintenant l'intégré ; votre réglage revient quand vous choisissez un mode sans RTX Guard.</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>La RTX s'est réveillée pour la dernière fois à {0} : {1}.</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>aucune app ne l'utilisait</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>Réveils de la RTX avec RTX Guard actif (ce qui l'utilisait) :</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>Passer sur la RTX</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>L'écran utilise la RTX : déplace sur la RTX ce qui tourne encore sur le GPU Intel, pour que ses images ne soient pas recopiées. Les navigateurs et apps similaires ne redémarrent que leur partie graphique ; l'Explorateur, le menu Démarrer et la Recherche de Windows redémarrent ; les autres apps se ferment et se rouvrent. Enfin, le compositeur du bureau de Windows redémarre s'il est encore sur Intel (l'écran clignote une fois). Les apps réglées sur Économie d'énergie dans Windows restent sur Intel.</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Seul Windows tourne sur Intel ; rien à déplacer.</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>Déplacé sur la RTX : {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Encore ouvertes sur Intel : {0}. Fermez-les et rouvrez-les pour terminer.</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>Encore sur Intel : {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>menu Démarrer et Recherche</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>compositeur du bureau</value>
+  </data>
 </root>

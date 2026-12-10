@@ -2111,4 +2111,40 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>The RTX is still on, held by: {0}.</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>NVIDIA's preferred graphics processor is now Integrated; your setting comes back when you pick a mode without RTX Guard.</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>RTX last woke at {0}: {1}.</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>no app was using it</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>RTX wakes while RTX Guard was on (what was on it):</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>Move to RTX</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>The screen runs on the RTX: moves what still runs on the Intel GPU onto the RTX, so its frames aren't copied across. Browsers and similar apps only restart their graphics part; Explorer and Windows' Start menu and Search restart; other apps close and reopen. Last, Windows' desktop compositor restarts if it is still on Intel (the screen blinks once). Apps you set to Power saving in Windows stay on Intel.</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Only Windows is running on Intel; nothing to move.</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>Moved to the RTX: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Still open on Intel: {0}. Close and reopen them to finish.</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>Still on Intel: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>Start menu and Search</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>desktop compositor</value>
+  </data>
 </root>

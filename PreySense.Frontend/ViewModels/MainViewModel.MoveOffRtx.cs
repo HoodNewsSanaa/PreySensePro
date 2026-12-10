@@ -31,11 +31,83 @@ public partial class MainViewModel
 
     private bool? _showMoveOffRtx;
 
+    // ---- Who woke the RTX ----
+
+    /// <summary>The latest RTX wake while RTX Guard watches, shown next to the button when it has nothing to say.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoveOffRtxLine))]
+    private string _rtxLastWake = string.Empty;
+
+    /// <summary>The last <see cref="RtxWakesKept"/> wakes, newest first (the line's tooltip); null when there are none.</summary>
+    [ObservableProperty]
+    private string? _rtxWakeHistory;
+
+    /// <summary>What the line next to the button shows: the button's result while there is one, else the last wake.</summary>
+    public string MoveOffRtxLine => string.IsNullOrEmpty(MoveOffRtxStatus) ? RtxLastWake : MoveOffRtxStatus;
+
+    partial void OnMoveOffRtxStatusChanged(string value) => OnPropertyChanged(nameof(MoveOffRtxLine));
+
+    internal const int RtxWakesKept = 10;
+    private readonly LinkedList<(DateTime At, List<string> Programs)> _rtxWakes = new();
+
+    private void RecordRtxWake(DateTime at, List<string> programs)
+    {
+        string last, history;
+        lock (_rtxWakes)
+        {
+            _rtxWakes.AddFirst((at, programs));
+            while (_rtxWakes.Count > RtxWakesKept) _rtxWakes.RemoveLast();
+            last = LocalizationService.Format("Rtx_Last_Woke_1", at.ToString("t"), WakeWhat(programs, shortList: true));
+            history = LocalizationService.Get("Rtx_Wake_History") + Environment.NewLine
+                + string.Join(Environment.NewLine, _rtxWakes.Select(w => $"{w.At:t}  {WakeWhat(w.Programs, shortList: false)}"));
+        }
+        if (_dispatcher is null) return;
+        _dispatcher.BeginInvoke(() =>
+        {
+            RtxLastWake = last;
+            RtxWakeHistory = history;
+        });
+    }
+
+    /// <summary>The programs on the RTX at a wake: three at most for the line, all of them for the tooltip.</summary>
+    internal static string WakeWhat(IReadOnlyList<string> programs, bool shortList)
+    {
+        if (programs.Count == 0) return LocalizationService.Get("Rtx_Woke_NoApp");
+        if (!shortList || programs.Count <= 3) return string.Join(", ", programs);
+        return string.Join(", ", programs.Take(3)) + " +" + (programs.Count - 3);
+    }
+
     /// <summary>Shown on laptops with an NVIDIA GPU, in the real app only.</summary>
     public bool ShowMoveOffRtx => _showMoveOffRtx ??=
         RtxGuardEnabledHere && PreySense.Helpers.DeviceHelper.HasSingleNvidiaDisplayAdapter();
 
     private bool CanMoveOffRtx() => !IsMovingOffRtx;
+
+    /// <summary>
+    /// True while the RTX drives the screen: the button then reads "Move to RTX" and moves what still runs on Intel
+    /// onto the RTX (every frame those apps draw would otherwise be copied across).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoveGpuButtonText), nameof(MoveGpuButtonTooltip))]
+    private bool _moveTargetIsRtx;
+
+    public string MoveGpuButtonText => LocalizationService.Get(MoveTargetIsRtx ? "Move_To_Rtx" : "Move_Off_Rtx");
+    public string MoveGpuButtonTooltip => LocalizationService.Get(MoveTargetIsRtx ? "Move_To_Rtx_Tooltip" : "Move_Off_Rtx_Tooltip");
+
+    /// <summary>Points the button at the GPU the screen isn't on. Called at start and after each display change.</summary>
+    internal void RefreshMoveDirection()
+    {
+        if (!ShowMoveOffRtx || _disposed) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                bool onRtx = ScreenOnRtx();
+                _dispatcher?.BeginInvoke(() => MoveTargetIsRtx = onRtx);
+            }
+            catch (Exception ex) { AppLogger.Error("[Move to RTX] " + ex.Message); }
+        });
+    }
 
     [RelayCommand(CanExecute = nameof(CanMoveOffRtx))]
     private async Task MoveOffRtxAsync()
@@ -65,6 +137,7 @@ public partial class MainViewModel
 
     private string MoveOffRtxNow()
     {
+        Interlocked.Increment(ref _moveOffRtxFollowUp); // a new press replaces the last one's follow-up checks
         if (PreySense.Helpers.DeviceHelper.ReadNvidiaDisplayDisabled() == true)
             return LocalizationService.Get("Move_Off_Rtx_Asleep");
 
@@ -75,8 +148,8 @@ public partial class MainViewModel
             PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
             awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
         }
+        if (ScreenOnRtx()) return MoveToRtxNow();
         if (!awake) return LocalizationService.Get("Move_Off_Rtx_Asleep");
-        if (ScreenOnRtx()) return LocalizationService.Get("Move_Off_Rtx_Screen");
 
         // Don't run at the same time as the guard's own check.
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -95,40 +168,16 @@ public partial class MainViewModel
             var (moved, leftAlone) = MoveAppsToIntegrated(pids, overrideHighPerformance: true);
             var leftOn = leftAlone.Where(entry => !RtxGuard.IsSetToPowerSaving(entry)).ToList();
 
-            // 2. Sort what holds the RTX: Chromium graphics processes, Windows' own programs, and apps to restart.
-            var holders = ReadHolders(pids);
-            var chromiumGpu = holders.Where(h => h.IsChromiumGpu && !IsWindowsProgram(h)).ToList();
-            bool explorer = holders.Any(h => h.IsShellExplorer);
-            var shellHosts = holders.Where(h => RestartableWindowsHosts.Contains(h.Name)).ToList();
-            var chromiumEntries = chromiumGpu.Select(h => h.Entry).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var restart = holders
-                .Where(h => !h.IsChromiumGpu && !RestartableWindowsHosts.Contains(h.Name)
-                    && h.Entry is not null && !chromiumEntries.Contains(h.Entry)
-                    && IsMovableApp(h.Entry, WindowsDir) && RtxGuard.IsSetToPowerSaving(h.Entry))
-                .Select(h => h.Entry!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // NVIDIA's global choice decides where programs without a choice of their own start: Windows' Start menu
+            // and Search among them. Set to the RTX, everything ended below would start on it again.
+            bool nvidiaSetToIntel = SetNvidiaPreferredGpuToIntegrated();
 
-            // Chromium apps (Brave, Claude, Steam's web pages, WebView2) draw in a graphics process of their own and
-            // start it again by themselves, on the GPU Windows now gives them. Ending only that process moves the app
-            // in a second without closing any window.
-            foreach (var holder in chromiumGpu)
-                EndProcess(holder.Pid, holder.Name + " (graphics process)");
-            // Windows' Start menu, Search and similar hosts start again by themselves when ended.
-            foreach (var holder in shellHosts)
-                EndProcess(holder.Pid, holder.Name);
-            // Explorer is restarted the way Task Manager does it, unless it is copying files.
-            bool explorerRestarted = false;
-            if (explorer)
-            {
-                if (IsExplorerCopyingFiles())
-                    AppLogger.Info("[Move off RTX] Windows Explorer is copying files; not restarted.");
-                else
-                {
-                    RestartExplorer();
-                    explorerRestarted = true;
-                }
-            }
-            // Everything else is closed the normal way and opened again.
-            var (restarted, stillRunning) = restart.Count == 0 ? new AppRestarter.Result(new(), new()) : AppRestarter.Restart(restart);
+            // 2. End or restart what holds the RTX (each at most twice, counting the checks that follow).
+            var tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var pass = FreeRtxHolders(pids, tries, allowExplorer: true);
+            var restarted = pass.Restarted;
+            var stillRunning = pass.StillRunning;
+            bool explorerRestarted = pass.ExplorerRestarted;
 
             // 3. Give the RTX time to fall asleep. When only Windows' compositor still holds it (memory left from when
             // the RTX drove the screen), restart the compositor once: the screen blinks and Windows starts it again.
@@ -147,7 +196,9 @@ public partial class MainViewModel
                 asleep ? LocalizationService.Get("Move_Off_Rtx_Off")
                     : LocalizationService.Format("Move_Off_Rtx_StillOn_0", remaining.Count == 0 ? "?" : string.Join(", ", remaining))
             };
-            var quick = chromiumGpu.Select(h => FriendlyName(h)).Concat(restarted)
+            if (nvidiaSetToIntel)
+                parts.Add(LocalizationService.Get("Move_Off_Rtx_Nvidia_Integrated"));
+            var quick = pass.GraphicsReset.Concat(restarted)
                 .Concat(explorerRestarted ? ["Explorer"] : Array.Empty<string>())
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (quick.Count > 0)
@@ -157,9 +208,11 @@ public partial class MainViewModel
             if (leftOn.Count > 0)
                 parts.Add(LocalizationService.Format("Move_Off_Rtx_AlreadySet_0", Names(leftOn)));
 
-            AppLogger.Info($"[Move off RTX] moved {moved.Count}, graphics processes {chromiumGpu.Count}, Windows hosts {shellHosts.Count}, "
+            AppLogger.Info($"[Move off RTX] moved {moved.Count}, graphics processes {pass.GraphicsReset.Count}, Windows hosts {pass.HostsEnded}, "
                 + $"Explorer {(explorerRestarted ? "restarted" : "no")}, restarted {restarted.Count}, still open {stillRunning.Count}; "
                 + (asleep ? "the RTX is asleep." : "the RTX is still awake, held by: " + string.Join(", ", remaining)));
+            // Apps can go back to the RTX by themselves, or be slow to let go: keep checking for a while.
+            if (!asleep) KeepFreeingRtx(tries);
             return string.Join(" ", parts);
         }
         finally
@@ -169,6 +222,311 @@ public partial class MainViewModel
 
         static string Names(IEnumerable<string> entries) =>
             string.Join(", ", entries.Select(ShortAppName).Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    // ---- Freeing the RTX ----
+
+    /// <summary>What one pass over the RTX's holders did.</summary>
+    private sealed record FreeRtxPass(List<string> GraphicsReset, int HostsEnded, bool ExplorerRestarted,
+        List<string> Restarted, List<string> StillRunning)
+    {
+        public bool DidSomething => GraphicsReset.Count > 0 || HostsEnded > 0 || ExplorerRestarted || Restarted.Count > 0;
+    }
+
+    /// <summary>How often one app is ended or restarted for one press of the button, follow-up checks included.</summary>
+    internal const int MaxTriesPerApp = 2;
+
+    /// <summary>True when this app may be tried again, and counts the try.</summary>
+    internal static bool TryOnceMore(Dictionary<string, int> tries, string key)
+    {
+        int count = tries.GetValueOrDefault(key);
+        if (count >= MaxTriesPerApp) return false;
+        tries[key] = count + 1;
+        return true;
+    }
+
+    /// <summary>
+    /// One pass: ends Chromium graphics processes and Windows hosts that start again by themselves, restarts Explorer
+    /// (first pass only) and closes and reopens the other apps set to Power saving. Each app at most
+    /// <see cref="MaxTriesPerApp"/> times per press.
+    /// </summary>
+    private FreeRtxPass FreeRtxHolders(IEnumerable<int> pids, Dictionary<string, int> tries, bool allowExplorer, bool toRtx = false)
+    {
+        var holders = ReadHolders(pids);
+        var chromiumGpu = holders.Where(h => h.IsChromiumGpu && !IsWindowsProgram(h)
+            && !(toRtx && h.Entry is not null && RtxGuard.IsSetToPowerSaving(h.Entry))).ToList();
+        bool explorer = allowExplorer && holders.Any(h => h.IsShellExplorer);
+        var shellHosts = holders.Where(h => RestartableWindowsHosts.Contains(h.Name)).ToList();
+        var chromiumEntries = chromiumGpu.Select(h => h.Entry).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var restart = holders
+            .Where(h => !h.IsChromiumGpu && !RestartableWindowsHosts.Contains(h.Name)
+                && h.Entry is not null && !chromiumEntries.Contains(h.Entry)
+                && IsMovableApp(h.Entry, WindowsDir) && ShouldRestartFor(h, toRtx))
+            .Select(h => h.Entry!).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(entry => TryOnceMore(tries, entry)).ToList();
+
+        // Chromium apps (Brave, Claude, Steam's web pages, WebView2) draw in a graphics process of their own and start
+        // it again by themselves, on the GPU Windows now gives them. Ending only that process moves the app in a
+        // second without closing any window.
+        var graphicsReset = new List<string>();
+        foreach (var holder in chromiumGpu)
+        {
+            string name = FriendlyName(holder);
+            if (!TryOnceMore(tries, (holder.Entry ?? holder.Name) + "|graphics")) continue;
+            EndProcess(holder.Pid, holder.Name + " (graphics process)");
+            if (!graphicsReset.Contains(name, StringComparer.OrdinalIgnoreCase)) graphicsReset.Add(name);
+        }
+        // Windows' Start menu, Search and similar hosts start again by themselves when ended.
+        int hostsEnded = 0;
+        foreach (var holder in shellHosts)
+        {
+            if (!TryOnceMore(tries, holder.Name)) continue;
+            EndProcess(holder.Pid, holder.Name);
+            hostsEnded++;
+        }
+        // Explorer is restarted the way Task Manager does it, unless it is copying files.
+        bool explorerRestarted = false;
+        if (explorer)
+        {
+            if (IsExplorerCopyingFiles())
+                AppLogger.Info("[Move off RTX] Windows Explorer is copying files; not restarted.");
+            else
+            {
+                RestartExplorer();
+                explorerRestarted = true;
+            }
+        }
+        // Everything else is closed the normal way (or with its own quit command) and opened again.
+        var (restarted, stillRunning) = restart.Count == 0 ? new AppRestarter.Result(new(), new()) : AppRestarter.Restart(restart);
+        return new FreeRtxPass(graphicsReset, hostsEnded, explorerRestarted, restarted, stillRunning);
+    }
+
+    /// <summary>
+    /// Off the RTX: apps set to Power saving (they come back on Intel). Onto the RTX: apps not set to Power saving by
+    /// the user, and not Intel's own graphics software.
+    /// </summary>
+    private static bool ShouldRestartFor(RtxHolder holder, bool toRtx) =>
+        toRtx ? !RtxGuard.IsSetToPowerSaving(holder.Entry!) && !IsIntelSoftware(holder.Path)
+              : RtxGuard.IsSetToPowerSaving(holder.Entry!);
+
+    internal static bool IsIntelSoftware(string? path) =>
+        path is not null && (path.Contains("\\Intel\\", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("\\Intel Corporation\\", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("\\AppUp.Intel", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// "Move to RTX", while the RTX drives the screen: what started on Intel (before a switch, or early at sign-in)
+    /// keeps drawing there and every frame is copied across. Ends or restarts it the same way Move off RTX does,
+    /// in the other direction, then restarts the desktop compositor if it is still on Intel (the screen blinks).
+    /// </summary>
+    private string MoveToRtxNow()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0)
+        {
+            if (DateTime.UtcNow > deadline) return LocalizationService.Get("Move_Off_Rtx_Failed");
+            Thread.Sleep(100);
+        }
+        try
+        {
+            var intel = RtxGuard.IntelAdapterLuids();
+            var memory = intel.Count == 0 ? null : RtxGuard.GraphicsMemoryByAdapter();
+            if (memory is null) return LocalizationService.Get("Move_Off_Rtx_Failed");
+            // Only what really draws on Intel: a browser keeps a few MB there for video while it draws on the RTX.
+            var pids = DrawingMostlyOnIntel(memory, intel);
+            if (pids.Count == 0) return LocalizationService.Get("Move_To_Rtx_Nothing");
+
+            var tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var pass = FreeRtxHolders(pids, tries, allowExplorer: true, toRtx: true);
+
+            // Windows' compositor last: it keeps drawing on the GPU it started on until it restarts.
+            bool dwmRestarted = false;
+            if (NamesOf(pids).Contains("dwm", StringComparer.OrdinalIgnoreCase) && ScreenOnRtx())
+            {
+                Thread.Sleep(1500); // let the restarted apps settle first
+                AppLogger.Info("[Move to RTX] The desktop compositor is on Intel; restarting it.");
+                RestartDwm();
+                dwmRestarted = true;
+            }
+
+            Thread.Sleep(3000); // apps and hosts start again
+            var left = NamesOf(RtxGuard.GraphicsMemoryByAdapter() is { } after ? DrawingMostlyOnIntel(after, intel) : new List<int>()).Where(n => !ProtectedWindowsPrograms.Contains(n) && !n.StartsWith("process ", StringComparison.Ordinal)).ToList();
+
+            var moved = pass.GraphicsReset.Concat(pass.Restarted)
+                .Concat(pass.ExplorerRestarted ? ["Explorer"] : Array.Empty<string>())
+                .Concat(pass.HostsEnded > 0 ? [LocalizationService.Get("Move_To_Rtx_WindowsParts")] : Array.Empty<string>())
+                .Concat(dwmRestarted ? [LocalizationService.Get("Move_To_Rtx_Compositor")] : Array.Empty<string>())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var parts = new List<string>
+            {
+                moved.Count > 0 ? LocalizationService.Format("Move_To_Rtx_Done_0", string.Join(", ", moved))
+                    : LocalizationService.Get("Move_To_Rtx_Nothing")
+            };
+            if (pass.StillRunning.Count > 0)
+                parts.Add(LocalizationService.Format("Move_To_Rtx_StillOpen_0", string.Join(", ", pass.StillRunning.Distinct(StringComparer.OrdinalIgnoreCase))));
+            if (left.Count > 0)
+                parts.Add(LocalizationService.Format("Move_To_Rtx_Left_0", string.Join(", ", left)));
+            AppLogger.Info($"[Move to RTX] graphics processes {pass.GraphicsReset.Count}, Windows hosts {pass.HostsEnded}, "
+                + $"Explorer {(pass.ExplorerRestarted ? "restarted" : "no")}, restarted {pass.Restarted.Count}, still open {pass.StillRunning.Count}, "
+                + $"compositor {(dwmRestarted ? "restarted" : "no")}; still on Intel: {(left.Count == 0 ? "only Windows" : string.Join(", ", left))}.");
+            return string.Join(" ", parts);
+        }
+        finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
+    }
+
+    /// <summary>Graphics memory (bytes) a process must have on Intel before it counts as drawing there.</summary>
+    internal const ulong IntelDrawingMinBytes = 16UL * 1024 * 1024;
+
+    /// <summary>
+    /// Processes drawing mostly on Intel: at least <see cref="IntelDrawingMinBytes"/> of graphics memory there, and
+    /// more than on the RTX (as in the fork).
+    /// </summary>
+    internal static List<int> DrawingMostlyOnIntel(IEnumerable<(int Pid, string Luid, ulong Bytes)> memory, ISet<string> intel)
+    {
+        var byPid = new Dictionary<int, (ulong Intel, ulong Other)>();
+        foreach (var (pid, luid, bytes) in memory)
+        {
+            byPid.TryGetValue(pid, out var sum);
+            byPid[pid] = intel.Contains(luid) ? (sum.Intel + bytes, sum.Other) : (sum.Intel, sum.Other + bytes);
+        }
+        return byPid.Where(p => p.Value.Intel >= IntelDrawingMinBytes && p.Value.Intel > p.Value.Other)
+            .Select(p => p.Key).OrderBy(p => p).ToList();
+    }
+
+    private static List<string> NamesOf(IEnumerable<int> pids)
+    {
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (int pid in pids)
+        {
+            try
+            {
+                using var p = System.Diagnostics.Process.GetProcessById(pid);
+                if (p.Id != Environment.ProcessId && p.SessionId != 0) names.Add(p.ProcessName);
+            }
+            catch { }
+        }
+        return names.ToList();
+    }
+
+    /// <summary>How often the follow-up checks look, and for how long at most.</summary>
+    internal static readonly TimeSpan FollowUpInterval = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan FollowUpLimit = TimeSpan.FromMinutes(3);
+
+    private int _moveOffRtxFollowUp;
+
+    /// <summary>
+    /// After a press that left the RTX awake: looks again every <see cref="FollowUpInterval"/> for up to
+    /// <see cref="FollowUpLimit"/>, freeing apps that went back to it (each still at most twice). Stops when the RTX
+    /// is asleep, when a check finds nothing left to do, when the screen moves to the RTX, or on the next press.
+    /// </summary>
+    private void KeepFreeingRtx(Dictionary<string, int> tries)
+    {
+        int id = Interlocked.Increment(ref _moveOffRtxFollowUp);
+        _ = Task.Run(async () =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int checks = 0;
+            try
+            {
+                while (watch.Elapsed + FollowUpInterval <= FollowUpLimit)
+                {
+                    await Task.Delay(FollowUpInterval);
+                    if (_disposed || id != Volatile.Read(ref _moveOffRtxFollowUp) || ScreenOnRtx()) return;
+                    checks++;
+                    if (!RtxAwakeNow())
+                    {
+                        AppLogger.Info($"[Move off RTX] The RTX is asleep (follow-up check {checks}).");
+                        ShowMoveOffRtxStatusFromAnyThread(LocalizationService.Get("Move_Off_Rtx_Off"));
+                        return;
+                    }
+                    if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0) continue; // the guard is looking: next time
+                    FreeRtxPass pass;
+                    try
+                    {
+                        var luids = RtxGuard.NvidiaAdapterLuids();
+                        var pids = luids.Count == 0 ? null : RtxGuard.ProcessesOnAdapters(luids);
+                        if (pids is null || pids.Count == 0) continue; // nothing on it: it should fall asleep
+                        MoveAppsToIntegrated(pids, overrideHighPerformance: true);
+                        pass = FreeRtxHolders(pids, tries, allowExplorer: false);
+                    }
+                    finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
+                    if (pass.DidSomething)
+                        AppLogger.Info($"[Move off RTX] Follow-up check {checks}: "
+                            + string.Join(", ", pass.GraphicsReset.Select(n => n + " (graphics)").Concat(pass.Restarted)
+                                .Concat(pass.HostsEnded > 0 ? [$"{pass.HostsEnded} Windows host(s)"] : Array.Empty<string>())) + ".");
+                    else
+                    {
+                        AppLogger.Info($"[Move off RTX] Follow-up check {checks}: nothing left to move; held by: {string.Join(", ", RtxHolderNames())}.");
+                        return;
+                    }
+                }
+                AppLogger.Info("[Move off RTX] Stopped checking after 3 minutes; held by: " + string.Join(", ", RtxHolderNames()));
+            }
+            catch (Exception ex) { AppLogger.Error("[Move off RTX] follow-up: " + ex.Message); }
+        });
+    }
+
+    /// <summary>Windows and the EC both say the RTX is awake (reads nothing from the RTX itself).</summary>
+    private static bool RtxAwakeNow()
+    {
+        if (RtxPowerSensor.ReadPowered() == false) return false;
+        PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+        return PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+    }
+
+    private void ShowMoveOffRtxStatusFromAnyThread(string status)
+    {
+        if (_dispatcher is null) return;
+        _dispatcher.BeginInvoke(async () =>
+        {
+            int id = Interlocked.Increment(ref _moveOffRtxStatusId);
+            MoveOffRtxStatus = status;
+            await Task.Delay(MoveOffRtxStatusTime);
+            if (id == Volatile.Read(ref _moveOffRtxStatusId)) MoveOffRtxStatus = string.Empty;
+        });
+    }
+
+    // ---- NVIDIA's global preferred GPU ----
+
+    /// <summary>
+    /// Sets NVIDIA's global "Preferred graphics processor" to Integrated, saving what it was. Returns true when it was
+    /// changed now (false when it already was Integrated, or the driver couldn't be reached).
+    /// </summary>
+    private bool SetNvidiaPreferredGpuToIntegrated()
+    {
+        if (!NvidiaPreferredGpu.TryRead(out var current) || current.IsIntegrated) return false;
+        if (!NvidiaPreferredGpu.TrySetIntegrated())
+        {
+            AppLogger.Error("[Move off RTX] Could not set NVIDIA's preferred graphics processor to Integrated.");
+            return false;
+        }
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardNvidiaPreferredGpu ??= new()
+        {
+            McCompat = current.McCompat.Current,
+            McCompatWasDefault = current.McCompat.IsDefault,
+            RenderingMode = current.RenderingMode.Current,
+            RenderingModeWasDefault = current.RenderingMode.IsDefault,
+        });
+        AppLogger.Info($"[Move off RTX] NVIDIA's preferred graphics processor set to Integrated (was 0x{current.McCompat.Current:X}).");
+        return true;
+    }
+
+    /// <summary>Puts NVIDIA's global preferred GPU back the way it was before Move off RTX changed it.</summary>
+    internal void RestoreNvidiaPreferredGpu()
+    {
+        var saved = TuningStore.GetCurrent().Tuning.RtxGuardNvidiaPreferredGpu;
+        if (saved is null) return;
+        var previous = new NvidiaPreferredGpu.Choice(
+            new(saved.McCompat, saved.McCompatWasDefault), new(saved.RenderingMode, saved.RenderingModeWasDefault));
+        // Only undo our own change: if it was changed again since, leave that choice alone.
+        bool stillOurs = NvidiaPreferredGpu.TryRead(out var now) && now.IsIntegrated;
+        if (stillOurs && !NvidiaPreferredGpu.TryRestore(previous))
+        {
+            AppLogger.Error("[RTX Guard] Could not put NVIDIA's preferred graphics processor back.");
+            return;
+        }
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardNvidiaPreferredGpu = null);
+        if (stillOurs) AppLogger.Info($"[RTX Guard] NVIDIA's preferred graphics processor put back (0x{saved.McCompat:X}).");
     }
 
     // ---- What holds the RTX ----

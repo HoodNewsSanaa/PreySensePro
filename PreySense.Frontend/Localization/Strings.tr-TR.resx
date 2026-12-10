@@ -2115,4 +2115,40 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>RTX hâlâ açık; kullananlar: {0}.</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>NVIDIA'nın tercih edilen grafik işlemcisi artık Tümleşik; RTX Guard olmayan bir mod seçtiğinizde ayarınız geri gelir.</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>RTX en son {0} saatinde uyandı: {1}.</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>hiçbir uygulama kullanmıyordu</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>RTX Guard açıkken RTX uyanmaları (üzerinde ne vardı):</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>RTX'e taşı</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>Ekran RTX'te çalışıyor: hâlâ Intel GPU'da çalışanları RTX'e taşır, böylece kareleri bir GPU'dan diğerine kopyalanmaz. Tarayıcılar ve benzer uygulamalar yalnızca grafik bölümlerini yeniden başlatır; Gezgin ile Windows Başlat menüsü ve Arama yeniden başlar; diğer uygulamalar kapanıp yeniden açılır. Son olarak, Windows masaüstü birleştiricisi hâlâ Intel'deyse yeniden başlar (ekran bir kez kırpışır). Windows'ta Güç tasarrufu olarak ayarladığınız uygulamalar Intel'de kalır.</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Intel'de yalnızca Windows çalışıyor; taşınacak bir şey yok.</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>RTX'e taşındı: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Hâlâ Intel'de açık: {0}. Bitirmek için kapatıp yeniden açın.</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>Hâlâ Intel'de: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>Başlat menüsü ve Arama</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>masaüstü birleştiricisi</value>
+  </data>
 </root>

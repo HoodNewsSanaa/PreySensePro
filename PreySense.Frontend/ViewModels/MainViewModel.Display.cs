@@ -153,6 +153,7 @@ namespace PreySense.Frontend.ViewModels
             Interlocked.Increment(ref _expectedDisplaySnapshotGeneration);
             PreySense.Helpers.DisplayManager.InvalidatePrimaryDisplayGpuNameCache();
             TriggerDisplayStateRefresh();
+            RefreshMoveDirection();
         }
 
         public void TriggerDisplayStateRefresh(int delayMs = 300)

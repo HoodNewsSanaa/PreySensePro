@@ -2115,4 +2115,40 @@
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>RTX 仍处于开启状态，占用者：{0}。</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>NVIDIA 的首选图形处理器现在为集成显卡；选择未启用 RTX Guard 的模式时会恢复您的设置。</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>RTX 上次唤醒于 {0}：{1}。</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>没有应用在使用</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>RTX Guard 开启时 RTX 的唤醒记录（当时在用的程序）：</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>移到 RTX</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>屏幕由 RTX 驱动：将仍在 Intel GPU 上运行的内容移到 RTX，避免其画面在两个 GPU 之间复制。浏览器及类似应用只重启其图形部分；资源管理器以及 Windows 的开始菜单和搜索会重启；其他应用会关闭后重新打开。最后，如果 Windows 桌面合成器仍在 Intel 上，会将其重启（屏幕闪一下）。您在 Windows 中设为“节能”的应用会留在 Intel 上。</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Intel 上只有 Windows 在运行；无需移动。</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>已移到 RTX：{0}。</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>仍在 Intel 上打开：{0}。关闭后重新打开即可完成。</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>仍在 Intel 上：{0}。</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>开始菜单和搜索</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>桌面合成器</value>
+  </data>
 </root>

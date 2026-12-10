@@ -298,7 +298,12 @@ public static class RtxGuard
     /// The LUIDs (as Windows' GPU counters spell them, "0xHIGH_0xLOW") of NVIDIA adapters, from the adapter list
     /// DirectX keeps in the registry.
     /// </summary>
-    public static HashSet<string> NvidiaAdapterLuids()
+    public static HashSet<string> NvidiaAdapterLuids() => AdapterLuids(0x10DE);
+
+    /// <summary>The LUIDs of Intel adapters (the integrated GPU), spelled as in <see cref="NvidiaAdapterLuids"/>.</summary>
+    public static HashSet<string> IntelAdapterLuids() => AdapterLuids(0x8086);
+
+    private static HashSet<string> AdapterLuids(int vendorId)
     {
         var luids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -309,13 +314,48 @@ public static class RtxGuard
             foreach (string sub in directX.GetSubKeyNames())
             {
                 using var adapter = directX.OpenSubKey(sub);
-                if (adapter?.GetValue("VendorId") is not int vendor || vendor != 0x10DE) continue;
+                if (adapter?.GetValue("VendorId") is not int vendor || vendor != vendorId) continue;
                 if (adapter.GetValue("AdapterLuid") is long luid)
                     luids.Add(FormatLuid(luid));
             }
         }
         catch (Exception ex) { AppLogger.Error("[RTX Guard] " + ex.Message); }
         return luids;
+    }
+
+    /// <summary>
+    /// Graphics memory each process has on each GPU (process ID, LUID, bytes), from Windows' GPU counters ("Local
+    /// Usage": dedicated memory on the RTX, the reserved part of system memory on Intel). Null when unreadable.
+    /// </summary>
+    public static List<(int Pid, string Luid, ulong Bytes)>? GraphicsMemoryByAdapter()
+    {
+        var list = new List<(int, string, ulong)>();
+        if (GpuCounters.Read(GpuCounters.LocalUsage) is { } values)
+        {
+            foreach (var (name, value) in values)
+                if (value >= 1 && TryParseCounterInstance(name, out int pid, out string luid)) list.Add((pid, luid, (ulong)value));
+            return list;
+        }
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\cimv2",
+                "SELECT Name, LocalUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory");
+            foreach (ManagementObject item in searcher.Get())
+            {
+                using (item)
+                {
+                    if (item["Name"] is not string name) continue;
+                    ulong bytes = Convert.ToUInt64(item["LocalUsage"] ?? 0UL, CultureInfo.InvariantCulture);
+                    if (bytes > 0 && TryParseCounterInstance(name, out int pid, out string luid)) list.Add((pid, luid, bytes));
+                }
+            }
+            return list;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[Move to RTX] GPU memory counters: " + ex.Message);
+            return null;
+        }
     }
 
     public static string FormatLuid(long luid) =>

@@ -2115,4 +2115,40 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>La RTX sigue encendida; la usan: {0}.</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>El procesador de gráficos preferido de NVIDIA ahora es el integrado; tu ajuste vuelve al elegir un modo sin RTX Guard.</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>La RTX se activó por última vez a las {0}: {1}.</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>ninguna app la usaba</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>Activaciones de la RTX con RTX Guard activo (qué la usaba):</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>Mover a la RTX</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>La pantalla usa la RTX: mueve a la RTX lo que aún se ejecuta en la GPU Intel, para que sus fotogramas no se copien de una a otra. Los navegadores y apps similares solo reinician su parte gráfica; el Explorador, el menú Inicio y la Búsqueda de Windows se reinician; las demás apps se cierran y se vuelven a abrir. Por último, el compositor de escritorio de Windows se reinicia si sigue en Intel (la pantalla parpadea una vez). Las apps que configuraste en Ahorro de energía en Windows se quedan en Intel.</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Solo Windows se ejecuta en Intel; no hay nada que mover.</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>Movido a la RTX: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>Siguen abiertas en Intel: {0}. Ciérralas y vuelve a abrirlas para terminar.</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>Siguen en Intel: {0}.</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>menú Inicio y Búsqueda</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>compositor de escritorio</value>
+  </data>
 </root>

@@ -68,6 +68,14 @@ namespace PreySense.Core.Configuration
         public bool RtxGuardDisabledAudio { get; set; }
 
         /// <summary>
+        /// Move off RTX: NVIDIA's global preferred GPU as it was before it was set to Integrated; put back when a mode
+        /// without RTX Guard is chosen. Null when PreySense hasn't changed it.
+        /// </summary>
+        [JsonPropertyOrder(23)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public NvidiaPreferredGpuConfig? RtxGuardNvidiaPreferredGpu { get; set; }
+
+        /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
         [JsonIgnore]
@@ -125,6 +133,7 @@ namespace PreySense.Core.Configuration
                 ? null
                 : new Dictionary<string, string>(RtxGuardOverriddenApps, StringComparer.OrdinalIgnoreCase),
             RtxGuardDisabledAudio = RtxGuardDisabledAudio,
+            RtxGuardNvidiaPreferredGpu = RtxGuardNvidiaPreferredGpu is null ? null : RtxGuardNvidiaPreferredGpu with { },
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
@@ -342,5 +351,13 @@ namespace PreySense.Core.Configuration
                 && string.Equals(left.PreExistingExternalOverrideBase64, right.PreExistingExternalOverrideBase64, StringComparison.Ordinal)
                 && left.PendingApply == right.PendingApply;
         }
+    }
+    /// <summary>NVIDIA's global preferred GPU (SHIM_MCCOMPAT and SHIM_RENDERING_MODE) as saved before PreySense changed it.</summary>
+    public sealed record NvidiaPreferredGpuConfig
+    {
+        public uint McCompat { get; init; }
+        public bool McCompatWasDefault { get; init; }
+        public uint RenderingMode { get; init; }
+        public bool RenderingModeWasDefault { get; init; }
     }
 }

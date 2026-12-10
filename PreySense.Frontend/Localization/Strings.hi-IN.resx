@@ -2115,4 +2115,40 @@
   <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
     <value>RTX अभी भी चालू है, इनके कारण: {0}।</value>
   </data>
+  <data name="Move_Off_Rtx_Nvidia_Integrated" xml:space="preserve">
+    <value>NVIDIA का पसंदीदा ग्राफ़िक्स प्रोसेसर अब Integrated है; RTX Guard के बिना कोई मोड चुनने पर आपकी सेटिंग वापस आ जाती है।</value>
+  </data>
+  <data name="Rtx_Last_Woke_1" xml:space="preserve">
+    <value>RTX आखिरी बार {0} पर जागा: {1}।</value>
+  </data>
+  <data name="Rtx_Woke_NoApp" xml:space="preserve">
+    <value>कोई ऐप इसका उपयोग नहीं कर रहा था</value>
+  </data>
+  <data name="Rtx_Wake_History" xml:space="preserve">
+    <value>RTX Guard चालू रहते RTX कब जागा (उस पर क्या चल रहा था):</value>
+  </data>
+  <data name="Move_To_Rtx" xml:space="preserve">
+    <value>RTX पर ले जाएँ</value>
+  </data>
+  <data name="Move_To_Rtx_Tooltip" xml:space="preserve">
+    <value>स्क्रीन RTX पर चल रही है: जो अभी भी Intel GPU पर चल रहा है उसे RTX पर ले जाता है, ताकि उसके फ़्रेम एक से दूसरे में कॉपी न हों। ब्राउज़र और ऐसे ऐप केवल अपना ग्राफ़िक्स हिस्सा रीस्टार्ट करते हैं; Explorer, Windows का Start मेनू और Search रीस्टार्ट होते हैं; बाकी ऐप बंद होकर फिर खुलते हैं। आखिर में, अगर Windows का डेस्कटॉप कंपोज़िटर अभी भी Intel पर है तो वह रीस्टार्ट होता है (स्क्रीन एक बार झपकती है)। जिन ऐप को आपने Windows में Power saving पर सेट किया है वे Intel पर ही रहते हैं।</value>
+  </data>
+  <data name="Move_To_Rtx_Nothing" xml:space="preserve">
+    <value>Intel पर केवल Windows चल रहा है; ले जाने को कुछ नहीं है।</value>
+  </data>
+  <data name="Move_To_Rtx_Done_0" xml:space="preserve">
+    <value>RTX पर ले जाया गया: {0}।</value>
+  </data>
+  <data name="Move_To_Rtx_StillOpen_0" xml:space="preserve">
+    <value>अभी भी Intel पर खुले हैं: {0}। पूरा करने के लिए इन्हें बंद करके फिर खोलें।</value>
+  </data>
+  <data name="Move_To_Rtx_Left_0" xml:space="preserve">
+    <value>अभी भी Intel पर: {0}।</value>
+  </data>
+  <data name="Move_To_Rtx_WindowsParts" xml:space="preserve">
+    <value>Start मेनू और Search</value>
+  </data>
+  <data name="Move_To_Rtx_Compositor" xml:space="preserve">
+    <value>डेस्कटॉप कंपोज़िटर</value>
+  </data>
 </root>

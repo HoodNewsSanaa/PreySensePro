@@ -20,6 +20,8 @@ namespace PreySense.Frontend.Services;
 internal static class AppRestarter
 {
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(15);
+    /// <summary>Steam takes longer to quit: it closes its web helpers and saves first.</summary>
+    private static readonly TimeSpan OwnQuitWait = TimeSpan.FromSeconds(30);
 
     internal readonly record struct Result(List<string> Restarted, List<string> StillRunning);
 
@@ -38,6 +40,20 @@ internal static class AppRestarter
                 if (processes.Count == 0) continue;
                 var pids = processes.Select(p => p.Id).ToHashSet();
                 var launches = app.LaunchCommands(processes);
+                // An app that only hides to the tray when its window closes, but has a quit command of its own.
+                if (app.OwnQuit is { } own)
+                {
+                    bool quit = ShellLauncher.Start(own.File, own.QuitArgs) && WaitForExit(processes, OwnQuitWait);
+                    if (!quit)
+                    {
+                        stillRunning.Add(app.Name);
+                        AppLogger.Info($"[Move off RTX] {app.Name} didn't quit when asked.");
+                        continue;
+                    }
+                    if (ShellLauncher.Start(own.File, own.StartArgs)) restarted.Add(app.Name);
+                    AppLogger.Info($"[Move off RTX] {app.Name}: quit with its own command and started again.");
+                    continue;
+                }
                 int closed = CloseWindows(pids);
                 if (closed == 0)
                 {
@@ -75,12 +91,28 @@ internal static class AppRestarter
         public abstract string Name { get; }
         public abstract List<Process> FindProcesses(int session);
         public abstract List<(string File, string? Args)> LaunchCommands(List<Process> processes);
+        /// <summary>The app's own quit and start commands, for an app that hides to the tray instead of closing.</summary>
+        public virtual OwnQuitCommand? OwnQuit => null;
+    }
+
+    internal sealed record OwnQuitCommand(string File, string QuitArgs, string StartArgs);
+
+    /// <summary>
+    /// Apps with a quit command of their own. Steam hides to the tray when its window closes; "-shutdown" asks the
+    /// running Steam to quit, and "-silent" starts it again in the tray, as at sign-in.
+    /// </summary>
+    internal static OwnQuitCommand? OwnQuitFor(IEnumerable<string> programs)
+    {
+        string? steam = programs.FirstOrDefault(p => string.Equals(Path.GetFileName(p), "steam.exe", StringComparison.OrdinalIgnoreCase));
+        return steam is null ? null : new OwnQuitCommand(steam, "-shutdown", "-silent");
     }
 
     /// <summary>A desktop app: every running program from its install folder (a browser and its helpers).</summary>
     private sealed class DesktopApp(string folder, HashSet<string> programs) : App
     {
         public override string Name => Path.GetFileNameWithoutExtension(programs.First());
+
+        public override OwnQuitCommand? OwnQuit => OwnQuitFor(programs);
 
         public override List<Process> FindProcesses(int session)
         {
