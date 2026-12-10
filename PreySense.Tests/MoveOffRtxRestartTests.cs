@@ -132,4 +132,12 @@ public sealed class MoveOffRtxRestartTests
         };
         CollectionAssert.AreEqual(new[] { 1 }, PreySense.Frontend.ViewModels.MainViewModel.DrawingMostlyOnIntel(memory, intel));
     }
+    [TestMethod]
+    public void WhatsAppAndGameBar_AreHandledButOtherAppsArent()
+    {
+        Assert.IsTrue(AppRestarter.EndsSafelyFromTray("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"));
+        Assert.IsFalse(AppRestarter.EndsSafelyFromTray("Claude_pzs8sxrjxfjjc!Claude"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "csrss", "dwm", "System" }),
+            "The kernel (System) on the RTX doesn't stop the compositor restart.");
+    }
 }

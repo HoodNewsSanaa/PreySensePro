@@ -542,7 +542,7 @@ public partial class MainViewModel
     /// </summary>
     private static readonly HashSet<string> ProtectedWindowsPrograms = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dwm", "csrss", "smss", "wininit", "winlogon", "services", "lsass", "svchost", "fontdrvhost", "sihost",
+        "System", "Registry", "dwm", "csrss", "smss", "wininit", "winlogon", "services", "lsass", "svchost", "fontdrvhost", "sihost",
         "ctfmon", "explorer", "ApplicationFrameHost", "ShellExperienceHost", "StartMenuExperienceHost", "ShellHost",
         "SearchHost", "SearchApp", "TextInputHost", "LockApp", "LogonUI", "RuntimeBroker", "dllhost", "conhost",
         "taskhostw", "audiodg", "WmiPrvSE", "consent", "smartscreen", "backgroundTaskHost", "WUDFHost", "spoolsv",

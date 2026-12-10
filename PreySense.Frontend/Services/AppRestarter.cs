@@ -55,6 +55,23 @@ internal static class AppRestarter
                     continue;
                 }
                 int closed = CloseWindows(pids);
+                if (app.EndsSafely && (closed == 0 || !WaitForExit(processes, CloseWait)))
+                {
+                    // Hides to the tray instead of quitting, and keeps nothing that ending it would lose.
+                    foreach (var process in processes)
+                        try { if (!process.HasExited) process.Kill(); } catch { }
+                    if (!WaitForExit(processes, TimeSpan.FromSeconds(5)))
+                    {
+                        stillRunning.Add(app.Name);
+                        continue;
+                    }
+                    bool reopened = false;
+                    foreach (var (file, args) in launches)
+                        reopened |= ShellLauncher.Start(file, args);
+                    if (reopened) restarted.Add(app.Name);
+                    AppLogger.Info($"[Move off RTX] {app.Name}: ended from the tray and started again.");
+                    continue;
+                }
                 if (closed == 0)
                 {
                     stillRunning.Add(app.Name); // nothing to click "close" on (a tray-only app): leave it
@@ -93,7 +110,16 @@ internal static class AppRestarter
         public abstract List<(string File, string? Args)> LaunchCommands(List<Process> processes);
         /// <summary>The app's own quit and start commands, for an app that hides to the tray instead of closing.</summary>
         public virtual OwnQuitCommand? OwnQuit => null;
+        /// <summary>A tray app that may simply be ended when closing its window only hides it.</summary>
+        public virtual bool EndsSafely => false;
     }
+
+    /// <summary>
+    /// Store apps that hide to the tray and keep nothing locally that ending them would lose (WhatsApp keeps its
+    /// messages on its servers and its drafts on disk as you type).
+    /// </summary>
+    internal static bool EndsSafelyFromTray(string appId) =>
+        appId.StartsWith("5319275A.WhatsAppDesktop_", StringComparison.OrdinalIgnoreCase);
 
     internal sealed record OwnQuitCommand(string File, string QuitArgs, string StartArgs);
 
@@ -185,6 +211,8 @@ internal static class AppRestarter
 
         public override List<(string File, string? Args)> LaunchCommands(List<Process> processes) =>
             [("shell:AppsFolder\\" + appId, null)];
+
+        public override bool EndsSafely => EndsSafelyFromTray(appId);
     }
 
     private static IEnumerable<App> Group(IEnumerable<string> entries)
@@ -311,18 +339,31 @@ internal static class AppRestarter
 /// </summary>
 internal static class ShellLauncher
 {
+    /// <summary>How long to keep trying while the desktop shell isn't there (Explorer just restarted).</summary>
+    private static readonly TimeSpan ShellWait = TimeSpan.FromSeconds(10);
+
     public static bool Start(string file, string? args)
     {
-        bool ok = false;
-        var thread = new Thread(() => ok = StartOnSta(file, args)) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join(TimeSpan.FromSeconds(10));
-        return ok;
+        var watch = Stopwatch.StartNew();
+        string? error = null;
+        while (true)
+        {
+            bool ok = false;
+            var thread = new Thread(() => ok = StartOnSta(file, args, out error)) { IsBackground = true };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join(TimeSpan.FromSeconds(10));
+            if (ok) return true;
+            if (watch.Elapsed >= ShellWait) break;
+            Thread.Sleep(500);
+        }
+        AppLogger.Error($"[Move off RTX] Could not start {Path.GetFileName(file)}: {error}");
+        return false;
     }
 
-    private static bool StartOnSta(string file, string? args)
+    private static bool StartOnSta(string file, string? args, out string? error)
     {
+        error = null;
         try
         {
             var shellWindows = (IShellWindows)Activator.CreateInstance(Type.GetTypeFromCLSID(ClsidShellWindows)!)!;
@@ -340,7 +381,7 @@ internal static class ShellLauncher
         }
         catch (Exception ex)
         {
-            AppLogger.Error($"[Move off RTX] Could not start {Path.GetFileName(file)}: {ex.Message}");
+            error = ex.Message; // the desktop shell may not be back yet: the caller tries again
             return false;
         }
     }

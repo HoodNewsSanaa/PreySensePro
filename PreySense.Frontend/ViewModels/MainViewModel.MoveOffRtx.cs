@@ -544,6 +544,8 @@ public partial class MainViewModel
     {
         "StartMenuExperienceHost", "SearchHost", "SearchApp", "ShellExperienceHost", "TextInputHost",
         "CrossDeviceResume", "Widgets", "WidgetService", "PhoneExperienceHost", "YourPhoneAppProxyHost",
+        // Xbox Game Bar starts again with Win+G; the lock screen app when the PC is locked.
+        "GameBar", "GameBarFTServer", "XboxGameBarWidgets", "LockApp",
     };
 
     internal sealed record RtxHolder(int Pid, string Name, string? Path, string? Entry, bool IsChromiumGpu, bool IsShellExplorer);
