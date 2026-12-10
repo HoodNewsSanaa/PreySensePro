@@ -27,6 +27,9 @@ namespace PreySense.Mode
 
         public static readonly IReadOnlyList<byte> AllModes = Array.AsReadOnly(new byte[] { 0x06, 0x00, 0x01, 0x04, 0x05, BatteryMax });
 
+        /// <summary>The Acer operating modes the firmware itself knows (everything but Battery Max).</summary>
+        public static readonly IReadOnlyList<byte> FirmwareModes = Array.AsReadOnly(new byte[] { 0x06, 0x00, 0x01, 0x04, 0x05 });
+
         public static bool IsSupportedMode(byte mode) => mode is 0 or 1 or 4 or 5 or 6 or BatteryMax;
 
         /// <summary>The Acer operating mode written to (and read back from) the firmware for a PreySense mode.</summary>

@@ -97,7 +97,7 @@ public class HardwareCapabilityDetectionTests
 
             Assert.IsTrue(vm.IsEcoSupported);
             Assert.IsTrue(vm.IsTurboSupported);
-            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo" }, vm.SourceProfileNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eco", "Quiet", "Balanced", "Performance", "Turbo", "Battery Max" }, vm.SourceProfileNames.ToArray());
 
             // On AC, all five firmware modes are available, including Eco
             Assert.AreEqual((byte)0x00, vm.CyclePerformanceMode(0x06));

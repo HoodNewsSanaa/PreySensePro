@@ -82,7 +82,7 @@ public partial class MainViewModel
                 reason: "Detecting GPU power limit capabilities...",
                 isDetecting: true);
 
-        bool batteryRestricted = _currentPowerSource == PowerSourceKind.Battery || mode == 0x06;
+        bool batteryRestricted = _currentPowerSource == PowerSourceKind.Battery || PreySense.Mode.ProfileManager.FirmwareMode(mode) == PreySense.Mode.ProfileManager.EcoMode;
         if (GpuPowerCapState is not null)
         {
             return batteryRestricted

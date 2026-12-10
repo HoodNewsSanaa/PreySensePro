@@ -99,6 +99,38 @@ public sealed class BatteryMaxModeTests
         Assert.AreEqual((int)FanControlMode.Custom, PreySense.Core.Configuration.ModeFanCurveConfig.CreateDefaultBatteryMax().ControlMode);
     }
 
+    [TestMethod]
+    public void BatteryMax_UsesEcosFactoryFanTables_OnEveryFanFamily()
+    {
+        Assert.AreEqual(CompassFanReference.FactorySlotForMode(0x06), CompassFanReference.FactorySlotForMode(ProfileManager.BatteryMax));
+        Assert.IsTrue(CompassFanReference.TryFanmSlotForMode(ProfileManager.BatteryMax, out byte slot));
+        Assert.IsTrue(CompassFanReference.TryFanmSlotForMode(0x06, out byte ecoSlot));
+        Assert.AreEqual(ecoSlot, slot);
+        Assert.AreEqual(ZpcFanReference.TryGetVerifiedFanmForWmiMode(0x06, out byte ecoFanm),
+            ZpcFanReference.TryGetVerifiedFanmForWmiMode(ProfileManager.BatteryMax, out byte bmFanm));
+        Assert.AreEqual(ecoFanm, bmFanm);
+        var eco = DiscoveryFanReference.GetFactoryTable(0x06, 0);
+        var bm = DiscoveryFanReference.GetFactoryTable(ProfileManager.BatteryMax, 0);
+        Assert.AreEqual(eco is null, bm is null);
+    }
+
+    [TestMethod]
+    public void FirmwareModes_NeverIncludeBatteryMax()
+    {
+        CollectionAssert.DoesNotContain(ProfileManager.FirmwareModes.ToArray(), ProfileManager.BatteryMax);
+        CollectionAssert.AreEqual(ProfileManager.FirmwareModes.ToArray(), ProfileManager.AllModes.Where(m => m != ProfileManager.BatteryMax).ToArray());
+    }
+
+    [TestMethod]
+    public void RtxGuard_IsOnForBatteryMaxUnlessTurnedOff_AndOffElsewhereUnlessTurnedOn()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.RtxGuardWanted(ProfileManager.BatteryMax, null));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.RtxGuardWanted(ProfileManager.BatteryMax, true));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.RtxGuardWanted(ProfileManager.BatteryMax, false));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.RtxGuardWanted(0x06, null));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.RtxGuardWanted(0x06, true));
+    }
+
     private static NativeEcStageConfig Stage(int cpuRise, int cpuFall, int gpuRise, int gpuFall, int rpm) => new()
     {
         CpuRiseC = cpuRise, CpuFallC = cpuFall, GpuRiseC = gpuRise, GpuFallC = gpuFall,

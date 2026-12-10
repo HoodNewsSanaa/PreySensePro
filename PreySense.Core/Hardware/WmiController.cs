@@ -565,7 +565,7 @@ namespace PreySense.Helpers
             if (TryGetPowerProfileWmi(out _))
             {
                 AppLogger.Log("Supported power modes: 0x000A unavailable; WMI 0x0B readable so falling back to standard modes.");
-                return ProfileManager.AllModes;
+                return ProfileManager.FirmwareModes;
             }
 
             return Array.Empty<byte>();

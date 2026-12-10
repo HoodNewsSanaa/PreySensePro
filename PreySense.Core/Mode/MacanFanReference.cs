@@ -66,7 +66,7 @@ public static class MacanFanReference
 
     internal static FactoryFanTable? GetFactoryTable(byte wmiMode, int group)
     {
-        int slot = GetRelativeSlot(wmiMode);
+        int slot = GetRelativeSlot(ProfileManager.FirmwareMode(wmiMode));
         if (slot < 0 || (uint)group >= GroupCount)
             return null;
 

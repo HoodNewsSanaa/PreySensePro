@@ -294,7 +294,7 @@ public class MainViewModelPersistenceRegressionTests
                 Assert.AreEqual(System.Windows.Visibility.Collapsed, card.Visibility);
                 var items = profileRow.ItemsSource as string[];
                 Assert.IsNotNull(items);
-                CollectionAssert.AreEqual(new[] { "Eco", "Balanced", "Performance" }, items);
+                CollectionAssert.AreEqual(new[] { "Eco", "Balanced", "Performance", "Battery Max" }, items);
             }
             finally
             {

@@ -55,12 +55,21 @@ public partial class MainViewModel
 
     internal bool IsRtxGuardActive => _rtxGuardActive;
 
-    internal bool RtxGuardForModeIndex(int modeIndex) => SavedTuningMode(modeIndex).RtxGuard == true;
+    internal bool RtxGuardForModeIndex(int modeIndex) =>
+        RtxGuardWanted(ModeIndexToByte(modeIndex), SavedTuningMode(modeIndex).RtxGuard);
+
+    /// <summary>
+    /// Whether a mode's saved setting turns RTX Guard on. Battery Max exists to save battery, so it guards unless turned
+    /// off (saved as false); every other mode guards only when turned on.
+    /// </summary>
+    internal static bool RtxGuardWanted(byte mode, bool? saved) =>
+        mode == ProfileManager.BatteryMax ? saved != false : saved == true;
 
     internal void SetRtxGuardForModeIndex(int modeIndex, bool enabled)
     {
         byte mode = ModeIndexToByte(modeIndex);
-        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).RtxGuard = enabled ? true : null);
+        bool? stored = enabled ? true : mode == ProfileManager.BatteryMax ? false : null;
+        TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).RtxGuard = stored);
         if (mode == ActivePowerMode)
             System.Threading.Tasks.Task.Run(() => ApplyRtxGuardForMode(mode));
     }
@@ -79,7 +88,7 @@ public partial class MainViewModel
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
             var tuning = TuningStore.GetCurrent().Tuning;
-            bool wanted = ProfileForMode(tuning, mode).RtxGuard == true;
+            bool wanted = RtxGuardWanted(mode, ProfileForMode(tuning, mode).RtxGuard);
             lock (_rtxGuardGate)
             {
                 if (_disposed) return;

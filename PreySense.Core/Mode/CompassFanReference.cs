@@ -34,7 +34,7 @@ public static class CompassFanReference
 
     // Quiet and Eco match both duplicate slots. The selected slot supplies the curve,
     // independent of which selector value the firmware uses at runtime.
-    public static int FactorySlotForMode(byte mode) => mode switch
+    public static int FactorySlotForMode(byte mode) => ProfileManager.FirmwareMode(mode) switch
     {
         0x00 => 1,
         0x01 => 0,
@@ -46,7 +46,7 @@ public static class CompassFanReference
 
     public static bool TryFanmSlotForMode(byte mode, out byte fanmSlot)
     {
-        switch (mode)
+        switch (ProfileManager.FirmwareMode(mode))
         {
             case 0x00: fanmSlot = 1; return true;
             case 0x01: fanmSlot = 0; return true;

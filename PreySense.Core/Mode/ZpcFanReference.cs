@@ -42,6 +42,7 @@ public static class ZpcFanReference
     /// </summary>
     public static bool TryGetVerifiedFanmForWmiMode(byte wmiMode, out byte fanm)
     {
+        wmiMode = ProfileManager.FirmwareMode(wmiMode);
         if (wmiMode == 0x05)
         {
             fanm = 0;
@@ -67,6 +68,7 @@ public static class ZpcFanReference
         ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, out FactoryFanTable? table)
     {
         table = null;
+        wmiMode = ProfileManager.FirmwareMode(wmiMode);
         if (wmiMode is not (0x00 or 0x01 or 0x04 or 0x05 or 0x06) ||
             fanm > 4 || variantBit is < 0 or > 1 ||
             (TryGetVerifiedFanmForWmiMode(wmiMode, out byte knownFanm) && fanm != knownFanm) ||

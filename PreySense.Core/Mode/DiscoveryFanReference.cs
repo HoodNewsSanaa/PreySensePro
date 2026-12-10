@@ -48,7 +48,7 @@ public static class DiscoveryFanReference
 
     public static FactoryFanTable? GetFactoryTable(byte mode, int group)
     {
-        int fanm = SlotForMode(mode);
+        int fanm = SlotForMode(ProfileManager.FirmwareMode(mode));
         if (fanm < 0 || group is < 0 or > 3) return null;
         int slot = group * 5 + fanm;
         byte[] raw = GetRawSlot(slot);
