@@ -92,6 +92,7 @@ namespace PreySense.Frontend
                     // sync ComboBox presentation only while the Dashboard is visible.
                     viewModel.SetRefreshRateUiActive(IsVisible);
                     viewModel.SetMainWindowTelemetryVisible(IsVisible);
+                    viewModel.SetBackgroundSleep(!IsVisible || WindowState == WindowState.Minimized);
                     if (IsVisible)
                         viewModel.RetryGpuDiscoveryIfUnknown();
                 }

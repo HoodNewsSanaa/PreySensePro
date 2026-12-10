@@ -140,4 +140,14 @@ public sealed class MoveOffRtxRestartTests
         Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "csrss", "dwm", "System" }),
             "The kernel (System) on the RTX doesn't stop the compositor restart.");
     }
+    [TestMethod]
+    public void SleepInBackground_WaitsForStartupAndTheWindowToGoAway()
+    {
+        var hold = PreySense.Frontend.ViewModels.MainViewModel.StartupSleepHold;
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(true, hold, disposed: false));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(true, hold - TimeSpan.FromSeconds(1), disposed: false),
+            "Not during the startup restore.");
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(false, hold, disposed: false));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldSleepInBackground(true, hold, disposed: true));
+    }
 }

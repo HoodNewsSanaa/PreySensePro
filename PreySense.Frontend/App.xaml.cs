@@ -337,6 +337,7 @@ namespace PreySense.Frontend
                 // Stay tray-only while hidden; ShowInTaskbar=True on MainWindow shows it in taskbar once opened.
                 mainWindow.WindowState = WindowState.Normal;
                 mainWindow.Hide();
+                viewModel.SetBackgroundSleep(true); // never shown: sleeps once the startup hold is over
             }
             else
             {

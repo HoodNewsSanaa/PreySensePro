@@ -309,6 +309,41 @@ namespace PreySense.Frontend.ViewModels
                 await _dispatcher.InvokeAsync(Apply);
         }
 
+        /// <summary>How often a GPU tile click wakes the RTX and asks NVIDIA's display API again.</summary>
+        internal const int GpuWakeMaxAttempts = 8;
+
+        /// <summary>
+        /// Wakes an asleep RTX for a GPU mode switch the user asked for, and waits (up to 3 s) until Windows reports it
+        /// awake (D0). Any NVML query powers it up; NVML is closed again so it can't hold the RTX awake afterwards.
+        /// False when there is nothing to wake (no RTX, or it is disabled).
+        /// </summary>
+        private bool WakeRtxForSwitch()
+        {
+            if (_hw is not ProductionHardwareService) return false;
+            try
+            {
+                PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+                int? state = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE");
+                if (state == 1) return true;
+                if (state is null || PreySense.Helpers.DeviceHelper.ReadNvidiaDisplayDisabled() == true) return false;
+                AppLogger.Info("[GPU mode] Waking the RTX for the GPU mode switch.");
+                try { NvmlHelper.GetGpuPower(); } catch { }
+                for (int i = 0; i < 30; i++)
+                {
+                    PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
+                    if (PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1) return true;
+                    System.Threading.Thread.Sleep(100);
+                }
+                return true; // asked to wake; the next read decides
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("[GPU mode] Could not wake the RTX: " + ex.Message);
+                return false;
+            }
+            finally { try { NvmlHelper.Shutdown(); } catch { } }
+        }
+
         private DdsStatus? ReadLiveDdsStatus()
         {
             try
@@ -522,6 +557,14 @@ namespace PreySense.Frontend.ViewModels
                 ApplyDdsStatus(null);
             }
             var current = await Task.Run(ReadLiveDdsStatus);
+            // NVIDIA's display-switch API fails while the RTX is asleep (D3cold): a click on a GPU tile wakes it on
+            // purpose and asks again, waking it before each try since it can fall back asleep within seconds.
+            for (int attempt = 0; !restoringNvidia && !HasKnownDdsSelection(current) && attempt < GpuWakeMaxAttempts; attempt++)
+            {
+                if (!await Task.Run(WakeRtxForSwitch)) break; // no RTX to wake, or it is disabled
+                current = await Task.Run(ReadLiveDdsStatus);
+                if (!HasKnownDdsSelection(current)) await Task.Delay(500);
+            }
             if (restoringNvidia)
             {
                 for (int attempt = 0; !HasKnownDdsSelection(current) && attempt < NvidiaRestorePollMaxAttempts; attempt++)

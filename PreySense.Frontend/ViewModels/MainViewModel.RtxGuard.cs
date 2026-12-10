@@ -178,7 +178,7 @@ public partial class MainViewModel
         if (_rtxGuardActive)
         {
             _rtxGuardTimer ??= new Timer(_ => RtxGuardTick(), null, Timeout.Infinite, Timeout.Infinite);
-            _rtxGuardTimer.Change(RtxGuardInterval, RtxGuardInterval);
+            _rtxGuardTimer.Change(CurrentRtxGuardInterval, CurrentRtxGuardInterval);
         }
         else
         {
