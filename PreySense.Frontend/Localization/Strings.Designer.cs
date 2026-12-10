@@ -478,8 +478,10 @@ public static class Strings
     public static string Move_Off_Rtx_Asleep => Get(nameof(Move_Off_Rtx_Asleep));
     public static string Move_Off_Rtx_Failed => Get(nameof(Move_Off_Rtx_Failed));
     public static string Move_Off_Rtx_Nothing => Get(nameof(Move_Off_Rtx_Nothing));
+    public static string Move_Off_Rtx_Off => Get(nameof(Move_Off_Rtx_Off));
     public static string Move_Off_Rtx_Restarted_0 => Get(nameof(Move_Off_Rtx_Restarted_0));
     public static string Move_Off_Rtx_Screen => Get(nameof(Move_Off_Rtx_Screen));
+    public static string Move_Off_Rtx_StillOn_0 => Get(nameof(Move_Off_Rtx_StillOn_0));
     public static string Move_Off_Rtx_StillOpen_0 => Get(nameof(Move_Off_Rtx_StillOpen_0));
     public static string Move_Off_Rtx_Tooltip => Get(nameof(Move_Off_Rtx_Tooltip));
     public static string Name => Get(nameof(Name));

@@ -2056,7 +2056,7 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
     <value>RTX'ten taşı</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>Şu anda RTX'i kullanan her uygulamayı Intel GPU'ya taşır ve yeniden başlatır. Windows'ta Yüksek performansa ayarlı uygulamalar da değiştirilir. Uygulamalar normal şekilde kapanır, bu yüzden kaydetmek isteyip istemediğinizi sorabilir. Uyuyorsa RTX'i uyandırmaz.</value>
+    <value>RTX'in kapanabilmesi için şu anda onu kullanan her şeyi Intel GPU'ya taşır. Tarayıcılar ve benzeri uygulamalar yalnızca grafik kısmını yeniden başlatır, hiçbir pencere kapanmaz. Diğer uygulamalar normal şekilde kapanıp yeniden açılır ve gerekirse Windows Gezgini yeniden başlatılır. Windows'ta Yüksek performansa ayarlı uygulamalar da değiştirilir.</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>RTX denetlenemedi. Yeniden deneyin.</value>
@@ -2104,9 +2104,15 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
     <value>Kendi ayarlarıyla Eco; CPU 70 °C'ye ulaşana kadar fanlar kapalı kalır. Predator + 0.</value>
   </data>
   <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
-    <value>Intel'e taşındı ve yeniden başlatıldı: {0}.</value>
+    <value>Intel'de yeniden başlatıldı: {0}.</value>
   </data>
   <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
     <value>Intel'e ayarlandı ama hâlâ açık: {0}. Tamamlamak için kapatıp yeniden açın.</value>
+  </data>
+  <data name="Move_Off_Rtx_Off" xml:space="preserve">
+    <value>RTX kapalı.</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
+    <value>RTX hâlâ açık; kullananlar: {0}.</value>
   </data>
 </root>

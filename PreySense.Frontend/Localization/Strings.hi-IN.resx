@@ -2056,7 +2056,7 @@
     <value>RTX से हटाएँ</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>अभी RTX का उपयोग कर रहे हर ऐप को Intel GPU पर ले जाता है और उसे फिर से शुरू करता है। Windows में High performance पर सेट ऐप भी बदले जाते हैं। ऐप सामान्य तरीके से बंद होते हैं, इसलिए वे सहेजने के लिए पूछ सकते हैं। RTX सो रहा हो तो उसे नहीं जगाता।</value>
+    <value>अभी RTX का उपयोग कर रही हर चीज़ को Intel GPU पर ले जाता है ताकि RTX बंद हो सके। ब्राउज़र और ऐसे ऐप केवल अपना ग्राफ़िक्स भाग फिर से शुरू करते हैं, कोई विंडो बंद नहीं होती। बाकी ऐप सामान्य तरीके से बंद होकर फिर खुलते हैं, और ज़रूरत हो तो Windows Explorer फिर से शुरू होता है। Windows में High performance पर सेट ऐप भी बदले जाते हैं।</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>RTX की जाँच नहीं हो सकी। फिर से कोशिश करें।</value>
@@ -2104,9 +2104,15 @@
     <value>अपनी सेटिंग्स वाला Eco; CPU के 70 °C तक पहुँचने तक पंखे बंद रहते हैं। Predator + 0।</value>
   </data>
   <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
-    <value>Intel पर ले जाकर फिर से शुरू किए गए: {0}।</value>
+    <value>Intel पर फिर से शुरू किए गए: {0}।</value>
   </data>
   <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
     <value>Intel पर सेट, पर अभी भी खुले हैं: {0}। पूरा करने के लिए इन्हें बंद करके फिर खोलें।</value>
+  </data>
+  <data name="Move_Off_Rtx_Off" xml:space="preserve">
+    <value>RTX बंद है।</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
+    <value>RTX अभी भी चालू है, इनके कारण: {0}।</value>
   </data>
 </root>

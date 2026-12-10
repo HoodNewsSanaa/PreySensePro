@@ -2052,7 +2052,7 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
     <value>Move off RTX</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>Moves every app using the RTX right now to the Intel GPU and restarts it. Apps set to High performance in Windows are switched too. Apps close the normal way, so they can ask to save. Doesn't wake the RTX if it's asleep.</value>
+    <value>Moves everything using the RTX right now to the Intel GPU so the RTX can turn off. Browsers and similar apps only restart their graphics part, with no window closing. Other apps close the normal way and reopen, and Windows Explorer restarts if needed. Apps set to High performance in Windows are switched too.</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>Couldn't check the RTX. Try again.</value>
@@ -2100,9 +2100,15 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
     <value>Eco with its own settings and fans kept off until the CPU reaches 70 °C. Predator + 0.</value>
   </data>
   <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
-    <value>Moved to Intel and restarted: {0}.</value>
+    <value>Restarted on Intel: {0}.</value>
   </data>
   <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
     <value>Set to Intel but still open: {0}. Close and reopen them to finish.</value>
+  </data>
+  <data name="Move_Off_Rtx_Off" xml:space="preserve">
+    <value>The RTX is off.</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
+    <value>The RTX is still on, held by: {0}.</value>
   </data>
 </root>

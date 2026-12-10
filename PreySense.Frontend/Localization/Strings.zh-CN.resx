@@ -2056,7 +2056,7 @@
     <value>移出 RTX</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>将当前使用 RTX 的所有应用切换到 Intel GPU 并重新启动。在 Windows 中设为“高性能”的应用也会切换。应用会正常关闭，因此可以提示保存。RTX 处于睡眠时不会唤醒它。</value>
+    <value>将当前使用 RTX 的所有内容切换到 Intel GPU，让 RTX 可以关闭。浏览器等应用只重启其图形部分，不会关闭任何窗口。其他应用会正常关闭并重新打开，必要时会重启 Windows 资源管理器。在 Windows 中设为“高性能”的应用也会切换。</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>无法检查 RTX，请重试。</value>
@@ -2104,9 +2104,15 @@
     <value>使用独立设置的 Eco 模式，CPU 达到 70 °C 前风扇保持关闭。Predator + 0。</value>
   </data>
   <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
-    <value>已切换到 Intel 并重新启动：{0}。</value>
+    <value>已在 Intel 上重新启动：{0}。</value>
   </data>
   <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
     <value>已设为 Intel 但仍在运行：{0}。请关闭后重新打开以完成。</value>
+  </data>
+  <data name="Move_Off_Rtx_Off" xml:space="preserve">
+    <value>RTX 已关闭。</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
+    <value>RTX 仍处于开启状态，占用者：{0}。</value>
   </data>
 </root>

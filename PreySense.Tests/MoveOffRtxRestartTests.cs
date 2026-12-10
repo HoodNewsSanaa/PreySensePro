@@ -33,6 +33,34 @@ public sealed class MoveOffRtxRestartTests
     }
 
     [TestMethod]
+    public void ChromiumGraphicsProcess_IsRecognizedFromItsCommandLine()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(
+            @"""C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"" --type=gpu-process --gpu-preferences=x"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(
+            @"""C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"" --type=renderer"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(null));
+    }
+
+    [TestMethod]
+    public void Compositor_IsRestartedOnlyWhenWindowsAloneHoldsTheRtx()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "dwm" }));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "dwm", "csrss", "process 42" }));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "dwm", "steam" }), "An app would keep it awake anyway.");
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "SearchHost" }), "No compositor, nothing to restart.");
+    }
+
+    [TestMethod]
+    public void WindowsHostsThatRestartThemselves_IncludeStartAndSearch()
+    {
+        foreach (string name in new[] { "StartMenuExperienceHost", "SearchHost", "CrossDeviceResume" })
+            Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.RestartableWindowsHosts.Contains(name), name);
+        foreach (string name in new[] { "explorer", "dwm", "csrss", "winlogon", "lsass" })
+            Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.RestartableWindowsHosts.Contains(name), name);
+    }
+
+    [TestMethod]
     [TestCategory("Interactive")]
     public void ShellLauncher_StartsAProgramThroughTheDesktopShell()
     {

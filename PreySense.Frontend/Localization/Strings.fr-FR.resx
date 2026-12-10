@@ -2056,7 +2056,7 @@ Vous pouvez le réactiver à tout moment en sélectionnant Auto. Aucun redémarr
     <value>Retirer de la RTX</value>
   </data>
   <data name="Move_Off_Rtx_Tooltip" xml:space="preserve">
-    <value>Bascule vers le GPU Intel toutes les applis qui utilisent la RTX en ce moment et les redémarre. Les applis réglées sur Hautes performances dans Windows sont aussi basculées. Elles se ferment normalement et peuvent demander d'enregistrer. Ne réveille pas la RTX si elle est en veille.</value>
+    <value>Bascule vers le GPU Intel tout ce qui utilise la RTX en ce moment, pour qu'elle puisse s'éteindre. Les navigateurs et applis similaires ne redémarrent que leur partie graphique, sans fermer de fenêtre. Les autres applis se ferment normalement et se rouvrent, et l'Explorateur Windows redémarre si besoin. Les applis réglées sur Hautes performances dans Windows sont aussi basculées.</value>
   </data>
   <data name="Move_Off_Rtx_Failed" xml:space="preserve">
     <value>Impossible de vérifier la RTX. Réessayez.</value>
@@ -2104,9 +2104,15 @@ Vous pouvez le réactiver à tout moment en sélectionnant Auto. Aucun redémarr
     <value>Eco avec ses propres réglages et des ventilateurs arrêtés jusqu'à ce que le CPU atteigne 70 °C. Predator + 0.</value>
   </data>
   <data name="Move_Off_Rtx_Restarted_0" xml:space="preserve">
-    <value>Basculées vers Intel et redémarrées : {0}.</value>
+    <value>Redémarrées sur Intel : {0}.</value>
   </data>
   <data name="Move_Off_Rtx_StillOpen_0" xml:space="preserve">
     <value>Réglées sur Intel mais encore ouvertes : {0}. Fermez-les et rouvrez-les pour terminer.</value>
+  </data>
+  <data name="Move_Off_Rtx_Off" xml:space="preserve">
+    <value>La RTX est éteinte.</value>
+  </data>
+  <data name="Move_Off_Rtx_StillOn_0" xml:space="preserve">
+    <value>La RTX est toujours allumée, utilisée par : {0}.</value>
   </data>
 </root>
