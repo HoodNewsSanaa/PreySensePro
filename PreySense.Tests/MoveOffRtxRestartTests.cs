@@ -64,6 +64,9 @@ public sealed class MoveOffRtxRestartTests
     [TestCategory("Interactive")]
     public void ShellLauncher_StartsAProgramThroughTheDesktopShell()
     {
+        // Needs a signed-in desktop with Explorer running; build servers have none.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" || Environment.GetEnvironmentVariable("CI") == "true")
+            Assert.Inconclusive("No interactive desktop on the build server.");
         var before = Process.GetProcessesByName("notepad").Select(p => p.Id).ToHashSet();
         Assert.IsTrue(ShellLauncher.Start("notepad.exe", null));
         Process? started = null;
