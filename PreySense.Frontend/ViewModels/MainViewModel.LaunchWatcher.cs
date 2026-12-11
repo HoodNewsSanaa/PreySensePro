@@ -25,6 +25,12 @@ public partial class MainViewModel
     /// <summary>Entries already looked at while the watcher is on: each app is checked once, not at every start.</summary>
     private readonly HashSet<string> _launchSeen = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Process starts, as Windows reports them (needs admin). All properties: System.Management's query parser rejects
+    /// a property list here ("Invalid parameter"), which kept the watcher from ever starting.
+    /// </summary>
+    internal const string ProcessStartQuery = "SELECT * FROM Win32_ProcessStartTrace";
+
     /// <summary>Starts or stops the watcher with the guard's "apps on Intel" state. Called under the guard lock.</summary>
     private void SyncLaunchWatcherLocked(bool on)
     {
@@ -38,7 +44,7 @@ public partial class MainViewModel
         lock (_launchSeen) _launchSeen.Clear();
         try
         {
-            var watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT ProcessID, SessionID FROM Win32_ProcessStartTrace"));
+            var watcher = new ManagementEventWatcher(new WqlEventQuery(ProcessStartQuery));
             watcher.EventArrived += OnProcessStarted;
             watcher.Start();
             _launchWatcher = watcher;
