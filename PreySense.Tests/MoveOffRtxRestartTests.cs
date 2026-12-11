@@ -178,4 +178,37 @@ public sealed class MoveOffRtxRestartTests
         Assert.AreEqual(Environment.ProcessPath, path, ignoreCase: true);
         Assert.IsNull(PreySense.Frontend.ViewModels.MainViewModel.ImagePath(int.MaxValue - 1), "A process that doesn't exist has no path.");
     }
+    [TestMethod]
+    public void PcieSaving_OnlyInBatteryMaxWithTheScreenOnIntel()
+    {
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.WantsPcieSaving(PreySense.Mode.ProfileManager.BatteryMax, screenOnRtx: false));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.WantsPcieSaving(PreySense.Mode.ProfileManager.BatteryMax, screenOnRtx: true),
+            "The RTX's link sleeping between frames stutters the screen.");
+        foreach (byte mode in new byte[] { 0x00, 0x04, 0x05, 0x06 })
+            Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.WantsPcieSaving(mode, screenOnRtx: false));
+    }
+
+    [TestMethod]
+    public void PcieSaving_SavedValuesSurviveSaveAndClone()
+    {
+        var tuning = new PreySense.Core.Configuration.TuningConfig
+        {
+            BatteryMaxPcieOriginal = new(0, 1), BatteryMaxTurnedBluetoothOff = true, BatteryMaxTurnedTransparencyOff = true
+        };
+        Assert.AreEqual(new PreySense.Core.Configuration.PcieSavingConfig(0, 1), tuning.Clone().BatteryMaxPcieOriginal);
+        Assert.IsTrue(tuning.Clone().BatteryMaxTurnedBluetoothOff && tuning.Clone().BatteryMaxTurnedTransparencyOff,
+            "What Battery Max turned off is remembered across saves, so it is turned back on even after a crash.");
+        string json = System.Text.Json.JsonSerializer.Serialize(tuning);
+        var back = System.Text.Json.JsonSerializer.Deserialize<PreySense.Core.Configuration.TuningConfig>(json)!;
+        Assert.AreEqual(new PreySense.Core.Configuration.PcieSavingConfig(0, 1), back.BatteryMaxPcieOriginal);
+    }
+
+    [TestMethod, TestCategory("Hardware")]
+    public void PcieSaving_ReadsThePlan()
+    {
+        var values = PreySense.Mode.PcieLinkPowerSaving.Read();
+        if (values is null) Assert.Inconclusive("The active plan has no PCIe link power setting.");
+        Console.WriteLine($"PCIe link power saving: {values.Value.Ac} plugged in, {values.Value.Dc} on battery");
+        Assert.IsTrue(values.Value.Ac is >= 0 and <= 2 && values.Value.Dc is >= 0 and <= 2);
+    }
 }

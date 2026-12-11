@@ -195,14 +195,23 @@ public static class RtxGuard
 
     /// <summary>
     /// Entries that may be switched: anything but Windows' global settings, NVIDIA's own driver components and
-    /// PreySense. Packaged (Microsoft Store) apps are included; their entries are named by app ID.
+    /// PreySense. Packaged (Microsoft Store) apps are included; their entries are named by app ID. NVIDIA's Display
+    /// Container is the one driver component let through: NVIDIA's installer sets it to High performance, so it would
+    /// wake the RTX whenever it draws, and it doesn't need the RTX to draw (it still talks to the RTX through NVIDIA's
+    /// driver either way). Its entry is put back like any other.
     /// </summary>
     internal static bool IsOverridableEntry(string name) =>
         !string.IsNullOrWhiteSpace(name)
         && !name.Equals("DirectXUserGlobalSettings", StringComparison.OrdinalIgnoreCase)
-        && !name.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)
-        && !name.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)
+        && (IsNvidiaDisplayContainer(name)
+            || (!name.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)
+                && !name.Contains("\\NVIDIA Corporation\\", StringComparison.OrdinalIgnoreCase)))
         && !name.EndsWith("\\PreySense.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>NVIDIA's Display Container, as installed with the driver (its DriverStore folder changes per driver).</summary>
+    internal static bool IsNvidiaDisplayContainer(string name) =>
+        name.Contains("\\DriverStore\\", StringComparison.OrdinalIgnoreCase)
+        && name.EndsWith("\\Display.NvContainer\\NVDisplay.Container.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Apps set to "High performance" that may be switched: entry name → its current value.</summary>
     public static Dictionary<string, string> HighPerformanceApps()

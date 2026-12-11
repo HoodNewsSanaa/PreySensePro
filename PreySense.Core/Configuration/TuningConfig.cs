@@ -76,6 +76,22 @@ namespace PreySense.Core.Configuration
         public NvidiaPreferredGpuConfig? RtxGuardNvidiaPreferredGpu { get; set; }
 
         /// <summary>
+        /// Battery Max: the plan's PCIe link power saving values from before it set Maximum; written back in other
+        /// modes and at quit (also after a crash). Null when PreySense hasn't changed them.
+        /// </summary>
+        [JsonPropertyOrder(24)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PcieSavingConfig? BatteryMaxPcieOriginal { get; set; }
+
+        /// <summary>Battery Max turned Bluetooth off (nothing was connected); turned back on when it ends.</summary>
+        [JsonPropertyOrder(25)]
+        public bool BatteryMaxTurnedBluetoothOff { get; set; }
+
+        /// <summary>Battery Max turned Windows' transparency effects off; turned back on when it ends.</summary>
+        [JsonPropertyOrder(26)]
+        public bool BatteryMaxTurnedTransparencyOff { get; set; }
+
+        /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
         [JsonIgnore]
@@ -134,6 +150,9 @@ namespace PreySense.Core.Configuration
                 : new Dictionary<string, string>(RtxGuardOverriddenApps, StringComparer.OrdinalIgnoreCase),
             RtxGuardDisabledAudio = RtxGuardDisabledAudio,
             RtxGuardNvidiaPreferredGpu = RtxGuardNvidiaPreferredGpu is null ? null : RtxGuardNvidiaPreferredGpu with { },
+            BatteryMaxPcieOriginal = BatteryMaxPcieOriginal,
+            BatteryMaxTurnedBluetoothOff = BatteryMaxTurnedBluetoothOff,
+            BatteryMaxTurnedTransparencyOff = BatteryMaxTurnedTransparencyOff,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
@@ -352,6 +371,9 @@ namespace PreySense.Core.Configuration
                 && left.PendingApply == right.PendingApply;
         }
     }
+    /// <summary>The plan's PCIe link power saving values (0 Off, 1 Moderate, 2 Maximum) plugged in and on battery.</summary>
+    public sealed record PcieSavingConfig(int Ac, int Dc);
+
     /// <summary>NVIDIA's global preferred GPU (SHIM_MCCOMPAT and SHIM_RENDERING_MODE) as saved before PreySense changed it.</summary>
     public sealed record NvidiaPreferredGpuConfig
     {

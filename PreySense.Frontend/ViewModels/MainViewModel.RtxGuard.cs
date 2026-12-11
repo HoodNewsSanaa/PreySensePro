@@ -83,6 +83,8 @@ public partial class MainViewModel
     /// <summary>Turns the guard on or off to match the mode (and cleans up after a crash at the first call).</summary>
     internal void ApplyRtxGuardForMode(byte mode)
     {
+        ApplyPcieSavingForMode(mode); // follows the mode and the screen, as the guard does
+        ApplyBatteryMaxSaversForMode(mode);
         if (!RtxGuardEnabledHere) return;
         RefreshMoveDirection();
         try

@@ -388,6 +388,8 @@ namespace PreySense.Frontend.ViewModels
             // Save before the disposed guard suppresses persistence; lighting is drained below.
             PersistFinalSessionSettings();
             StopRtxGuardForExit();
+            RestorePcieSavingForExit();
+            RestoreBatteryMaxSaversForExit();
             SetMainWindowTelemetryVisible(false);
             SetRefreshRateUiActive(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.
