@@ -135,6 +135,55 @@ public partial class MainViewModel
         SyncMovedAppPreferences(keepAppsOnIntel);
         SyncHighPerformanceOverrides(keepAppsOnIntel);
         SyncLaunchWatcherLocked(keepAppsOnIntel);
+        // Apps that look at every Vulkan device when they start would load NVIDIA's driver and wake the RTX.
+        SyncVulkanHide(keepAppsOnIntel);
+    }
+
+    // ---- NVIDIA's Vulkan driver, hidden from apps started while apps are kept on Intel ----
+
+    private bool? _vulkanHidden;
+
+    /// <summary>Hides NVIDIA's Vulkan driver from newly started apps, or puts the user's variable back. Under the guard lock.</summary>
+    private void SyncVulkanHide(bool hide)
+    {
+        if (_vulkanHidden == hide) return;
+        _vulkanHidden = hide;
+        try
+        {
+            var tuning = TuningStore.GetCurrent().Tuning;
+            string? current = VulkanDriverFilter.ReadUserValue();
+            if (hide)
+            {
+                // After a crash the record still holds the user's original value: keep that one.
+                string? original = tuning.RtxGuardVulkanHidden ? tuning.RtxGuardVulkanOriginal : current;
+                string value = VulkanDriverFilter.WithNvidiaHidden(current);
+                if (value != current) VulkanDriverFilter.WriteUserValue(value);
+                if (!tuning.RtxGuardVulkanHidden)
+                    TuningStore.Update(cfg =>
+                    {
+                        cfg.Tuning.RtxGuardVulkanHidden = true;
+                        cfg.Tuning.RtxGuardVulkanOriginal = original;
+                    });
+                AppLogger.Log("[RTX Guard] NVIDIA's Vulkan driver hidden from apps started from now on.");
+            }
+            else RestoreVulkanDriver();
+        }
+        catch (Exception ex) { AppLogger.Error("[RTX Guard] Vulkan driver filter: " + ex.Message); }
+    }
+
+    private void RestoreVulkanDriver()
+    {
+        var tuning = TuningStore.GetCurrent().Tuning;
+        if (!tuning.RtxGuardVulkanHidden) return;
+        string? original = tuning.RtxGuardVulkanOriginal;
+        if (VulkanDriverFilter.ShouldRestore(VulkanDriverFilter.ReadUserValue(), original))
+            VulkanDriverFilter.WriteUserValue(original);
+        TuningStore.Update(cfg =>
+        {
+            cfg.Tuning.RtxGuardVulkanHidden = false;
+            cfg.Tuning.RtxGuardVulkanOriginal = null;
+        });
+        AppLogger.Log("[RTX Guard] NVIDIA's Vulkan driver visible again to apps started from now on.");
     }
 
     /// <summary>True when a screen on the desktop is driven by the RTX (or the screens can't be listed).</summary>
@@ -266,6 +315,9 @@ public partial class MainViewModel
             _highPerformanceOverridden = false;
             RestoreHighPerformanceApps();
             RestoreNvidiaPreferredGpu(); // Battery Max sets it again at the next start
+            _vulkanHidden = false;
+            try { RestoreVulkanDriver(); }
+            catch (Exception ex) { AppLogger.Error("[RTX Guard] Vulkan driver filter at exit: " + ex.Message); }
         }
         catch (Exception ex) { AppLogger.Error("[RTX Guard] exit: " + ex.Message); }
         finally { if (locked) Monitor.Exit(_rtxGuardGate); }

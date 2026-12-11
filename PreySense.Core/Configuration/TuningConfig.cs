@@ -91,6 +91,15 @@ namespace PreySense.Core.Configuration
         [JsonPropertyOrder(26)]
         public bool BatteryMaxTurnedTransparencyOff { get; set; }
 
+        /// <summary>True while RTX Guard hides NVIDIA's Vulkan driver (VK_LOADER_DRIVERS_DISABLE), so a crash can't leave it hidden.</summary>
+        [JsonPropertyOrder(27)]
+        public bool RtxGuardVulkanHidden { get; set; }
+
+        /// <summary>The user's own VK_LOADER_DRIVERS_DISABLE value from before RTX Guard changed it (null: not set).</summary>
+        [JsonPropertyOrder(28)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RtxGuardVulkanOriginal { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -153,6 +162,8 @@ namespace PreySense.Core.Configuration
             BatteryMaxPcieOriginal = BatteryMaxPcieOriginal,
             BatteryMaxTurnedBluetoothOff = BatteryMaxTurnedBluetoothOff,
             BatteryMaxTurnedTransparencyOff = BatteryMaxTurnedTransparencyOff,
+            RtxGuardVulkanHidden = RtxGuardVulkanHidden,
+            RtxGuardVulkanOriginal = RtxGuardVulkanOriginal,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
