@@ -67,4 +67,4 @@ NAVIGATION_REPORT.json
 WINDOW_LIFECYCLE_MATRIX.csv
 
 # Local publish output
-artifacts/
+artifacts/PreySense-portable/
