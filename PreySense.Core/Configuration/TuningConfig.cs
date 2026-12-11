@@ -100,6 +100,24 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? RtxGuardVulkanOriginal { get; set; }
 
+        /// <summary>Office/NVIDIA scheduled tasks Battery Max disabled (full paths); enabled again when it ends.</summary>
+        [JsonPropertyOrder(29)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? BatteryMaxPausedTasks { get; set; }
+
+        /// <summary>Battery Max stopped Intel Graphics Software's service; started again when it ends.</summary>
+        [JsonPropertyOrder(30)]
+        public bool BatteryMaxStoppedIntelGraphics { get; set; }
+
+        /// <summary>True while Battery Max adds the skip-DX12-info flag to WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.</summary>
+        [JsonPropertyOrder(31)]
+        public bool BatteryMaxWebView2FlagSet { get; set; }
+
+        /// <summary>The user's own WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS from before Battery Max changed it (null: not set).</summary>
+        [JsonPropertyOrder(32)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BatteryMaxWebView2Original { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -164,6 +182,10 @@ namespace PreySense.Core.Configuration
             BatteryMaxTurnedTransparencyOff = BatteryMaxTurnedTransparencyOff,
             RtxGuardVulkanHidden = RtxGuardVulkanHidden,
             RtxGuardVulkanOriginal = RtxGuardVulkanOriginal,
+            BatteryMaxPausedTasks = BatteryMaxPausedTasks?.ToList(),
+            BatteryMaxStoppedIntelGraphics = BatteryMaxStoppedIntelGraphics,
+            BatteryMaxWebView2FlagSet = BatteryMaxWebView2FlagSet,
+            BatteryMaxWebView2Original = BatteryMaxWebView2Original,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,

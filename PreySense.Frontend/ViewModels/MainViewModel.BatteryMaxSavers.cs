@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using PreySense.Frontend.Services;
 using PreySense.Mode;
 
@@ -28,6 +29,7 @@ public partial class MainViewModel
                     _batteryMaxSaversApplied = true;
                     TurnTransparencyOffForBatteryMax();
                     TurnBluetoothOffForBatteryMax();
+                    PauseBackgroundWakersForBatteryMax();
                 }
                 else
                 {
@@ -63,9 +65,79 @@ public partial class MainViewModel
         });
     }
 
+    /// <summary>
+    /// Programs seen waking the RTX on battery: Office's and NVIDIA's scheduled updaters, Intel Graphics Software, and
+    /// WebView2 apps' DirectX 12 info collection. Each is recorded first, so a crash can't leave it paused.
+    /// </summary>
+    private void PauseBackgroundWakersForBatteryMax()
+    {
+        var tuning = TuningStore.GetCurrent().Tuning;
+        try
+        {
+            var paused = BackgroundWakers.PauseTasks();
+            if (paused.Count > 0)
+                TuningStore.Update(cfg =>
+                {
+                    var list = cfg.Tuning.BatteryMaxPausedTasks ??= new();
+                    list.AddRange(paused.Where(p => !list.Contains(p, StringComparer.OrdinalIgnoreCase)));
+                });
+        }
+        catch (Exception ex) { AppLogger.Error("[Battery Max] Pausing background tasks: " + ex.Message); }
+
+        if (BackgroundWakers.StopIntelGraphicsSoftware())
+        {
+            TuningStore.Update(cfg => cfg.Tuning.BatteryMaxStoppedIntelGraphics = true);
+            AppLogger.Log("[Battery Max] Intel Graphics Software stopped.");
+        }
+
+        string? current = BackgroundWakers.ReadWebView2Arguments();
+        string value = BackgroundWakers.WithSkipDx12Info(current);
+        if (!tuning.BatteryMaxWebView2FlagSet)
+            TuningStore.Update(cfg =>
+            {
+                cfg.Tuning.BatteryMaxWebView2FlagSet = true;
+                cfg.Tuning.BatteryMaxWebView2Original = current;
+            });
+        if (value != current) BackgroundWakers.WriteWebView2Arguments(value);
+        AppLogger.Log("[Battery Max] WebView2 apps started from now on skip DirectX 12 info collection.");
+    }
+
+    private void RestoreBackgroundWakers()
+    {
+        var tuning = TuningStore.GetCurrent().Tuning;
+        if (tuning.BatteryMaxPausedTasks is { Count: > 0 } paused)
+        {
+            try
+            {
+                BackgroundWakers.ResumeTasks(paused);
+                TuningStore.Update(cfg => cfg.Tuning.BatteryMaxPausedTasks = null);
+            }
+            catch (Exception ex) { AppLogger.Error("[Battery Max] Resuming background tasks; trying again next time: " + ex.Message); }
+        }
+        if (tuning.BatteryMaxStoppedIntelGraphics)
+        {
+            BackgroundWakers.StartIntelGraphicsSoftware();
+            TuningStore.Update(cfg => cfg.Tuning.BatteryMaxStoppedIntelGraphics = false);
+        }
+        if (tuning.BatteryMaxWebView2FlagSet)
+        {
+            string? original = tuning.BatteryMaxWebView2Original;
+            if (BackgroundWakers.ShouldRestoreWebView2(BackgroundWakers.ReadWebView2Arguments(), original))
+                BackgroundWakers.WriteWebView2Arguments(original);
+            TuningStore.Update(cfg =>
+            {
+                cfg.Tuning.BatteryMaxWebView2FlagSet = false;
+                cfg.Tuning.BatteryMaxWebView2Original = null;
+            });
+            AppLogger.Log("[Battery Max] WebView2 arguments put back.");
+        }
+    }
+
     /// <summary>Gives back what Battery Max turned off. At quit Bluetooth is only asked to start, not waited for.</summary>
     private void RestoreBatteryMaxSavers(bool waitForBluetooth)
     {
+        try { RestoreBackgroundWakers(); }
+        catch (Exception ex) { AppLogger.Error("[Battery Max] background programs: " + ex.Message); }
         var tuning = TuningStore.GetCurrent().Tuning;
         if (tuning.BatteryMaxTurnedTransparencyOff)
         {
