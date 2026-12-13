@@ -23,6 +23,8 @@ public class StartupSourceModeTests
                 cfg.Session.ActivePowerMode = 5;
                 cfg.Session.AcPowerMode = 4;
                 cfg.Session.BatteryPowerMode = 6;
+                cfg.Session.ManualMode = null; // no mode picked by hand left over from another test
+                cfg.Session.ManualModeSource = null;
             });
             using var vm = new MainViewModel(new SourceHardware(source));
             Assert.AreEqual(expected, vm.ActivePowerMode);

@@ -449,6 +449,7 @@ namespace PreySense.Frontend.ViewModels
             if (_disposed) return;
             // Save before the disposed guard suppresses persistence; lighting is drained below.
             PersistFinalSessionSettings();
+            CheckChargeLimitInFirmware("exit"); // also the last chance before a shutdown, when charging has run past 80%
             StopRtxGuardForExit();
             RestorePcieSavingForExit();
             RestoreBatteryMaxSaversForExit();

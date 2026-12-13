@@ -239,6 +239,7 @@ namespace PreySense.Frontend.ViewModels
 
                     bool isStartup = string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase);
                     restoreWarning = ApplyPersistedHardwareSettings(mode, applyKbdTimeout: isStartup);
+                    CheckChargeLimitInFirmware(isStartup ? "start" : reason);
                     if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
                 });
 
