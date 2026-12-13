@@ -112,7 +112,7 @@ public partial class MainViewModel
             int? state = WindowsEnergySaver.ReadState();
             if (state is null)
             {
-                AppLogger.Log("[Battery Max] This Windows has no energy saver switch PreySense can set.");
+                AppLogger.Info("[Battery Max] This Windows has no energy saver switch PreySense can set.");
                 return;
             }
             // Recorded first, so the next mode turns it off even after a crash.
@@ -120,7 +120,7 @@ public partial class MainViewModel
                 TuningStore.Update(cfg => cfg.Tuning.BatteryMaxEnergySaverOriginal = state);
             if (state == WindowsEnergySaver.On) return;
             WindowsEnergySaver.Write(WindowsEnergySaver.On);
-            AppLogger.Log($"[Battery Max] Windows energy saver turned on (was {state}); now reads {WindowsEnergySaver.ReadState()}.");
+            AppLogger.Info($"[Battery Max] Windows energy saver turned on (was {state}); now reads {WindowsEnergySaver.ReadState()}.");
         }
         catch (Exception ex) { AppLogger.Error("[Battery Max] Turning on Windows energy saver: " + ex.Message); }
     }
@@ -133,7 +133,7 @@ public partial class MainViewModel
             if (WindowsEnergySaver.ShouldTurnOff(WindowsEnergySaver.ReadState()))
             {
                 WindowsEnergySaver.Write(WindowsEnergySaver.Off);
-                AppLogger.Log($"Windows energy saver turned off for this mode; now reads {WindowsEnergySaver.ReadState()}.");
+                AppLogger.Info($"Windows energy saver turned off for this mode; now reads {WindowsEnergySaver.ReadState()}.");
             }
             if (TuningStore.GetCurrent().Tuning.BatteryMaxEnergySaverOriginal is not null)
                 TuningStore.Update(cfg => cfg.Tuning.BatteryMaxEnergySaverOriginal = null);

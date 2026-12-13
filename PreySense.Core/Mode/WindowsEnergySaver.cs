@@ -1,55 +1,48 @@
 using System;
 using System.Runtime.InteropServices;
-using Microsoft.Win32;
 
 namespace PreySense.Mode;
 
 /// <summary>
-/// Windows 11's energy saver (Quick Settings), switched on for Battery Max. Windows offers no supported way for a
-/// program to do this: Settings keeps the switch in HKLM\...\Control\Power\EnergySaverState (1 on, 2 off, seen on
-/// build 26300 by flipping it in Quick Settings). PreySense writes that value and asks the power service to re-read
-/// its settings; Battery Max logs what Windows reports afterwards. Every other mode turns it off.
+/// Windows 11's energy saver (Quick Settings): on in Battery Max, off in every other mode. Windows offers no supported
+/// way for a program to switch it. Settings does it by publishing a Windows notification (WNF state
+/// 0x41C6013DA3BC3075, 4 bytes: 1 on, 2 off); the power service applies it and saves it as
+/// HKLM\...\Control\Power\EnergySaverState. Found in SettingsHandlers_OneCore_BatterySaver.dll and checked on build
+/// 26300: publishing 1 turned energy saver on and 2 turned it off. Needs no admin.
 /// </summary>
 public static class WindowsEnergySaver
 {
-    private const string PowerKey = @"SYSTEM\CurrentControlSet\Control\Power";
-    private const string ValueName = "EnergySaverState";
+    private const ulong EnergySaverStateName = 0x41C6013DA3BC3075;
     public const int On = 1;
     public const int Off = 2;
 
-    /// <summary>1 on, 2 off; null when this Windows has no such value (older builds).</summary>
+    /// <summary>1 on, 2 off; null when this Windows has no such state (older builds).</summary>
     public static int? ReadState()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(PowerKey);
-        return key?.GetValue(ValueName) is int value ? value : null;
+        ulong name = EnergySaverStateName;
+        var buffer = new byte[4];
+        uint size = (uint)buffer.Length;
+        int status = NtQueryWnfStateData(ref name, IntPtr.Zero, IntPtr.Zero, out _, buffer, ref size);
+        if (status != 0 || size != 4) return null;
+        int value = BitConverter.ToInt32(buffer, 0);
+        return value is On or Off ? value : null;
     }
 
-    /// <summary>Writes the switch (needs admin) and asks the power service to apply it.</summary>
+    /// <summary>Switches energy saver as Settings does.</summary>
     public static void Write(int state)
     {
-        using (var key = Registry.LocalMachine.OpenSubKey(PowerKey, writable: true)
-            ?? throw new InvalidOperationException("Power settings key not found."))
-            key.SetValue(ValueName, state, RegistryValueKind.DWord);
-        ReapplyActiveScheme();
+        int status = RtlPublishWnfStateData(EnergySaverStateName, IntPtr.Zero, BitConverter.GetBytes(state), 4, IntPtr.Zero);
+        if (status != 0)
+            throw new InvalidOperationException($"Windows refused the energy saver change (0x{status:X8}).");
     }
 
     /// <summary>Leaving Battery Max: energy saver goes off whenever it is on, also when it was on before Battery Max.</summary>
     public static bool ShouldTurnOff(int? current) => current == On;
 
-    /// <summary>Re-activating the current plan makes the power service read its settings again.</summary>
-    private static void ReapplyActiveScheme()
-    {
-        if (PowerGetActiveScheme(IntPtr.Zero, out IntPtr scheme) != 0 || scheme == IntPtr.Zero) return;
-        try { PowerSetActiveScheme(IntPtr.Zero, scheme); }
-        finally { LocalFree(scheme); }
-    }
+    [DllImport("ntdll.dll")]
+    private static extern int RtlPublishWnfStateData(ulong stateName, IntPtr typeId, byte[] buffer, uint length, IntPtr explicitScope);
 
-    [DllImport("powrprof.dll")]
-    private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
-
-    [DllImport("powrprof.dll")]
-    private static extern uint PowerSetActiveScheme(IntPtr userRootPowerKey, IntPtr schemeGuid);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr LocalFree(IntPtr handle);
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryWnfStateData(ref ulong stateName, IntPtr typeId, IntPtr explicitScope,
+        out uint changeStamp, byte[] buffer, ref uint bufferSize);
 }
