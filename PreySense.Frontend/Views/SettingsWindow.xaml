@@ -113,6 +113,11 @@
                                                       OffText="100%"
                                                       SwitchWidth="92"
                                                       Command="{Binding ToggleBatteryLimitCommand}"/>
+                            <controls:SettingSwitchRow Title="{loc:Translate UsbC_Charge_Mode}"
+                                                      IsChecked="{Binding IsUsbCAsBatteryEnabled, Mode=TwoWay}"
+                                                      InputAutomationId="Settings.UsbCChargeMode"/>
+                            <TextBlock Text="{loc:Translate UsbC_Charge_Mode_Hint}" Style="{DynamicResource SettingLabelStyle}"
+                                       TextWrapping="Wrap" Opacity="0.75" Margin="0,0,0,6"/>
                             <controls:SettingSwitchRow Title="{loc:Translate LCD_Overdrive}"
                                                       Visibility="{Binding IsLcdOverdriveAvailable, Converter={StaticResource BoolToVis}}"
                                                       IsChecked="{Binding IsLcdOverdriveEnabled, Mode=OneWay}"

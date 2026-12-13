@@ -104,7 +104,29 @@ namespace PreySense.Frontend.Services
             TelemetryCoordinator.ConfigureMetricSampler(SampleTelemetrySnapshot);
         }
 
-        public PowerSourceKind GetPowerSource() => _wmi.ReadPowerSource();
+        /// <summary>The source PreySense acts on: USB-C power counts as battery in USB-C charge mode.</summary>
+        public PowerSourceKind GetPowerSource() => EffectivePowerSource(_wmi.ReadPowerSource());
+
+        /// <summary>Applies USB-C charge mode to a reading (Windows' or Acer's plug-in event).</summary>
+        internal PowerSourceKind EffectivePowerSource(PowerSourceKind raw) =>
+            PowerSourcePolicy.Effective(raw, UsbCAsBattery, UsbCInletFor(raw));
+
+        /// <summary>True when the EC hasn't settled on an inlet yet after plugging in, so the reading should be taken again.</summary>
+        internal bool PowerInletStillSettling(PowerSourceKind raw) =>
+            PowerSourcePolicy.InletStillSettling(raw, UsbCAsBattery, UsbCInletFor(raw));
+
+        private static bool UsbCAsBattery
+        {
+            get
+            {
+                try { return PreySense.Core.Configuration.ConfigurationService.Instance.GetCurrent().Battery.UsbCAsBattery; }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>The EC's inlet, read only when it matters (on AC with USB-C charge mode on).</summary>
+        private PreySense.Core.Hardware.PowerInletKind? UsbCInletFor(PowerSourceKind raw) =>
+            raw == PowerSourceKind.Ac && UsbCAsBattery ? ReadPowerInletTelemetry()?.Inlet : null;
 
         private PreySense.Core.Hardware.EcThermalTelemetry? _cycleEcThermal;
         private bool _cycleEcThermalResolved;

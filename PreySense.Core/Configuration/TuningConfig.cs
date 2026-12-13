@@ -118,6 +118,11 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? BatteryMaxWebView2Original { get; set; }
 
+        /// <summary>Windows energy saver's state when Battery Max started (null: Battery Max isn't holding it on); the next mode turns it off.</summary>
+        [JsonPropertyOrder(33)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? BatteryMaxEnergySaverOriginal { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -186,6 +191,7 @@ namespace PreySense.Core.Configuration
             BatteryMaxStoppedIntelGraphics = BatteryMaxStoppedIntelGraphics,
             BatteryMaxWebView2FlagSet = BatteryMaxWebView2FlagSet,
             BatteryMaxWebView2Original = BatteryMaxWebView2Original,
+            BatteryMaxEnergySaverOriginal = BatteryMaxEnergySaverOriginal,
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,

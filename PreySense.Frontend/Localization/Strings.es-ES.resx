@@ -2151,4 +2151,10 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>compositor de escritorio</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>Modo de carga USB-C</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>La alimentación por USB-C cuenta como batería: el modo de batería, Battery Max y RTX Guard siguen activos, para que una batería externa dure más. El cargador de barril sigue contando como enchufado.</value>
+  </data>
 </root>

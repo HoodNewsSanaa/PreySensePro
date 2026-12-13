@@ -2151,4 +2151,10 @@ Vous pouvez le réactiver à tout moment en sélectionnant Auto. Aucun redémarr
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>compositeur du bureau</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>Mode de charge USB-C</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>L'alimentation par USB-C compte comme la batterie : le mode batterie, Battery Max et RTX Guard restent actifs, pour qu'une batterie externe dure plus longtemps. Le chargeur à fiche ronde compte toujours comme branché.</value>
+  </data>
 </root>

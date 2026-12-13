@@ -185,6 +185,9 @@ namespace PreySense.Core.Configuration
 
         public double WidgetOpacity { get; set; } = 1.0;
 
+        /// <summary>USB-C charge mode: power over USB-C (a power bank) counts as battery, so the battery savers stay on.</summary>
+        public bool UsbCAsBattery { get; set; }
+
         public BatteryConfig Clone() => (BatteryConfig)MemberwiseClone();
     }
 
@@ -202,6 +205,12 @@ namespace PreySense.Core.Configuration
 
         /// <summary>Preferred GPU mode index: 0 = Integrated, 1 = Dynamic/Optimus, 2 = Discrete.</summary>
         public int GpuModePreference { get; set; } = 1;
+
+        /// <summary>A mode picked by hand, kept until the power source changes (null: the source's own mode).</summary>
+        public byte? ManualMode { get; set; }
+
+        /// <summary>The power source <see cref="ManualMode"/> was picked on (PowerSourceKind: 1 battery, 2 plugged in).</summary>
+        public int? ManualModeSource { get; set; }
 
         public SessionConfig Clone() => (SessionConfig)MemberwiseClone();
     }

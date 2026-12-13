@@ -2151,4 +2151,10 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>masaüstü birleştiricisi</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>USB-C şarj modu</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>USB-C ile gelen güç pil sayılır: pil modu, Battery Max ve RTX Guard açık kalır, böylece taşınabilir şarj cihazı daha uzun dayanır. Yuvarlak uçlu şarj cihazı yine prize takılı sayılır.</value>
+  </data>
 </root>

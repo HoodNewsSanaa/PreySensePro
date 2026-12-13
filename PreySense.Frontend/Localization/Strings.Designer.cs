@@ -736,6 +736,8 @@ public static class Strings
     public static string Update_View_Full_Notes => Get(nameof(Update_View_Full_Notes));
     public static string Update_Whats_New => Get(nameof(Update_Whats_New));
     public static string Usage => Get(nameof(Usage));
+    public static string UsbC_Charge_Mode => Get(nameof(UsbC_Charge_Mode));
+    public static string UsbC_Charge_Mode_Hint => Get(nameof(UsbC_Charge_Mode_Hint));
     public static string UsbC_Contract_Details => Get(nameof(UsbC_Contract_Details));
     public static string UsbC_Contract_Unavailable => Get(nameof(UsbC_Contract_Unavailable));
     public static string UsbC_Power_Delivery => Get(nameof(UsbC_Power_Delivery));

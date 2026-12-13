@@ -63,9 +63,7 @@ namespace PreySense.Frontend.ViewModels
                     if (source != PowerSourceKind.Unknown)
                     {
                         UpdatePowerSourceState(source);
-                        ActivePowerMode = source == PowerSourceKind.Battery
-                            ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
-                            : ProfileManager.SourceProfileMode(AcPowerModeIndex);
+                        ActivePowerMode = SourceModeFor(source);
                         UpdateModeName(ActivePowerMode);
                     }
                 }
@@ -237,9 +235,7 @@ namespace PreySense.Frontend.ViewModels
                         if (_hw.TryGetPowerMode(out byte currentMode)) mode = currentMode;
                         return;
                     }
-                    mode = source == PowerSourceKind.Battery
-                        ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
-                        : ProfileManager.SourceProfileMode(AcPowerModeIndex);
+                    mode = SourceModeFor(source);
 
                     bool isStartup = string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase);
                     restoreWarning = ApplyPersistedHardwareSettings(mode, applyKbdTimeout: isStartup);

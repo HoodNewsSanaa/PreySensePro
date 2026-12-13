@@ -2151,4 +2151,10 @@
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>桌面合成器</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>USB-C 充电模式</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>通过 USB-C 供电时按电池处理：电池模式、Battery Max 和 RTX Guard 保持开启，让充电宝用得更久。圆口充电器仍按接通电源处理。</value>
+  </data>
 </root>

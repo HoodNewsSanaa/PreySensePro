@@ -2147,4 +2147,10 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>desktop compositor</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>USB-C charge mode</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>Power over USB-C counts as battery: the battery mode, Battery Max and RTX Guard stay on, so a power bank lasts longer. The barrel charger still counts as plugged in.</value>
+  </data>
 </root>

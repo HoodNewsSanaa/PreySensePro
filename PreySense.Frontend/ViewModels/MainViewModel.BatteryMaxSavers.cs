@@ -100,11 +100,51 @@ public partial class MainViewModel
             });
         if (value != current) BackgroundWakers.WriteWebView2Arguments(value);
         AppLogger.Log("[Battery Max] WebView2 apps started from now on skip DirectX 12 info collection.");
+
+        TurnEnergySaverOnForBatteryMax();
+    }
+
+    /// <summary>Windows' own energy saver, on while Battery Max is (plugged into USB-C too).</summary>
+    private void TurnEnergySaverOnForBatteryMax()
+    {
+        try
+        {
+            int? state = WindowsEnergySaver.ReadState();
+            if (state is null)
+            {
+                AppLogger.Log("[Battery Max] This Windows has no energy saver switch PreySense can set.");
+                return;
+            }
+            // Recorded first, so the next mode turns it off even after a crash.
+            if (TuningStore.GetCurrent().Tuning.BatteryMaxEnergySaverOriginal is null)
+                TuningStore.Update(cfg => cfg.Tuning.BatteryMaxEnergySaverOriginal = state);
+            if (state == WindowsEnergySaver.On) return;
+            WindowsEnergySaver.Write(WindowsEnergySaver.On);
+            AppLogger.Log($"[Battery Max] Windows energy saver turned on (was {state}); now reads {WindowsEnergySaver.ReadState()}.");
+        }
+        catch (Exception ex) { AppLogger.Error("[Battery Max] Turning on Windows energy saver: " + ex.Message); }
+    }
+
+    /// <summary>Any mode other than Battery Max: Windows energy saver off.</summary>
+    private void TurnEnergySaverOff()
+    {
+        try
+        {
+            if (WindowsEnergySaver.ShouldTurnOff(WindowsEnergySaver.ReadState()))
+            {
+                WindowsEnergySaver.Write(WindowsEnergySaver.Off);
+                AppLogger.Log($"Windows energy saver turned off for this mode; now reads {WindowsEnergySaver.ReadState()}.");
+            }
+            if (TuningStore.GetCurrent().Tuning.BatteryMaxEnergySaverOriginal is not null)
+                TuningStore.Update(cfg => cfg.Tuning.BatteryMaxEnergySaverOriginal = null);
+        }
+        catch (Exception ex) { AppLogger.Error("[Battery Max] Putting back Windows energy saver; trying again next time: " + ex.Message); }
     }
 
     private void RestoreBackgroundWakers()
     {
         var tuning = TuningStore.GetCurrent().Tuning;
+        TurnEnergySaverOff(); // every other mode: off, however it got turned on
         if (tuning.BatteryMaxPausedTasks is { Count: > 0 } paused)
         {
             try

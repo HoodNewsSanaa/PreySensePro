@@ -253,7 +253,7 @@ namespace PreySense.Frontend.ViewModels
             {
                 if (await Task.Run(() => _hw.TryGetPowerMode(out byte live) && live == mode))
                 {
-                    RememberSourceProfile(mode);
+                    RecordManualPick(mode, _currentPowerSource);
                     QueuePersistSessionSettings();
                 }
                 return;
@@ -310,7 +310,7 @@ namespace PreySense.Frontend.ViewModels
                 bool confirmed = applied || await Task.Run(() => _hw.TryGetPowerMode(out byte actual) && actual == mode);
                 if (confirmed && source == _currentPowerSource && IsModeAvailable(mode))
                 {
-                    RememberSourceProfile(mode);
+                    RecordManualPick(mode, source);
                     QueuePersistSessionSettings();
                 }
                 return applied;
@@ -613,11 +613,7 @@ namespace PreySense.Frontend.ViewModels
             if (source == PowerSourceKind.Unknown || _suppressPowerProfile || _isRestoringSession || _disposed)
                 return Task.CompletedTask;
 
-            byte requested = source == PowerSourceKind.Battery
-                ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
-                : (AcPowerModeIndex >= 0 && AcPowerModeIndex < ProfileManager.SourceProfileNames.Length
-                    ? ProfileManager.SourceProfileMode(AcPowerModeIndex)
-                    : (byte)0x01);
+            byte requested = SourceModeFor(source);
             byte mode = ProfileManager.ResolveFallbackMode(requested, SupportedPowerModes, source);
             bool sameMode = PeekPendingOrActiveMode() == mode;
             if (!sameMode)
@@ -692,25 +688,63 @@ namespace PreySense.Frontend.ViewModels
                 : Task.CompletedTask;
         }
 
-        private void RememberSourceProfile(byte mode)
-        {
-            if (_suppressPowerProfile || !IsModeSupported(mode))
-                return;
+        /// <summary>The saved mode for a power source (Settings' plugged-in and battery dropdowns).</summary>
+        private byte SourceDefaultMode(PowerSourceKind source) =>
+            source == PowerSourceKind.Battery
+                ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
+                : AcPowerModeIndex >= 0 && AcPowerModeIndex < ProfileManager.SourceProfileNames.Length
+                    ? ProfileManager.SourceProfileMode(AcPowerModeIndex)
+                    : (byte)0x01;
 
-            int index = ProfileManager.SourceProfileIndex(mode);
-            _suppressPowerProfile = true;
-            switch (_currentPowerSource)
+        /// <summary>
+        /// The mode for a power source: one picked by hand on that same source, otherwise the source's saved mode.
+        /// A pick made on the other source is dropped here (the source changed since).
+        /// </summary>
+        internal byte SourceModeFor(PowerSourceKind source)
+        {
+            byte sourceDefault = SourceDefaultMode(source);
+            try
             {
-                case PowerSourceKind.Battery:
-                    if (BatteryPowerModeIndex != index)
-                        BatteryPowerModeIndex = index;
-                    break;
-                default:
-                    if (AcPowerModeIndex != index)
-                        AcPowerModeIndex = index;
-                    break;
+                var session = TuningStore.GetCurrent().Session;
+                var (mode, keep) = ManualModeOverride.Resolve(session.ManualMode, session.ManualModeSource, source, sourceDefault);
+                if (!keep)
+                {
+                    ClearManualPick();
+                    AppLogger.Log($"Power source changed: the mode picked by hand gives way to {GetModeTitle(sourceDefault)}.");
+                }
+                return ProfileManager.IsSupportedMode(mode) ? mode : sourceDefault;
             }
-            _suppressPowerProfile = false;
+            catch { return sourceDefault; }
+        }
+
+        /// <summary>A mode picked by hand: kept until the power source changes, unless it is the source's own mode.</summary>
+        private void RecordManualPick(byte mode, PowerSourceKind source)
+        {
+            if (_suppressPowerProfile || !IsModeSupported(mode)) return;
+            var (picked, pickedOn) = ManualModeOverride.Record(mode, source, SourceDefaultMode(source));
+            try
+            {
+                TuningStore.Update(cfg =>
+                {
+                    cfg.Session.ManualMode = picked;
+                    cfg.Session.ManualModeSource = pickedOn;
+                });
+            }
+            catch (Exception ex) { AppLogger.Error("Saving the picked mode: " + ex.Message); }
+        }
+
+        private void ClearManualPick()
+        {
+            try
+            {
+                if (TuningStore.GetCurrent().Session.ManualMode is null) return;
+                TuningStore.Update(cfg =>
+                {
+                    cfg.Session.ManualMode = null;
+                    cfg.Session.ManualModeSource = null;
+                });
+            }
+            catch (Exception ex) { AppLogger.Error("Clearing the picked mode: " + ex.Message); }
         }
 
         partial void OnAcPowerModeIndexChanged(int oldValue, int newValue)
@@ -721,9 +755,9 @@ namespace PreySense.Frontend.ViewModels
 
             if (_currentPowerSource == PowerSourceKind.Ac)
             {
-                _suppressPowerProfile = true;
-                AcPowerModeIndex = oldValue;
-                _suppressPowerProfile = false;
+                // The plugged-in mode itself changed: it applies now, replacing any mode picked by hand.
+                ClearManualPick();
+                QueuePersistSessionSettings();
                 _ = SetModeAsync(ProfileManager.SourceProfileMode(newValue));
             }
             else QueuePersistSessionSettings();
@@ -737,9 +771,9 @@ namespace PreySense.Frontend.ViewModels
                 return;
             if (_currentPowerSource == PowerSourceKind.Battery)
             {
-                _suppressPowerProfile = true;
-                BatteryPowerModeIndex = oldValue;
-                _suppressPowerProfile = false;
+                // The battery mode itself changed: it applies now, replacing any mode picked by hand.
+                ClearManualPick();
+                QueuePersistSessionSettings();
                 _ = SetModeAsync(ProfileManager.BatterySourceProfileModeOrDefault(newValue));
                 return;
             }

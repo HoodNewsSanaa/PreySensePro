@@ -60,7 +60,69 @@ namespace PreySense.Frontend.ViewModels
 
         // Acer APGeEvent (category 0x08) is the authority for AC/battery transitions.
         private void OnAcerPowerSourceReceived(object? sender, PowerSourceKind source) =>
-            QueuePowerSourceChange(source);
+            QueueRawPowerSource(source);
+
+        /// <summary>
+        /// A plug-in/unplug reading, with USB-C charge mode applied. Right after plugging in the EC may not have settled
+        /// on the inlet yet, so PreySense looks again a few seconds later.
+        /// </summary>
+        private void QueueRawPowerSource(PowerSourceKind raw)
+        {
+            if (_hw is not ProductionHardwareService production)
+            {
+                QueuePowerSourceChange(raw);
+                return;
+            }
+            var first = production.EffectivePowerSource(raw);
+            QueuePowerSourceChange(first);
+            if (!production.PowerInletStillSettling(raw)) return;
+            _ = Task.Run(async () =>
+            {
+                foreach (int delayMs in new[] { 3000, 7000 })
+                {
+                    await Task.Delay(delayMs).ConfigureAwait(false);
+                    if (_disposed) return;
+                    var source = _hw.GetPowerSource();
+                    if (source != first)
+                    {
+                        // Only a changed answer is applied: the same one again would re-apply the mode for nothing.
+                        QueuePowerSourceChange(source);
+                        return;
+                    }
+                    if (!production.PowerInletStillSettling(PowerSourceKind.Ac)) return;
+                }
+            });
+        }
+
+        /// <summary>USB-C charge mode in Settings.</summary>
+        public bool IsUsbCAsBatteryEnabled
+        {
+            get
+            {
+                try { return TuningStore.GetCurrent().Battery.UsbCAsBattery; }
+                catch { return false; }
+            }
+            set
+            {
+                if (value == IsUsbCAsBatteryEnabled) return;
+                try { TuningStore.Update(cfg => cfg.Battery.UsbCAsBattery = value); }
+                catch (Exception ex)
+                {
+                    DiagnosticMessage = $"Could not save USB-C charge mode: {ex.Message}";
+                    return;
+                }
+                OnPropertyChanged();
+                AppLogger.Log($"USB-C charge mode {(value ? "on" : "off")}.");
+                // Takes effect at once when already on USB-C power.
+                bool wasAc = IsAcConnected;
+                _ = Task.Run(() =>
+                {
+                    if (_disposed) return;
+                    var source = _hw.GetPowerSource();
+                    if ((source == PowerSourceKind.Ac) != wasAc) QueuePowerSourceChange(source);
+                });
+            }
+        }
 
         private void QueuePowerSourceChange(PowerSourceKind source)
         {

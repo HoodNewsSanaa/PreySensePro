@@ -2151,4 +2151,10 @@
   <data name="Move_To_Rtx_Compositor" xml:space="preserve">
     <value>डेस्कटॉप कंपोज़िटर</value>
   </data>
+  <data name="UsbC_Charge_Mode" xml:space="preserve">
+    <value>USB-C चार्ज मोड</value>
+  </data>
+  <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
+    <value>USB-C से आने वाली बिजली को बैटरी माना जाता है: बैटरी मोड, Battery Max और RTX Guard चालू रहते हैं, ताकि पावर बैंक ज़्यादा देर चले। गोल पिन वाला चार्जर अब भी प्लग इन माना जाता है।</value>
+  </data>
 </root>
