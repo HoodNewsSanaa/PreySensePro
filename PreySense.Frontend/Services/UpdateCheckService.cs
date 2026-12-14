@@ -842,8 +842,10 @@ public static class UpdateCheckService
                 return null;
             }
 
-            // A PreySense Pro build of the same version is newer when its build number is higher.
-            if (latest < current || (latest == current && (!forkTag || latestBuild <= CurrentForkBuild)))
+            // A PreySense Pro build of the same version is newer when its build number is higher. A local build
+            // (build 0) has no build number to compare and is usually ahead of the last release, so a release of
+            // the same version is not offered to it; a higher version still is.
+            if (latest < current || (latest == current && (!forkTag || CurrentForkBuild == 0 || latestBuild <= CurrentForkBuild)))
             {
                 isUpToDate = true;
                 return null;

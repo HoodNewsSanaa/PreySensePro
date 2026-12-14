@@ -123,9 +123,14 @@ public class UpdateCheckServiceTests
             Assert.IsNull(UpdateCheckService.ParseRelease(json, "3.4.1", out upToDate, out _));
             Assert.IsTrue(upToDate);
 
-            // Builds from before the Pro updater (local builds) take any Pro release of their version.
+            // A local build (build 0) is not offered a release of its own version, which may be older code...
             UpdateCheckService.TestCurrentForkBuildProvider = () => 0;
-            Assert.IsNotNull(UpdateCheckService.ParseRelease(json, "3.4.0.4", out upToDate, out _));
+            Assert.IsNull(UpdateCheckService.ParseRelease(json, "3.4.0.4", out upToDate, out _));
+            Assert.IsTrue(upToDate);
+
+            // ...but is still offered a release of a higher version.
+            Assert.IsNotNull(UpdateCheckService.ParseRelease(json, "3.4.0.3", out upToDate, out _));
+            Assert.IsFalse(upToDate);
         }
         finally
         {
