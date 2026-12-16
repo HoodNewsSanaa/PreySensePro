@@ -2157,4 +2157,28 @@
   <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
     <value>通过 USB-C 供电时按电池处理：电池模式、Battery Max 和 RTX Guard 保持开启，让充电宝用得更久。圆口充电器仍按接通电源处理。</value>
   </data>
+  <data name="CPU_Thermal_Limit" xml:space="preserve">
+    <value>CPU 温度限制 [PROCHOT]</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Apply_Failed" xml:space="preserve">
+    <value>无法应用或验证 CPU 温度限制。</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Prochot_0" xml:space="preserve">
+    <value>PROCHOT: {0}</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Read_Only" xml:space="preserve">
+    <value>此固件的 CPU 温度限制为只读。</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Reset" xml:space="preserve">
+    <value>恢复出厂 CPU 温度限制</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Save" xml:space="preserve">
+    <value>保存 CPU 温度限制</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Target" xml:space="preserve">
+    <value>PROCHOT</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
+    <value>Tj-Max：{0}</value>
+  </data>
 </root>

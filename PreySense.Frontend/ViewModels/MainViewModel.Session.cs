@@ -197,6 +197,12 @@ namespace PreySense.Frontend.ViewModels
             if (_disposed)
                 return;
 
+            // Per-P-core turbo ratio limits from preysense.json (AdvancedCpuTuning) are set at start and after sleep.
+            if (_hw is ProductionHardwareService production)
+                await production.ReconcileAdvancedCpuTuningAsync();
+            if (_disposed)
+                return;
+
             if (string.Equals(reason, "resume", StringComparison.OrdinalIgnoreCase))
             {
                 await Task.Run(ReconcileFanOwnershipAfterResume);
@@ -233,6 +239,7 @@ namespace PreySense.Frontend.ViewModels
                     {
                         restoreWarning = "Power source: —. Source-specific settings were not applied.";
                         if (_hw.TryGetPowerMode(out byte currentMode)) mode = currentMode;
+                        _hw.ReconcileCpuThermalLimit();
                         return;
                     }
                     mode = SourceModeFor(source);
@@ -305,6 +312,7 @@ namespace PreySense.Frontend.ViewModels
             byte mode = modeOverride ?? ActivePowerMode;
             var failures = new System.Collections.Generic.List<string>();
             var restored = RestoreSavedPowerMode(mode);
+            _hw.ReconcileCpuThermalLimit();
             if (!restored.Success) failures.Add("Power profile: " + restored.Status);
             if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
             int tau = TauForMode(mode);

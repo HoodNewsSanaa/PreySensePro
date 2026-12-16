@@ -2157,4 +2157,28 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
     <value>La alimentación por USB-C cuenta como batería: el modo de batería, Battery Max y RTX Guard siguen activos, para que una batería externa dure más. El cargador de barril sigue contando como enchufado.</value>
   </data>
+  <data name="CPU_Thermal_Limit" xml:space="preserve">
+    <value>Límite térmico de CPU [PROCHOT]</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Apply_Failed" xml:space="preserve">
+    <value>No se pudo aplicar o verificar el límite térmico de la CPU.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Prochot_0" xml:space="preserve">
+    <value>PROCHOT: {0}</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Read_Only" xml:space="preserve">
+    <value>El límite térmico de CPU es de solo lectura en este firmware.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Reset" xml:space="preserve">
+    <value>Restaurar el límite térmico de fábrica de la CPU</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Save" xml:space="preserve">
+    <value>Guardar el límite térmico de la CPU</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Target" xml:space="preserve">
+    <value>PROCHOT</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
+    <value>Tj-Max: {0}</value>
+  </data>
 </root>

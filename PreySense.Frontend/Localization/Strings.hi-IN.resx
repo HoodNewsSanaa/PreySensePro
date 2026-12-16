@@ -2157,4 +2157,28 @@
   <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
     <value>USB-C से आने वाली बिजली को बैटरी माना जाता है: बैटरी मोड, Battery Max और RTX Guard चालू रहते हैं, ताकि पावर बैंक ज़्यादा देर चले। गोल पिन वाला चार्जर अब भी प्लग इन माना जाता है।</value>
   </data>
+  <data name="CPU_Thermal_Limit" xml:space="preserve">
+    <value>CPU तापमान सीमा [PROCHOT]</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Apply_Failed" xml:space="preserve">
+    <value>CPU तापमान सीमा लागू या सत्यापित नहीं हो सकी।</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Prochot_0" xml:space="preserve">
+    <value>PROCHOT: {0}</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Read_Only" xml:space="preserve">
+    <value>इस फ़र्मवेयर पर CPU तापमान सीमा केवल पढ़ी जा सकती है।</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Reset" xml:space="preserve">
+    <value>CPU की फ़ैक्टरी तापमान सीमा बहाल करें</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Save" xml:space="preserve">
+    <value>CPU तापमान सीमा सहेजें</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Target" xml:space="preserve">
+    <value>PROCHOT</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
+    <value>Tj-Max: {0}</value>
+  </data>
 </root>

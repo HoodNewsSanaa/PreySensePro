@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using PreySense.Core.Hardware;
 
 namespace PreySense.Core.Configuration
 {
@@ -92,6 +93,20 @@ namespace PreySense.Core.Configuration
                 HydrateCredentials(clone);
                 return clone;
             }
+        }
+
+        internal JsonElement? GetAdvancedCpuTuning()
+        {
+            lock (_gate)
+                return _currentConfig.AdditionalSettings is { } settings &&
+                    settings.TryGetValue(CpuAdvancedTuning.ConfigurationKey, out JsonElement value)
+                    ? value : null;
+        }
+
+        internal CpuThermalLimitSettings? GetCpuThermalLimit()
+        {
+            lock (_gate)
+                return _currentConfig.Tuning.CpuThermalLimit;
         }
 
         public PreySenseConfig Reload()

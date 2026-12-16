@@ -48,6 +48,11 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IntelEpoOverrideState? IntelEpoOverride { get; set; }
 
+        /// <summary>Global CPU thermal limit (TCC activation temperature) and the factory offset to restore.</summary>
+        [JsonPropertyOrder(34)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public CpuThermalLimitSettings? CpuThermalLimit { get; set; }
+
         /// <summary>RTX Guard: NVIDIA services it stopped, started again when the guard ends (also after a crash).</summary>
         [JsonPropertyOrder(19)]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -175,6 +180,7 @@ namespace PreySense.Core.Configuration
             AdapterPowerPresetVersion = AdapterPowerPresetVersion,
             ProcessorPolicySnapshot = ProcessorPolicySnapshot?.Clone(),
             IntelEpoOverride = IntelEpoOverride?.Clone(),
+            CpuThermalLimit = CpuThermalLimit,
             RtxGuardStoppedServices = RtxGuardStoppedServices?.ToList(),
             RtxGuardMovedApps = RtxGuardMovedApps?.ToList(),
             RtxGuardOverriddenApps = RtxGuardOverriddenApps is null

@@ -52,6 +52,8 @@ namespace PreySense.Frontend.Views
             Services.LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
             Closed += (_, _) =>
             {
+                _thermalLimitLifetime.Cancel();
+                _thermalLimitLifetime.Dispose();
                 _verificationTimer.Stop();
                 if (DataContext is MainViewModel vm)
                     vm.PropertyChanged -= OnTuningVmPropertyChanged;
@@ -84,6 +86,7 @@ namespace PreySense.Frontend.Views
                 {
                     vm.PropertyChanged -= OnTuningVmPropertyChanged;
                     vm.PropertyChanged += OnTuningVmPropertyChanged;
+                    if (TuningSettingsExpander.IsExpanded) await DiscoverCpuThermalLimitAsync();
                     await RefreshBaselineAsync(vm);
                     await vm.RefreshGpuPowerCapAsync(allowWake: true);
                     await vm.RefreshAdapterPowerLimitAsync();
@@ -109,6 +112,12 @@ namespace PreySense.Frontend.Views
 
         private void OnTuningVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(MainViewModel.CpuEffectiveThermalLimitCelsius) &&
+                sender is MainViewModel thermalVm && !_thermalLimitBusy)
+            {
+                _thermalLimitEffective = thermalVm.CpuEffectiveThermalLimitCelsius;
+                RefreshCpuThermalLimitText();
+            }
             if (e.PropertyName == nameof(MainViewModel.ActivePowerMode) && IsLoaded && sender is MainViewModel activeVm)
             {
                 if (ModeByteToIndex(activeVm.ActivePowerMode) != _selectedModeIndex)
@@ -873,6 +882,7 @@ namespace PreySense.Frontend.Views
 
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
+            RefreshCpuThermalLimitText();
             PopulateWindowsPowerModeChoices();
             PopulateCoreParkingChoices();
             if (DataContext is MainViewModel vm)

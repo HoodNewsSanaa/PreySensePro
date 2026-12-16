@@ -419,7 +419,7 @@ namespace PreySense.Frontend.ViewModels
             }
             NotifyConfirmedPowerMode(mode);
             await ApplyWindowsPowerPolicyAsync(mode);
-            InvalidateSoftwareCpuThermalLimitCache();
+            await Task.Run(_hw.ReconcileCpuThermalLimit);
             if (CpuBoostWriter is not null)
                 await ApplyCpuBoostForModeAsync(mode);
             await ApplyCpuProcessorPolicyForModeAsync(mode);

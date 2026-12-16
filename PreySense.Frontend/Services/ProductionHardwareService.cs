@@ -434,6 +434,29 @@ namespace PreySense.Frontend.Services
             return false;
         }
 
+        public CpuThermalLimitStatus ReadCpuThermalLimit() => CpuDriverRuntime.ReadThermalLimit();
+
+        public CpuThermalLimitResult ApplyCpuThermalLimit(bool enabled, int? targetCelsius, bool persist) =>
+            CpuDriverRuntime.ApplyThermalLimit(enabled, targetCelsius, persist);
+
+        public int? GetEffectiveCpuThermalLimitCelsius(int? sampledLimit) =>
+            CpuDriverRuntime.InitializedTelemetry?.TryGetCachedEffectiveThermalLimitCelsius();
+
+        internal async Task ReconcileAdvancedCpuTuningAsync()
+        {
+            try { await CpuDriverRuntime.ReconcileAdvancedCpuTuningAsync().ConfigureAwait(false); }
+            catch (Exception ex) { AppLogger.Error($"Advanced CPU tuning failed: {ex}"); }
+        }
+
+        public void ReconcileCpuThermalLimit()
+        {
+            try
+            {
+                CpuDriverRuntime.ReconcileThermalLimit();
+            }
+            catch (Exception ex) { AppLogger.Log($"CPU thermal limit reconciliation failed: {ex.Message}"); }
+        }
+
         public bool SetFanMode(byte cpuMode, byte gpuMode)
         {
             return _wmi.SetFanControl(cpuMode);

@@ -115,6 +115,13 @@ namespace PreySense.Frontend.ViewModels
             Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 1);
         }
 
+        /// <summary>
+        /// True while the screen may still be returning to the Intel GPU after a game exit, when background NVIDIA reads
+        /// (the GPU power limit's) should wait. PreySense Pro has no Games tab, so this only follows the existing flag.
+        /// </summary>
+        private bool ShouldDeferBackgroundNvidiaAccessDuringGameExit(int? knownPowerState = null) =>
+            Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0;
+
         private bool ShouldDeferDdsProbeDuringGameExit(bool biosDiscrete, bool? nvidiaDisabled)
         {
             if (Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) == 0)

@@ -2157,4 +2157,28 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
     <value>USB-C ile gelen güç pil sayılır: pil modu, Battery Max ve RTX Guard açık kalır, böylece taşınabilir şarj cihazı daha uzun dayanır. Yuvarlak uçlu şarj cihazı yine prize takılı sayılır.</value>
   </data>
+  <data name="CPU_Thermal_Limit" xml:space="preserve">
+    <value>CPU Sıcaklık Sınırı [PROCHOT]</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Apply_Failed" xml:space="preserve">
+    <value>CPU sıcaklık sınırı uygulanamadı veya doğrulanamadı.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Prochot_0" xml:space="preserve">
+    <value>PROCHOT: {0}</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Read_Only" xml:space="preserve">
+    <value>Bu bellenimde CPU sıcaklık sınırı salt okunurdur.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Reset" xml:space="preserve">
+    <value>Fabrika CPU Sıcaklık Sınırını Geri Yükle</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Save" xml:space="preserve">
+    <value>CPU Sıcaklık Sınırını Kaydet</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Target" xml:space="preserve">
+    <value>PROCHOT</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
+    <value>Tj-Max: {0}</value>
+  </data>
 </root>

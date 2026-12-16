@@ -2153,4 +2153,28 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   <data name="UsbC_Charge_Mode_Hint" xml:space="preserve">
     <value>Power over USB-C counts as battery: the battery mode, Battery Max and RTX Guard stay on, so a power bank lasts longer. The barrel charger still counts as plugged in.</value>
   </data>
+  <data name="CPU_Thermal_Limit" xml:space="preserve">
+    <value>CPU Thermal Limit [PROCHOT]</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Apply_Failed" xml:space="preserve">
+    <value>The CPU thermal limit could not be applied or verified.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Prochot_0" xml:space="preserve">
+    <value>PROCHOT: {0}</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Read_Only" xml:space="preserve">
+    <value>The CPU thermal limit is read-only on this firmware.</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Reset" xml:space="preserve">
+    <value>Restore Factory CPU Thermal Limit</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Save" xml:space="preserve">
+    <value>Save CPU Thermal Limit</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Target" xml:space="preserve">
+    <value>PROCHOT</value>
+  </data>
+  <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
+    <value>Tj-Max: {0}</value>
+  </data>
 </root>
