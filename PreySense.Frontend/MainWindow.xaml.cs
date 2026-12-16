@@ -15,6 +15,8 @@ namespace PreySense.Frontend
     public partial class MainWindow : Window
     {
         private Services.KeyboardHook? _keyboardHook;
+        private readonly PredatorDoubleTap _predatorDoubleTap = new();
+        private System.Windows.Threading.DispatcherTimer? _predatorSingleTapTimer;
         private Services.TrayIconManager? _trayIconManager;
         private Services.HidDeviceArrivalWatcher? _hidArrivalWatcher;
         private bool _isExplicitExit = false;
@@ -132,7 +134,7 @@ namespace PreySense.Frontend
             try
             {
                 _keyboardHook = new Services.KeyboardHook(
-                    onPredatorSensePressed: ToggleAppVisibility,
+                    onPredatorSensePressed: OnPredatorKeyTapped,
                     onPredatorNumberPressed: number =>
                     {
                         byte mode = number switch
@@ -187,13 +189,43 @@ namespace PreySense.Frontend
             Closed += (_, _) => DisposeSessionResources();
         }
 
-        private void OnHidDashboardKeyPressed() => RunOnUi(ToggleAppVisibility);
+        private void OnHidDashboardKeyPressed() => OnPredatorKeyTapped();
+
+        /// <summary>
+        /// One Predator/Nitro key tap shows or hides the Dashboard; two quick taps show or hide the performance overlay
+        /// instead. The keyboard hook and the HID watcher already deliver each press once, so both come through here.
+        /// </summary>
+        private void OnPredatorKeyTapped() => RunOnUi(() =>
+        {
+            if (_predatorDoubleTap.Register(Environment.TickCount64))
+            {
+                _predatorSingleTapTimer?.Stop();
+                OverlayBridge.Toggle();
+                return;
+            }
+            if (_predatorSingleTapTimer == null)
+            {
+                _predatorSingleTapTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input, Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(PredatorDoubleTap.WindowMs)
+                };
+                _predatorSingleTapTimer.Tick += (_, _) =>
+                {
+                    _predatorSingleTapTimer!.Stop();
+                    _predatorDoubleTap.Reset();
+                    ToggleAppVisibility();
+                };
+            }
+            _predatorSingleTapTimer.Stop();
+            _predatorSingleTapTimer.Start();
+        });
 
         internal void DisposeSessionResources()
         {
             if (_sessionResourcesDisposed) return;
             _sessionResourcesDisposed = true;
             HidModeKeyWatcher.DashboardKeyPressed -= OnHidDashboardKeyPressed;
+            _predatorSingleTapTimer?.Stop();
             _windowActivityEvents?.Dispose();
             _windowActivityEvents = null;
             _hidArrivalWatcher?.Dispose();

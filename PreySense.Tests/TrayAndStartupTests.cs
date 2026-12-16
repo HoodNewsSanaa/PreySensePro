@@ -135,7 +135,11 @@ namespace PreySense.Tests
             Assert.Contains("IsApplicationForeground(foreground)", cs);
             Assert.Contains("processId == (uint)Environment.ProcessId", cs);
             Assert.Contains("preySenseForeground == true", cs);
-            Assert.Contains("onPredatorSensePressed: ToggleAppVisibility", main);
+            // A single Predator tap still toggles the Dashboard (after the double-tap window); two taps toggle the overlay.
+            Assert.Contains("onPredatorSensePressed: OnPredatorKeyTapped", main);
+            Assert.Contains("private void OnHidDashboardKeyPressed() => OnPredatorKeyTapped();", main);
+            Assert.Contains("ToggleAppVisibility();", main);
+            Assert.Contains("OverlayBridge.Toggle();", main);
             Assert.Contains("onShow: () => ShowDashboard", main);
             Assert.Contains("HideDashboard", cs);
             Assert.Contains("ShowDashboard", cs);
