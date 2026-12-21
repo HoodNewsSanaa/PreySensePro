@@ -28,6 +28,7 @@ namespace PreySense.Frontend.ViewModels
         private bool _nvidiaAdapterPresent;
         private bool _ddsInitializationMayRecover;
         private int _biosMuxProbeStarted;
+        private int _bootGpuRecoveryStarted;
         private int? _nvidiaRestorePollMaxAttempts;
         private int? _nvidiaRestorePollDelayMs;
         private int? _gpuAdapterRefreshMaxAttempts;
@@ -231,8 +232,10 @@ namespace PreySense.Frontend.ViewModels
         {
             if (_disposed || _isGpuDetectionPending || ActiveGpuMuxMode >= 0 ||
                 IsBiosDiscreteGpuActive || IsGpuIgpuOnlyActive ||
-                !Volatile.Read(ref _nvidiaAdapterPresent) || IsDdsUnsupported(_lastDdsStatus) ||
                 Volatile.Read(ref _gpuSwitchInProgress) != 0 ||
+                // An unsupported DDS answer only counts once the firmware MUX mode is known: right after boot
+                // NVIDIA's Display Container or WMI may not be ready yet.
+                (_firmwareGpuMuxMode.HasValue && IsDdsUnsupported(_lastDdsStatus)) ||
                 Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0)
                 return;
 
@@ -240,6 +243,34 @@ namespace PreySense.Frontend.ViewModels
             if (now < _nextPassiveGpuDiscoveryTick) return;
             _nextPassiveGpuDiscoveryTick = now + 10_000;
             _ = RefreshGpuCapabilitiesAsync(passive: true);
+        }
+
+        /// <summary>
+        /// Upstream v3.4.6.2: when startup discovery leaves the GPU mode unknown (Windows' display topology, WMI or
+        /// NVIDIA's Display Container still starting after boot), retry passively a few times. Passive reads only ask
+        /// NVIDIA's display API while the RTX is already awake, so this never wakes it.
+        /// </summary>
+        internal async Task RecoverBootGpuDiscoveryAsync(int[]? retryDelaysMs = null)
+        {
+            if (Interlocked.CompareExchange(ref _bootGpuRecoveryStarted, 1, 0) != 0)
+                return;
+
+            int[] delays = retryDelaysMs ?? [1000, 2000, 3000, 5000, 8000];
+            foreach (int delayMs in delays)
+            {
+                if (delayMs > 0)
+                    await Task.Delay(delayMs).ConfigureAwait(false);
+
+                if (_disposed || ActiveGpuMuxMode >= 0 || IsBiosDiscreteGpuActive || IsGpuIgpuOnlyActive ||
+                    Volatile.Read(ref _gpuSwitchInProgress) != 0)
+                    return;
+                if (_firmwareGpuMuxMode.HasValue && IsDdsUnsupported(_lastDdsStatus))
+                    return;
+                if (Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0 || _isGpuDetectionPending)
+                    continue;
+
+                await RefreshGpuCapabilitiesAsync(passive: true).ConfigureAwait(false);
+            }
         }
 
         // The visible dashboard already receives GPU telemetry. Retry only when that
@@ -279,7 +310,7 @@ namespace PreySense.Frontend.ViewModels
                     }).ConfigureAwait(false);
 
                     if (result is not { } state || state.biosDiscrete || state.nvidiaDisabled == true ||
-                        HasKnownDdsSelection(state.dds) || IsDdsUnsupported(state.dds) ||
+                        HasKnownDdsSelection(state.dds) || (IsDdsUnsupported(state.dds) && _firmwareGpuMuxMode != null) ||
                         (passive && !_hw.IsNvidiaGpuAwake()))
                         break;
 

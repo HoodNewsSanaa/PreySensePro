@@ -368,6 +368,12 @@ namespace PreySense.Frontend.ViewModels
         {
             await RefreshGpuCapabilitiesAsync().ConfigureAwait(false);
             if (_disposed || _dispatcher.HasShutdownStarted) return;
+
+            if (ActiveGpuMuxMode < 0 && !IsBiosDiscreteGpuActive && !IsGpuIgpuOnlyActive &&
+                !(_isBiosMuxSupported == false && IsDdsUnsupported(_lastDdsStatus)))
+            {
+                _ = RecoverBootGpuDiscoveryAsync();
+            }
             await _dispatcher.InvokeAsync<Task>(async () =>
             {
                 if (!_disposed && !IsGpuIgpuOnlyActive && (Volatile.Read(ref _nvidiaAdapterPresent) || IsBiosDiscreteGpuActive))
