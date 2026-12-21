@@ -1988,6 +1988,9 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   <data name="Battery_Widget_Charging" xml:space="preserve">
     <value>Charging {0} W</value>
   </data>
+  <data name="Battery_Widget_Cpu" xml:space="preserve">
+    <value>CPU package {0}</value>
+  </data>
   <data name="Battery_Widget_Plugged_In" xml:space="preserve">
     <value>Plugged in</value>
   </data>
@@ -2176,5 +2179,83 @@ You can re-enable it at any time by selecting Auto. No restart is required.</val
   </data>
   <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
     <value>Tj-Max: {0}</value>
+  </data>
+  <data name="Energy_Preference" xml:space="preserve">
+    <value>Energy preference (EPP)</value>
+  </data>
+  <data name="Energy_Preference_Tooltip" xml:space="preserve">
+    <value>Biases the CPU toward lower clocks and lower voltage: 0% is fastest, 100% is most efficient (Speed Shift EPP 255). The same control as ThrottleStop&apos;s EPP.</value>
+  </data>
+  <data name="Min_Processor_State" xml:space="preserve">
+    <value>Minimum processor state</value>
+  </data>
+  <data name="Min_Processor_State_Tooltip" xml:space="preserve">
+    <value>Lowest performance level Windows lets the CPU drop to (frequency scaling). 0% lets it go as low as the hardware allows; 100% keeps it at base clocks.</value>
+  </data>
+  <data name="Hetero_Parking" xml:space="preserve">
+    <value>Energy-first core parking</value>
+  </data>
+  <data name="Hetero_Parking_Tooltip" xml:space="preserve">
+    <value>Uses Windows&apos; heterogeneous parking policy (Hetero Parking), which parks P-cores first and keeps idle work on E-cores for lower power. ParkControl calls this Hybrid Scheduling: Hetero Parking.</value>
+  </data>
+  <data name="Process_Tuning" xml:space="preserve">
+    <value>Background app tuning</value>
+  </data>
+  <data name="Process_Tuning_Hint" xml:space="preserve">
+    <value>Applies Process Lasso-style rules to everything that is not currently drawn on top while this mode is active: every process except the one owning the foreground window (including other windows, browser tabs, helper processes and background services) gets Efficiency Mode, Below Normal priority and prefers the E-cores. The app on top gets its own settings back when it comes to the foreground; everything is restored when the mode ends.</value>
+  </data>
+  <data name="Process_Efficiency_Mode" xml:space="preserve">
+    <value>Efficiency Mode (EcoQoS)</value>
+  </data>
+  <data name="Process_Efficiency_Mode_Tooltip" xml:space="preserve">
+    <value>Tells Windows the app is not time-critical, so it runs at low clocks and on the E-cores.</value>
+  </data>
+  <data name="Process_Lower_Priority" xml:space="preserve">
+    <value>Lower priority (ProBalance)</value>
+  </data>
+  <data name="Process_Lower_Priority_Tooltip" xml:space="preserve">
+    <value>Lowers background apps from Normal to Below Normal priority so they do not compete with the app in front.</value>
+  </data>
+  <data name="Process_Prefer_ECores" xml:space="preserve">
+    <value>Prefer E-cores</value>
+  </data>
+  <data name="Process_Prefer_ECores_Tooltip" xml:space="preserve">
+    <value>Restricts background apps to the efficiency cores on this hybrid CPU, leaving the P-cores for the foreground app.</value>
+  </data>
+  <data name="Windows_Extras" xml:space="preserve">
+    <value>Extra Windows battery savers</value>
+  </data>
+  <data name="Windows_Extras_Hint" xml:space="preserve">
+    <value>Applies ZeroHook-style reversible Windows tweaks while this mode is active and puts the originals back when it ends. A value you change yourself meanwhile is left alone.</value>
+  </data>
+  <data name="Extra_Edge_Background_Off" xml:space="preserve">
+    <value>Edge background mode &amp; startup boost off</value>
+  </data>
+  <data name="Extra_Game_Dvr_Off" xml:space="preserve">
+    <value>Xbox Game Bar capture (Game DVR) off</value>
+  </data>
+  <data name="Extra_Dynamic_Lighting_Off" xml:space="preserve">
+    <value>Windows Dynamic Lighting off</value>
+  </data>
+  <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
+    <value>MMCSS background reserve 10%</value>
+  </data>
+  <data name="Process_Close_PhoneLink" xml:space="preserve">
+    <value>Close Phone Link</value>
+  </data>
+  <data name="Process_Close_PhoneLink_Tooltip" xml:space="preserve">
+    <value>Closes Phone Link's background apps and keeps them closed while this mode is active. Open Phone Link yourself if you need it.</value>
+  </data>
+  <data name="Process_Close_AcerAico" xml:space="preserve">
+    <value>Close Acer AICO</value>
+  </data>
+  <data name="Process_Close_AcerAico_Tooltip" xml:space="preserve">
+    <value>Closes Acer's AICO/Parallax wallpaper apps and stops the AICO services while this mode is active. They are started again when the mode ends.</value>
+  </data>
+  <data name="Process_Stop_Acer_Services" xml:space="preserve">
+    <value>Stop Acer services</value>
+  </data>
+  <data name="Process_Stop_Acer_Services_Tooltip" xml:space="preserve">
+    <value>Stops Acer's OEM background services (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO, etc.) while this mode is active and starts them again when the mode ends.</value>
   </data>
 </root>

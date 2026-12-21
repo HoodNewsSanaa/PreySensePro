@@ -132,11 +132,14 @@ public partial class MainViewModel
         draft.ApplyCpuProcessorPolicy = saved.ApplyCpuProcessorPolicy;
         draft.CpuPCoreMaxFrequencyMhz = saved.CpuPCoreMaxFrequencyMhz;
         draft.CpuECoreMaxFrequencyMhz = saved.CpuECoreMaxFrequencyMhz;
+        draft.CpuEnergyPerformancePreferencePercent = saved.CpuEnergyPerformancePreferencePercent;
+        draft.CpuMinProcessorStatePercent = saved.CpuMinProcessorStatePercent;
         draft.ApplyCoreParking = saved.ApplyCoreParking;
         draft.CpuMinUnparkedCoresPercent = saved.CpuMinUnparkedCoresPercent;
         draft.CpuMaxUnparkedCoresPercent = saved.CpuMaxUnparkedCoresPercent;
         draft.CpuParkEagerly = saved.CpuParkEagerly;
         draft.CpuCoreScheduling = saved.CpuCoreScheduling;
+        draft.CpuHeteroParking = saved.CpuHeteroParking;
     }
 
     internal static ProcessorPolicyRequest BuildProcessorPolicyRequest(ModeTuningConfig profile, bool includeBoost = true)
@@ -152,7 +155,10 @@ public partial class MainViewModel
             MinUnparkedCoresPercent: parking ? profile.CpuMinUnparkedCoresPercent : null,
             MaxUnparkedCoresPercent: parking ? profile.CpuMaxUnparkedCoresPercent : null,
             ParkEagerly: parking && profile.CpuParkEagerly == true,
-            CoreScheduling: parking ? profile.CpuCoreScheduling : null);
+            CoreScheduling: parking ? profile.CpuCoreScheduling : null,
+            EnergyPerformancePreferencePercent: profile.ApplyCpuProcessorPolicy ? profile.CpuEnergyPerformancePreferencePercent : null,
+            MinProcessorStatePercent: profile.ApplyCpuProcessorPolicy ? profile.CpuMinProcessorStatePercent : null,
+            UseHeteroParking: parking && profile.CpuHeteroParking == true);
     }
 
     internal ProcessorPolicyBaselineInfo ReadProcessorPolicyBaseline()

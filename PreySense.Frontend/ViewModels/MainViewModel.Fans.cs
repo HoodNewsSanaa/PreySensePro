@@ -90,7 +90,22 @@ public partial class MainViewModel
     public Task EnsureFanCapabilitiesProbedAsync()
     {
         lock (_fanControlGate)
-            return _fanCapabilitiesProbe ??= Task.Run(ProbeFanCapabilities);
+        {
+            if (_fanCapabilitiesProbe is { IsCompleted: false } running) return running;
+            if (_fanCapabilitiesProbe is { IsCompleted: true } && _fanCapabilitiesProbed) return _fanCapabilitiesProbe;
+            var task = Task.Run(ProbeFanCapabilities);
+            _fanCapabilitiesProbe = task;
+            // A failed probe leaves the capability unprobed: drop the completed task so a later call can retry.
+            _ = task.ContinueWith(t =>
+            {
+                lock (_fanControlGate)
+                {
+                    if (ReferenceEquals(_fanCapabilitiesProbe, t) && !_fanCapabilitiesProbed)
+                        _fanCapabilitiesProbe = null;
+                }
+            }, TaskScheduler.Default);
+            return task;
+        }
     }
 
     private void ProbeFanCapabilities()

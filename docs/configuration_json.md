@@ -76,7 +76,18 @@ Game profiles store `ApplyFanOverride` (default `false`, inheriting the selected
 
 ## Tuning values
 
-The five user profiles are `Quiet`, `Eco`, `Balanced`, `Performance` and `Turbo`. Unset numeric values remain null. Apply writes the selected controls to hardware, while Save also stores them.
+The five upstream profiles are `Quiet`, `Eco`, `Balanced`, `Performance` and `Turbo`; PreySense Pro adds `BatteryMax` (mode code `16`, which runs the firmware's Eco mode with its own profile). Unset numeric values remain null. Apply writes the selected controls to hardware, while Save also stores them.
+
+### Battery Max battery-life tuning
+
+`BatteryMaxDefaultsVersion` (current `6`) records that the recommended Battery Max tuning has been written into an existing file once. New files and migrated files start Battery Max with:
+
+- `CpuEnergyPerformancePreferencePercent: 80` (Windows `PERFEPP`/`PERFEPP1`; 80% is Speed Shift EPP ~204, adjustable 0-100%) and `CpuMinProcessorStatePercent: 0` (frequency scaling floor).
+- `ApplyCoreParking: true`, `CpuMinUnparkedCoresPercent: 0`, `CpuMaxUnparkedCoresPercent: 100`, `CpuParkEagerly: true`, `CpuCoreScheduling: 4` (prefer E-cores) and `CpuHeteroParking: true` (`HETEROPOLICY = 4`, heterogeneous/energy-first parking).
+- `ApplyProcessTuning: true` with `ProcessEfficiencyMode`, `ProcessLowerPriority`, `ProcessPreferECores`, `ProcessClosePhoneLink`, `ProcessCloseAcerAico` and `ProcessStopAcerServices` (Process Lasso-style rules). Everything not currently drawn on top — every process except the one owning the foreground window (and a Store app hosted in its frame), including other windows, browser tabs and helper processes, other desktops and background services (session 0) — gets Efficiency Mode (EcoQoS), Below Normal priority when it was at Normal, and the E-core affinity mask on hybrid CPUs. PreySense, Windows shell/security processes and essential display/audio/EC services are excluded. The process owning the foreground window gets its own settings back when it comes to the foreground, and everything is restored when the mode ends. Phone Link / Cross-Device background apps and Acer's AICO/Parallax stack are closed and kept closed while Battery Max is active; `ProcessStopAcerServices` stops every Acer OEM service (discovered from Windows' Service Control Manager: Care Center, Quick Access, Device Info, System Monitor, Lighting, Agent/Hardware, Experience Zone, AICO, etc., excluding audio/driver services and PreySense) and kills leftover Acer background processes while Battery Max is active. All stopped services are started again when the mode ends (stopped names are persisted in `ProcessClosedStoppedServices` for crash recovery). `ProcessClosedApps` starts with the Windows Widgets processes (`WidgetBoard`, `WidgetService`, `MicrosoftStartFeedProvider`) for Battery Max, and `ProcessClosedServices` starts with unused vendor services (`DSAService`, `DSAUpdateService`, `XtuService`, `Killer Analytics Service`, `Futuremark SystemInfo Service`); both lists hold optional extra image/service names for the same keep-closed rule.
+- `ApplyWindowsExtras: true` with `WindowsExtraEdgeBackgroundOff`, `WindowsExtraGameDvrOff`, `WindowsExtraDynamicLightingOff` and `WindowsExtraMmcReserveLow` (ZeroHook-style reversible registry values; originals are kept in `WindowsExtraRegistryBackups` and restored when another mode is selected, at exit, or after a crash).
+
+All of these fields are per-mode and can be changed in the mode's settings window; other modes leave them off unless enabled.
 
 | Profile field | Meaning |
 | --- | --- |

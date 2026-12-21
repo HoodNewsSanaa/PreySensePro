@@ -744,8 +744,7 @@ public sealed class AdapterPowerLimitService
             return new(true, watts, requestedCode, beforeWatts, beforeCode,
                 $"EC already reports the configured {watts} W preset.");
 
-        if (!ratedAdapterConfirmed && (watts > beforeWatts || watts > profile.FactoryDefaultWatts) &&
-            IsPredatorActp(profile))
+        if (!ratedAdapterConfirmed && (watts > beforeWatts || watts > profile.FactoryDefaultWatts))
             return new(false, watts, requestedCode, beforeWatts, beforeCode,
                 "Confirm the connected adapter is rated for the higher nominal preset before applying it.")
             {

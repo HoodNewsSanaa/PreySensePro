@@ -197,6 +197,18 @@
                                                                    ValueChanged="ECoreMaxFreq_ValueChanged"
                                                                    InputAutomationId="Tuning.RowECoreMaxFrequency"/>
 
+                                        <controls:SettingDropdownRow x:Name="DropdownEnergyPreference"
+                                                                     Title="{loc:Translate Energy_Preference}"
+                                                                     DropdownMinWidth="200"
+                                                                     InputAutomationId="Tuning.DropdownEnergyPreference"
+                                                                     ToolTip="{loc:Translate Energy_Preference_Tooltip}"/>
+
+                                        <controls:SettingDropdownRow x:Name="DropdownMinProcessorState"
+                                                                     Title="{loc:Translate Min_Processor_State}"
+                                                                     DropdownMinWidth="160"
+                                                                     InputAutomationId="Tuning.DropdownMinProcessorState"
+                                                                     ToolTip="{loc:Translate Min_Processor_State_Tooltip}"/>
+
                                     </StackPanel>
 
                                     <Border x:Name="IntelEpoConflictBanner"
@@ -239,6 +251,19 @@
                                             InputAutomationId="Tuning.DropdownMaxUnparkedCores"/>
                                         <controls:SettingDropdownRow x:Name="DropdownCoreScheduling" Title="{loc:Translate Core_Scheduling}" DropdownMinWidth="160"
                                             InputAutomationId="Tuning.DropdownCoreScheduling" ToolTip="{loc:Translate Core_Scheduling_Tooltip}"/>
+                                        <Grid Margin="{StaticResource StandardRowMargin}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{loc:Translate Hetero_Parking}" Style="{DynamicResource SettingLabelStyle}" VerticalAlignment="Center"
+                                                       ToolTip="{loc:Translate Hetero_Parking_Tooltip}"/>
+                                            <controls:RectangularSwitch x:Name="SwitchHeteroParking" Grid.Column="1"
+                                                Width="56" Height="26" VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="Tuning.SwitchHeteroParking"
+                                                AutomationProperties.Name="{loc:Translate Hetero_Parking}"
+                                                Checked="CoreParking_Changed" Unchecked="CoreParking_Changed"/>
+                                        </Grid>
                                         <Grid Margin="{StaticResource StandardRowMargin}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -320,6 +345,194 @@
                                 </Grid>
                                 <TextBlock Text="{loc:Translate RTX_Guard_Hint}" Style="{DynamicResource SettingLabelStyle}"
                                            TextWrapping="Wrap" Opacity="0.75" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- BACKGROUND APP TUNING (Process Lasso-style, saved right away per mode) -->
+                        <Border x:Name="BorderProcessTuning" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{StaticResource StandardSectionMargin}">
+                            <StackPanel>
+                                <Grid Margin="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:ThemedIcon Data="{StaticResource Lucide.Cpu}" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Translate Process_Tuning}" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                    </StackPanel>
+                                    <controls:RectangularSwitch x:Name="SwitchApplyProcessTuning" Grid.Column="1"
+                                        Width="56" Height="26" VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Tuning.SwitchApplyProcessTuning"
+                                        AutomationProperties.Name="{loc:Translate Process_Tuning}"
+                                        Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                </Grid>
+                                <TextBlock Text="{loc:Translate Process_Tuning_Hint}" Style="{DynamicResource SettingLabelStyle}"
+                                           TextWrapping="Wrap" Opacity="0.75" Margin="0,6,0,0"/>
+                                <StackPanel x:Name="ProcessTuningPanel" Margin="0,4,0,0"
+                                            Visibility="{Binding IsChecked, ElementName=SwitchApplyProcessTuning, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Efficiency_Mode}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Efficiency_Mode_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessEfficiencyMode" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessEfficiencyMode"
+                                            AutomationProperties.Name="{loc:Translate Process_Efficiency_Mode}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Lower_Priority}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Lower_Priority_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessLowerPriority" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessLowerPriority"
+                                            AutomationProperties.Name="{loc:Translate Process_Lower_Priority}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                    <Grid x:Name="RowProcessPreferECores" Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Prefer_ECores}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Prefer_ECores_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessPreferECores" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessPreferECores"
+                                            AutomationProperties.Name="{loc:Translate Process_Prefer_ECores}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                    <Grid x:Name="RowProcessClosePhoneLink" Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Close_PhoneLink}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Close_PhoneLink_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessClosePhoneLink" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessClosePhoneLink"
+                                            AutomationProperties.Name="{loc:Translate Process_Close_PhoneLink}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                    <Grid x:Name="RowProcessCloseAcerAico" Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Close_AcerAico}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Close_AcerAico_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessCloseAcerAico" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessCloseAcerAico"
+                                            AutomationProperties.Name="{loc:Translate Process_Close_AcerAico}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                    <Grid x:Name="RowProcessStopAcerServices" Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Process_Stop_Acer_Services}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   ToolTip="{loc:Translate Process_Stop_Acer_Services_Tooltip}"/>
+                                        <controls:RectangularSwitch x:Name="SwitchProcessStopAcerServices" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchProcessStopAcerServices"
+                                            AutomationProperties.Name="{loc:Translate Process_Stop_Acer_Services}"
+                                            Checked="ProcessTuning_Changed" Unchecked="ProcessTuning_Changed"/>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- WINDOWS EXTRAS (ZeroHook-style, reversible, saved right away per mode) -->
+                        <Border x:Name="BorderWindowsExtras" Style="{StaticResource OriginalSectionPanelStyle}" Margin="{StaticResource StandardSectionMargin}">
+                            <StackPanel>
+                                <Grid Margin="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:ThemedIcon Data="{StaticResource Lucide.Leaf}" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Translate Windows_Extras}" Style="{StaticResource OriginalSectionTitleStyle}"/>
+                                    </StackPanel>
+                                    <controls:RectangularSwitch x:Name="SwitchApplyWindowsExtras" Grid.Column="1"
+                                        Width="56" Height="26" VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Tuning.SwitchApplyWindowsExtras"
+                                        AutomationProperties.Name="{loc:Translate Windows_Extras}"
+                                        Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                </Grid>
+                                <TextBlock Text="{loc:Translate Windows_Extras_Hint}" Style="{DynamicResource SettingLabelStyle}"
+                                           TextWrapping="Wrap" Opacity="0.75" Margin="0,6,0,0"/>
+                                <StackPanel x:Name="WindowsExtrasPanel" Margin="0,4,0,0"
+                                            Visibility="{Binding IsChecked, ElementName=SwitchApplyWindowsExtras, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Extra_Edge_Background_Off}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <controls:RectangularSwitch x:Name="SwitchWindowsExtraEdge" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraEdge"
+                                            AutomationProperties.Name="{loc:Translate Extra_Edge_Background_Off}"
+                                            Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Extra_Game_Dvr_Off}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <controls:RectangularSwitch x:Name="SwitchWindowsExtraGameDvr" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraGameDvr"
+                                            AutomationProperties.Name="{loc:Translate Extra_Game_Dvr_Off}"
+                                            Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Extra_Dynamic_Lighting_Off}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <controls:RectangularSwitch x:Name="SwitchWindowsExtraDynamicLighting" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraDynamicLighting"
+                                            AutomationProperties.Name="{loc:Translate Extra_Dynamic_Lighting_Off}"
+                                            Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="{StaticResource StandardRowMargin}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{loc:Translate Extra_Mmc_Reserve_Low}" Style="{DynamicResource SettingLabelStyle}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <controls:RectangularSwitch x:Name="SwitchWindowsExtraMmcReserve" Grid.Column="1"
+                                            Width="56" Height="26" VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraMmcReserve"
+                                            AutomationProperties.Name="{loc:Translate Extra_Mmc_Reserve_Low}"
+                                            Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                    </Grid>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

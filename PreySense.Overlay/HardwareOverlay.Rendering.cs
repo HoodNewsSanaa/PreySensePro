@@ -56,7 +56,7 @@ namespace PreySense.Overlay
 
                 var font    = _font!;
                 var fpsBold = _fpsBold!;
-                var sf = StringFormat.GenericTypographic;
+                var sf = TypographicFormat;
 
                 int metricsOriginY = layout.MetricsOriginY;
                 int topY = metricsOriginY + padY + innerPadY + 2;
@@ -272,12 +272,15 @@ namespace PreySense.Overlay
 
         private GraphicsPath CreateFpsGlyphs(Font font)
         {
-            using var family = font.FontFamily;
+            // FontFamily is a wrapper owned by the cached Font: do not dispose it here.
+            var family = font.FontFamily;
             var glyphs = new GraphicsPath(FillMode.Winding);
             glyphs.AddString(_currentFps.ToString(), family, (int)font.Style, font.Size, PointF.Empty,
-                StringFormat.GenericTypographic);
+                TypographicFormat);
             return glyphs;
         }
+
+        private static readonly StringFormat TypographicFormat = StringFormat.GenericTypographic;
 
         private static (string Value, string Unit) GetMetricText(string metric, bool gpu)
         {
@@ -325,7 +328,7 @@ namespace PreySense.Overlay
 
         private float MeasureMetricWidth(Graphics g, (string Value, string Unit) text, out float unitOffset)
         {
-            var format = StringFormat.GenericTypographic;
+            var format = TypographicFormat;
             float valueWidth = g.MeasureString(text.Value, _font!, 1000, format).Width;
             if (text.Unit.Length == 0)
             {
@@ -348,14 +351,14 @@ namespace PreySense.Overlay
                 return cached;
             if (_measuredTextWidths.Count >= 64)
                 _measuredTextWidths.Clear();
-            float width = g.MeasureString(text, font, 1000, StringFormat.GenericTypographic).Width;
+            float width = g.MeasureString(text, font, 1000, TypographicFormat).Width;
             _measuredTextWidths[key] = width;
             return width;
         }
 
         private void DrawMetric(Graphics g, (string Value, string Unit) text, PointF origin, float unitOffset)
         {
-            var format = StringFormat.GenericTypographic;
+            var format = TypographicFormat;
             DrawOverlayText(g, text.Value, _font!, origin, format);
             if (text.Unit.Length == 0) return;
 

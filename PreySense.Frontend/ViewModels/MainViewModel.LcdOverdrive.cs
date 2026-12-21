@@ -44,6 +44,8 @@ public partial class MainViewModel
 
     internal void ApplyPersistedLcdOverdrive()
     {
+        // Startup initialization already re-applies the persisted preference; don't race it.
+        if (_lcdOverdriveBusy) return;
         try
         {
             var store = _lcdOverdriveStore ?? ConfigurationService.Instance;

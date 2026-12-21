@@ -166,6 +166,10 @@ namespace PreySense.Frontend.ViewModels
 
             bool? disabled = ReadWindowsNvidiaDisplayState();
             if (disabled == true) return (false, null, true);
+            // While the guard has NVIDIA's Display Container stopped, use the last known routing instead of calling
+            // NVIDIA's display API (which needs that service). A switch or RTX-driven screen resumes it explicitly.
+            if (IsDisplayContainerStoppedByGuard)
+                return (false, _lastDdsStatus, disabled);
             // Checking DDS availability itself initializes NvCpl. Only do so passively in D0.
             if (passive && !_hw.IsNvidiaGpuAwake())
                 return (false, _lastDdsStatus, disabled);
@@ -523,13 +527,18 @@ namespace PreySense.Frontend.ViewModels
             NotifyGpuCapabilitiesChanged();
             bool refreshTelemetryAfterSwitch = false;
             bool scheduleReconciliation = false;
+            bool resumedNvidiaServices = false;
             try
             {
+                if (_hw is ProductionHardwareService)
+                    resumedNvidiaServices = await Task.Run(ResumeNvidiaServicesForSwitch);
                 (refreshTelemetryAfterSwitch, scheduleReconciliation) = await ApplyGpuMuxModeLockedAsync(muxVal, persistPreference);
             }
             catch (Exception ex) { DiagnosticMessage = $"GPU mode error: {ex.Message}"; }
             finally
             {
+                if (_hw is ProductionHardwareService)
+                    PauseNvidiaServicesAfterSwitch(resumedNvidiaServices);
                 IsBusy = false;
                 CompleteGpuSwitchAndFlushPendingDisplayRefresh();
                 NotifyGpuCapabilitiesChanged();
@@ -669,18 +678,7 @@ namespace PreySense.Frontend.ViewModels
         {
             attempts = Math.Max(1, attempts);
             if (_hw is ProductionHardwareService)
-            {
-                // RTX Guard: NVIDIA's display switching needs the services the guard stopped.
-                bool resumed = await Task.Run(ResumeNvidiaServicesForSwitch).ConfigureAwait(false);
-                try
-                {
-                    return await Task.Run(() => NvidiaDdsService.Instance.SwitchMode(mode, attempts, delayMs)).ConfigureAwait(false);
-                }
-                finally
-                {
-                    PauseNvidiaServicesAfterSwitch(resumed);
-                }
-            }
+                return await Task.Run(() => NvidiaDdsService.Instance.SwitchMode(mode, attempts, delayMs)).ConfigureAwait(false);
 
             var result = await Task.Run(() => _hw.SetDdsMode(mode)).ConfigureAwait(false);
             DdsStatus? status = await Task.Run(_hw.GetDdsStatus).ConfigureAwait(false);
@@ -716,8 +714,11 @@ namespace PreySense.Frontend.ViewModels
 
         private async Task ReconcileRestoredNvidiaAsync(int muxVal, bool persistPreference, int revision)
         {
+            bool resumedNvidiaServices = false;
             try
             {
+                if (_hw is ProductionHardwareService)
+                    resumedNvidiaServices = await Task.Run(ResumeNvidiaServicesForSwitch).ConfigureAwait(false);
                 var targetDdsMode = (DdsDisplayMode)muxVal;
                 DdsStatus? readyStatus = null;
                 int maxAttempts = Math.Max(1, GpuReconcileMaxAttempts);
@@ -826,6 +827,11 @@ namespace PreySense.Frontend.ViewModels
             {
                 AppLogger.Error($"GPU restoration reconciliation failed: {ex.Message}");
             }
+            finally
+            {
+                if (_hw is ProductionHardwareService)
+                    PauseNvidiaServicesAfterSwitch(resumedNvidiaServices);
+            }
         }
 
         private async Task DispatchGpuUiAsync(Action action)
@@ -868,8 +874,11 @@ namespace PreySense.Frontend.ViewModels
             System.Threading.Interlocked.Increment(ref _gpuDisplayRevision);
             IsBusy = true;
             NotifyGpuCapabilitiesChanged();
+            bool resumedNvidiaServices = false;
             try
             {
+                if (_hw is ProductionHardwareService)
+                    resumedNvidiaServices = await Task.Run(ResumeNvidiaServicesForSwitch);
                 (bool biosDiscrete, DdsStatus? dds, bool? nvidiaDisabled) current;
                 GpuProcessSnapshot? processSnapshot = null;
                 using (await HardwareOperationGate.EnterDisplaySwitchAsync())
@@ -955,6 +964,7 @@ namespace PreySense.Frontend.ViewModels
             {
                 if (_hw is ProductionHardwareService)
                 {
+                    PauseNvidiaServicesAfterSwitch(resumedNvidiaServices);
                     try { NvidiaDdsService.Instance.Dispose(); }
                     catch { }
                 }

@@ -79,8 +79,10 @@ public static class FactoryFanReference
         int variantBit,
         out FactoryFanTable? table,
         out string? error,
-        bool allowCustomTerminalCeiling = false)
+        bool allowCustomTerminalCeiling = false,
+        NativeFanTableLayout? layout = null)
     {
+        layout ??= NativeFanTableLayout.Neo16S;
         table = null;
         error = null;
         if (raw132.Length != 132)
@@ -169,7 +171,7 @@ public static class FactoryFanReference
             6 => "Eco",
             _ => $"Mode 0x{wmiMode:X2}"
         };
-        table = new FactoryFanTable(modeName, wmiMode, variantBit, 0, 0x0800, Array.AsReadOnly(stages), NativeFanTableLayout.Neo16S);
+        table = new FactoryFanTable(modeName, wmiMode, variantBit, 0, 0x0800, Array.AsReadOnly(stages), layout);
         return true;
     }
 

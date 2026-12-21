@@ -236,6 +236,7 @@ namespace PreySense
         private readonly HashSet<string> _seenReports = new(StringComparer.Ordinal);
         private readonly HashSet<string> _activePaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly object _pathsLock = new();
+        private bool _rescanPending;
         private readonly object _debounceLock = new();
         private long _lastModeTimestamp;
         private long _lastBrightnessTimestamp;
@@ -303,8 +304,14 @@ namespace PreySense
             {
                 lock (_pathsLock)
                 {
-                    if (_disposed || !_activePaths.Add(path))
+                    if (_disposed)
+                        return started;
+                    if (!_activePaths.Add(path))
+                    {
+                        // An old reader is still exiting for this path: ask it to rescan once it is gone.
+                        _rescanPending = true;
                         continue;
+                    }
                 }
                 started++;
                 _ = Task.Run(() => ReadLoopAsync(path, source, token));
@@ -557,10 +564,18 @@ namespace PreySense
             {
                 if (source == HidReportSource.ChiconyModeKey)
                     _dashboardDeduplicator.CancelHidPress();
+                bool rescan = false;
                 lock (_pathsLock)
                 {
                     _activePaths.Remove(path);
+                    if (_rescanPending && !_disposed)
+                    {
+                        _rescanPending = false;
+                        rescan = true;
+                    }
                 }
+                if (rescan)
+                    _ = Task.Run(() => { if (!_disposed) StartNewReaders(); });
             }
         }
 

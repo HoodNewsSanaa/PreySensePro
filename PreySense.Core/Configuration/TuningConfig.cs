@@ -128,6 +128,20 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? BatteryMaxEnergySaverOriginal { get; set; }
 
+        /// <summary>Version of the recommended Battery Max tuning defaults already applied to this file (0: not yet).</summary>
+        [JsonPropertyOrder(35)]
+        public int BatteryMaxDefaultsVersion { get; set; }
+
+        /// <summary>Registry values the per-mode Windows extras changed, with their originals, so they are put back when the mode ends or after a crash.</summary>
+        [JsonPropertyOrder(36)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<OwnedRegistryBackup>? WindowsExtraRegistryBackups { get; set; }
+
+        /// <summary>Windows services a keep-closed process rule stopped; started again when the mode ends or at quit (also after a crash). Null when none.</summary>
+        [JsonPropertyOrder(37)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? ProcessClosedStoppedServices { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -166,7 +180,38 @@ namespace PreySense.Core.Configuration
 
         /// <summary>PreySense Pro Battery Max: its own tuning on top of the firmware's Eco mode.</summary>
         [JsonPropertyOrder(7)]
-        public ModeTuningConfig BatteryMax { get; set; } = new();
+        public ModeTuningConfig BatteryMax { get; set; } = CreateDefaultBatteryMax();
+
+        /// <summary>
+        /// Battery Max's recommended out-of-the-box tuning (ThrottleStop/ParkControl/Process Lasso/ZeroHook
+        /// equivalents), used for new files and once for existing files by <c>BatteryMaxDefaultsVersion</c>.
+        /// </summary>
+        public static ModeTuningConfig CreateDefaultBatteryMax() => new()
+        {
+            ApplyCpuProcessorPolicy = true,
+            CpuEnergyPerformancePreferencePercent = 80,
+            CpuMinProcessorStatePercent = 0,
+            ApplyCoreParking = true,
+            CpuMinUnparkedCoresPercent = 0,
+            CpuMaxUnparkedCoresPercent = 100,
+            CpuParkEagerly = true,
+            CpuCoreScheduling = PreySense.Mode.WindowsProcessorPolicy.SchedulingPreferECores,
+            CpuHeteroParking = true,
+            ApplyProcessTuning = true,
+            ProcessEfficiencyMode = true,
+            ProcessLowerPriority = true,
+            ProcessPreferECores = true,
+            ProcessClosePhoneLink = true,
+            ProcessCloseAcerAico = true,
+            ProcessStopAcerServices = true,
+            ProcessClosedApps = PreySense.Mode.BackgroundProcessCloser.WidgetProcesses.ToList(),
+            ProcessClosedServices = PreySense.Mode.BackgroundProcessCloser.BatteryMaxUnusedServices.ToList(),
+            ApplyWindowsExtras = true,
+            WindowsExtraEdgeBackgroundOff = true,
+            WindowsExtraGameDvrOff = true,
+            WindowsExtraDynamicLightingOff = true,
+            WindowsExtraMmcReserveLow = true,
+        };
 
         public TuningConfig Clone() => new()
         {
@@ -198,6 +243,9 @@ namespace PreySense.Core.Configuration
             BatteryMaxWebView2FlagSet = BatteryMaxWebView2FlagSet,
             BatteryMaxWebView2Original = BatteryMaxWebView2Original,
             BatteryMaxEnergySaverOriginal = BatteryMaxEnergySaverOriginal,
+            BatteryMaxDefaultsVersion = BatteryMaxDefaultsVersion,
+            WindowsExtraRegistryBackups = WindowsExtraRegistryBackups?.Select(b => b.Clone()).ToList(),
+            ProcessClosedStoppedServices = ProcessClosedStoppedServices?.ToList(),
             Quiet = Quiet?.Clone()!,
             Eco = Eco?.Clone()!,
             Balanced = Balanced?.Clone()!,
@@ -221,6 +269,8 @@ namespace PreySense.Core.Configuration
             copy.AdditionalSettings = AdditionalSettings is not null
                 ? new Dictionary<string, System.Text.Json.JsonElement>(AdditionalSettings)
                 : null;
+            copy.ProcessClosedApps = ProcessClosedApps?.ToList();
+            copy.ProcessClosedServices = ProcessClosedServices?.ToList();
             return copy;
         }
 
@@ -292,6 +342,15 @@ namespace PreySense.Core.Configuration
         /// </summary>
         public bool? RtxGuard { get; set; }
 
+        /// <summary>
+        /// Processor energy performance preference (Windows PERFEPP / PERFEPP1, 0-100%), the same knob as ThrottleStop's
+        /// Speed Shift EPP (100% = EPP 255, most efficient). Null leaves Windows' own.
+        /// </summary>
+        public int? CpuEnergyPerformancePreferencePercent { get; set; }
+
+        /// <summary>Minimum processor state (PROCTHROTTLEMIN / PROCTHROTTLEMIN1, 0-100%); null leaves Windows' own.</summary>
+        public int? CpuMinProcessorStatePercent { get; set; }
+
         /// <summary>Apply this mode's Windows core parking settings (the values below; null leaves Windows' own).</summary>
         public bool ApplyCoreParking { get; set; }
 
@@ -310,10 +369,58 @@ namespace PreySense.Core.Configuration
         /// </summary>
         public int? CpuCoreScheduling { get; set; }
 
+        /// <summary>
+        /// True uses Windows' energy-first heterogeneous parking policy (HETEROPOLICY = 4, ParkControl's "Hetero
+        /// Parking"); false/null leaves Windows' own.
+        /// </summary>
+        public bool? CpuHeteroParking { get; set; }
+
         [JsonIgnore]
         public bool HasCoreParkingValues =>
             CpuMinUnparkedCoresPercent.HasValue || CpuMaxUnparkedCoresPercent.HasValue || CpuParkEagerly == true
-            || CpuCoreScheduling.HasValue;
+            || CpuCoreScheduling.HasValue || CpuHeteroParking == true;
+
+        /// <summary>Apply Process Lasso-style rules to background apps while this mode is active.</summary>
+        public bool ApplyProcessTuning { get; set; }
+
+        /// <summary>Put background apps into Windows Efficiency Mode (EcoQoS: efficient cores, lower clocks).</summary>
+        public bool ProcessEfficiencyMode { get; set; }
+
+        /// <summary>Lower background apps to Below Normal priority (what Process Lasso's ProBalance does to CPU hogs).</summary>
+        public bool ProcessLowerPriority { get; set; }
+
+        /// <summary>Prefer the E-cores for background apps (CPU affinity, hybrid chips only).</summary>
+        public bool ProcessPreferECores { get; set; }
+
+        /// <summary>Process Lasso-style keep-closed rule: close Phone Link's background apps and keep them closed while this mode is active.</summary>
+        public bool ProcessClosePhoneLink { get; set; }
+
+        /// <summary>Process Lasso-style keep-closed rule: close Acer's AICO/Parallax wallpaper stack and keep its services stopped while this mode is active.</summary>
+        public bool ProcessCloseAcerAico { get; set; }
+
+        /// <summary>Stop Acer's OEM background services (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO, etc.) while this mode is active, and start them again when it ends.</summary>
+        public bool ProcessStopAcerServices { get; set; }
+
+        /// <summary>Extra process image names (for example "Steam") kept closed while this mode is active (needs ApplyProcessTuning).</summary>
+        public List<string>? ProcessClosedApps { get; set; }
+
+        /// <summary>Extra Windows service names kept stopped while this mode is active (needs ApplyProcessTuning).</summary>
+        public List<string>? ProcessClosedServices { get; set; }
+
+        /// <summary>ZeroHook-style reversible Windows tweaks applied while this mode is active.</summary>
+        public bool ApplyWindowsExtras { get; set; }
+
+        /// <summary>Turn off Microsoft Edge background mode and startup boost while this mode is active.</summary>
+        public bool WindowsExtraEdgeBackgroundOff { get; set; }
+
+        /// <summary>Turn off Xbox Game Bar background capture (Game DVR) while this mode is active.</summary>
+        public bool WindowsExtraGameDvrOff { get; set; }
+
+        /// <summary>Turn off Windows 11 Dynamic Lighting while this mode is active.</summary>
+        public bool WindowsExtraDynamicLightingOff { get; set; }
+
+        /// <summary>Lower Windows' MMCSS background CPU reserve from 20% to 10% while this mode is active.</summary>
+        public bool WindowsExtraMmcReserveLow { get; set; }
 
         /// <summary>Apply the independent ERM4 GPU offsets for this mode.</summary>
         public bool ApplyGpuLimits { get; set; }

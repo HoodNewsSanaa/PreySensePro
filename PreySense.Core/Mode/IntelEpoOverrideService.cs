@@ -158,32 +158,41 @@ public sealed class WindowsIntelDttServiceController : IIntelDttServiceControlle
             }
 
             var stopped = new List<string>();
-            foreach (string name in ServiceNames)
+            try
             {
-                try
+                foreach (string name in ServiceNames)
                 {
-                    using var sc = new ServiceController(name);
-                    if (sc.Status == ServiceControllerStatus.Running)
+                    try
                     {
-                        sc.Stop();
-                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
-                        stopped.Add(name);
+                        using var sc = new ServiceController(name);
+                        if (sc.Status == ServiceControllerStatus.Running)
+                        {
+                            sc.Stop();
+                            stopped.Add(name); // record before waiting: a timeout still leaves it stopped
+                            sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Service not present
                     }
                 }
-                catch (InvalidOperationException)
+
+                foreach (string name in StartOrder)
                 {
-                    // Service not present
+                    if (!stopped.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        continue;
+
+                    using var sc = new ServiceController(name);
+                    sc.Start();
+                    sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
                 }
             }
-
-            foreach (string name in StartOrder)
+            catch
             {
-                if (!stopped.Contains(name, StringComparer.OrdinalIgnoreCase))
-                    continue;
-
-                using var sc = new ServiceController(name);
-                sc.Start();
-                sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
+                // Anything already stopped must be brought back even when a later stop/start fails.
+                RestartStoppedServicesBestEffort(stopped);
+                throw;
             }
 
             error = null;
@@ -193,6 +202,26 @@ public sealed class WindowsIntelDttServiceController : IIntelDttServiceControlle
         {
             error = $"Failed to restart Intel DTT services: {ex.Message}";
             return false;
+        }
+    }
+
+    private static void RestartStoppedServicesBestEffort(IReadOnlyList<string> stopped)
+    {
+        foreach (string name in ServiceNames.Concat(StartOrder).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!stopped.Contains(name, StringComparer.OrdinalIgnoreCase))
+                continue;
+            try
+            {
+                using var sc = new ServiceController(name);
+                if (sc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending)
+                    continue;
+                if (sc.Status == ServiceControllerStatus.StopPending)
+                    sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
+                sc.Start();
+                sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            }
+            catch { /* best effort: keep trying the other services */ }
         }
     }
 
@@ -242,10 +271,23 @@ public sealed class WindowsIntelDttServiceController : IIntelDttServiceControlle
             return false;
         }
 
-        int enableResult = CM_Enable_DevNode(devInst, 0);
+        int enableResult = CrSuccess;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            enableResult = CM_Enable_DevNode(devInst, 0);
+            if (enableResult == CrSuccess)
+            {
+                error = null;
+                return true;
+            }
+            Thread.Sleep(100);
+        }
+
+        // The node was disabled above: make one last synchronous re-enable attempt before reporting failure.
+        enableResult = CM_Enable_DevNode(devInst, 0);
         if (enableResult != CrSuccess)
         {
-            error = $"CM_Enable_DevNode failed with code 0x{enableResult:X} for '{deviceId}'.";
+            error = $"CM_Enable_DevNode failed with code 0x{enableResult:X} for '{deviceId}'; the device may need to be re-enabled manually.";
             return false;
         }
 

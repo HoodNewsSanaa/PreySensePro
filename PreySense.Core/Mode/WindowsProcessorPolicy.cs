@@ -255,7 +255,10 @@ public sealed record ProcessorPolicyRequest(
     int? MinUnparkedCoresPercent = null,
     int? MaxUnparkedCoresPercent = null,
     bool ParkEagerly = false,
-    int? CoreScheduling = null);
+    int? CoreScheduling = null,
+    int? EnergyPerformancePreferencePercent = null,
+    int? MinProcessorStatePercent = null,
+    bool UseHeteroParking = false);
 
 public enum ProcessorPolicyBaselineSource
 {
@@ -392,6 +395,18 @@ public static class WindowsProcessorPolicy
     internal static readonly Guid MaxFrequencyClass1 = new("75b0ae3f-bce0-45a7-8c89-c9611c25e101");
     internal static readonly Guid BoostMode = new("be337238-0d82-4146-a960-4f3749d470c7");
 
+    // Processor energy performance preference (Windows' form of Speed Shift EPP): 0 = performance, 100 = max efficiency.
+    internal static readonly Guid EnergyPerformancePreference = new("36687f9e-e3a5-4dbf-b1dc-15eb381c6863");
+    internal static readonly Guid EnergyPerformancePreferenceClass1 = new("36687f9e-e3a5-4dbf-b1dc-15eb381c6864");
+
+    // Frequency scaling floor (minimum processor state, PROCTHROTTLEMIN / PROCTHROTTLEMIN1).
+    internal static readonly Guid MinProcessorState = new("893dee8e-2bef-41e0-89c6-b55d0929964c");
+    internal static readonly Guid MinProcessorStateClass1 = new("893dee8e-2bef-41e0-89c6-b55d0929964d");
+
+    // Hybrid parking policy (HETEROPOLICY): 4 = hetero parking, the energy-efficient choice.
+    internal static readonly Guid HeteroPolicy = new("7f2f5cfa-f10c-4823-b5e1-e93ae85f46b5");
+    public const int HeteroParkingEnergyEfficient = 4;
+
     // Core parking (CPMINCORES / CPMAXCORES), in percent of each core class. Class 1 is the P-cores on hybrid chips.
     internal static readonly Guid MinUnparkedCores = new("0cc5b647-c1df-4637-891a-dec35c318583");
     internal static readonly Guid MinUnparkedCoresClass1 = new("0cc5b647-c1df-4637-891a-dec35c318584");
@@ -426,6 +441,15 @@ public static class WindowsProcessorPolicy
     /// <summary>Choices offered for the maximum unparked cores, in percent; the rest always stay parked.</summary>
     public static readonly int[] MaxUnparkedCoresChoices = [100, 75, 50, 25];
 
+    /// <summary>Choices offered for the energy performance preference, in percent (100% = Speed Shift EPP 255).</summary>
+    public static readonly int[] EnergyPerformancePreferenceChoices = [0, 20, 40, 60, 80, 100];
+
+    /// <summary>Choices offered for the minimum processor state (frequency scaling floor), in percent.</summary>
+    public static readonly int[] MinProcessorStateChoices = [0, 5, 10, 25, 50, 100];
+
+    /// <summary>The Speed Shift EPP value (0-255) Windows writes for a PERFEPP percentage.</summary>
+    public static int SpeedShiftEppForPercent(int percent) => (int)Math.Round(Math.Clamp(percent, 0, 100) * 255.0 / 100.0, MidpointRounding.AwayFromZero);
+
     /// <summary>
     /// Park eagerly: unpark one core at a time and only after 3 checks of sustained load; park every core that can be
     /// parked after 1 check. Windows' Balanced uses ideal / ideal, 1 and 3.
@@ -456,10 +480,16 @@ public static class WindowsProcessorPolicy
         var settings = new Dictionary<Guid, uint>();
         Add(topology.IsHybrid ? MaxFrequencyClass1 : MaxFrequency, request.PCoreMaxFrequencyMhz, 10000, nameof(request.PCoreMaxFrequencyMhz));
         Add(BoostMode, request.BoostMode, 6, nameof(request.BoostMode));
+        Add(EnergyPerformancePreference, request.EnergyPerformancePreferencePercent, 100, nameof(request.EnergyPerformancePreferencePercent));
+        Add(MinProcessorState, request.MinProcessorStatePercent, 100, nameof(request.MinProcessorStatePercent));
         if (topology.IsHybrid)
         {
             Add(MaxFrequency, request.ECoreMaxFrequencyMhz, 10000, nameof(request.ECoreMaxFrequencyMhz));
+            Add(EnergyPerformancePreferenceClass1, request.EnergyPerformancePreferencePercent, 100, nameof(request.EnergyPerformancePreferencePercent));
+            Add(MinProcessorStateClass1, request.MinProcessorStatePercent, 100, nameof(request.MinProcessorStatePercent));
         }
+        if (topology.IsHybrid && request.UseHeteroParking)
+            settings.Add(HeteroPolicy, HeteroParkingEnergyEfficient);
         Add(MinUnparkedCores, request.MinUnparkedCoresPercent, 100, nameof(request.MinUnparkedCoresPercent));
         Add(MaxUnparkedCores, request.MaxUnparkedCoresPercent, 100, nameof(request.MaxUnparkedCoresPercent));
         if (topology.IsHybrid)

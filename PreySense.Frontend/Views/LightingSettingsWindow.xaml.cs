@@ -13,6 +13,7 @@ public partial class LightingSettingsWindow : Window
 
     private void ModeColorWheel_DraftColorChanged(object? sender, System.Windows.Media.Color c)
     {
-        TextModeHexColor.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        // SetCurrentValue keeps the XAML Text binding intact (setting Text would replace the binding).
+        TextModeHexColor.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, $"#{c.R:X2}{c.G:X2}{c.B:X2}");
     }
 }

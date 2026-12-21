@@ -135,6 +135,11 @@ public static class CompassFanController
         byte[] target110 = table110.ToArray();
         lock (HardwareGate)
         {
+            bool hadOwned = _hasOwnedTable;
+            byte? previousMode = _ownedWmiMode;
+            byte[]? previousTable = _ownedTable110;
+            byte[]? previousBaseline = _ownedBaselineSnapshot132;
+
             result = ApplyTransactionUnsafe(
                 expectedWmiMode,
                 target110,
@@ -150,9 +155,12 @@ public static class CompassFanController
             }
             else if (result.Restored)
             {
-                _hasOwnedTable = false;
-                _ownedWmiMode = null;
-                _ownedTable110 = null;
+                // Rollback restored the pre-apply baseline. If that baseline was our previous custom table,
+                // it is still ours to restore later; only a non-owned baseline clears ownership.
+                _hasOwnedTable = hadOwned;
+                _ownedWmiMode = previousMode;
+                _ownedTable110 = previousTable;
+                _ownedBaselineSnapshot132 = previousBaseline;
             }
             else if (result.BaselineSnapshot132 is not null)
             {

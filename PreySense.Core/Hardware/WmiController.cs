@@ -370,10 +370,13 @@ namespace PreySense.Helpers
         {
             if (colors != null && colors.Length >= 4)
             {
-                _zoneColors = colors;
-                _lastR = colors[0].R;
-                _lastG = colors[0].G;
-                _lastB = colors[0].B;
+                // The caller (animated custom effects) reuses its frame array: keep our own copy.
+                var copy = new Color[colors.Length];
+                Array.Copy(colors, copy, colors.Length);
+                _zoneColors = copy;
+                _lastR = copy[0].R;
+                _lastG = copy[0].G;
+                _lastB = copy[0].B;
             }
             _brightness = brightness;
             _lastMode = 0;
@@ -590,6 +593,7 @@ namespace PreySense.Helpers
             lock (_lock)
             {
                 _lastSetFanMode = -1;
+                _lastKnownPowerMode = mode;
             }
             SyncWindowsPowerMode(mode);
             return true;

@@ -267,6 +267,26 @@
           "$ref": "#/definitions/ModeTuning",
           "title": "Turbo"
         },
+        "BatteryMax": {
+          "$ref": "#/definitions/ModeTuning",
+          "title": "Battery Max"
+        },
+        "BatteryMaxDefaultsVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Version of the recommended Battery Max tuning defaults already applied to this file."
+        },
+        "WindowsExtraRegistryBackups": {
+          "type": ["array", "null"],
+          "description": "Original registry values changed by the per-mode Windows extras, restored when the mode ends or after a crash.",
+          "items": { "type": "object" }
+        },
+        "ProcessClosedStoppedServices": {
+          "type": ["array", "null"],
+          "description": "Windows services a keep-closed process rule stopped; started again when the mode ends or at quit (also after a crash).",
+          "items": { "type": "string" }
+        },
         "FactoryDefaults": {
           "type": "object",
           "description": "Driver-read factory defaults, stored separately from optional user profiles.",
@@ -777,6 +797,28 @@
         "ApplyCpuProcessorPolicy": { "type": "boolean", "default": false },
         "CpuPCoreMaxFrequencyMhz": { "type": ["integer", "null"], "minimum": 0, "maximum": 10000, "description": "Maximum P-core frequency in MHz; 0 means unlimited." },
         "CpuECoreMaxFrequencyMhz": { "type": ["integer", "null"], "minimum": 0, "maximum": 10000, "description": "Maximum E-core frequency in MHz; 0 means unlimited." },
+        "CpuEnergyPerformancePreferencePercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "Processor energy performance preference (Windows PERFEPP/PERFEPP1, same as ThrottleStop Speed Shift EPP; 100% = EPP 255). Null leaves Windows' value." },
+        "CpuMinProcessorStatePercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "Minimum processor state (PROCTHROTTLEMIN/PROCTHROTTLEMIN1), the frequency-scaling floor. Null leaves Windows' value." },
+        "ApplyCoreParking": { "type": "boolean", "default": false },
+        "CpuMinUnparkedCoresPercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "CPMINCORES/CPMINCORES1: minimum unparked cores, per core class." },
+        "CpuMaxUnparkedCoresPercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "CPMAXCORES/CPMAXCORES1: maximum unparked cores, per core class." },
+        "CpuParkEagerly": { "type": ["boolean", "null"], "description": "Park cores eagerly (unpark one at a time after sustained load, park quickly)." },
+        "CpuCoreScheduling": { "type": ["integer", "null"], "enum": [1, 2, 3, 4, null], "description": "Heterogeneous thread scheduling: 1 P-cores only, 2 prefer P-cores, 3 E-cores only, 4 prefer E-cores." },
+        "CpuHeteroParking": { "type": ["boolean", "null"], "description": "Use Windows' energy-efficient heterogeneous parking policy (HETEROPOLICY = 4, ParkControl Hetero Parking)." },
+        "ApplyProcessTuning": { "type": "boolean", "default": false },
+        "ProcessEfficiencyMode": { "type": "boolean", "default": false },
+        "ProcessLowerPriority": { "type": "boolean", "default": false },
+        "ProcessPreferECores": { "type": "boolean", "default": false },
+        "ProcessClosePhoneLink": { "type": "boolean", "default": false, "description": "Process Lasso-style keep-closed rule: close Phone Link's background apps and keep them closed while this mode is active." },
+        "ProcessCloseAcerAico": { "type": "boolean", "default": false, "description": "Process Lasso-style keep-closed rule: close Acer's AICO/Parallax wallpaper stack and keep its AICO services stopped while this mode is active." },
+        "ProcessStopAcerServices": { "type": "boolean", "default": false, "description": "Stop Acer's OEM background services (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO, etc.) while this mode is active and start them again when it ends." },
+        "ProcessClosedApps": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Extra process image names kept closed while this mode is active (needs ApplyProcessTuning)." },
+        "ProcessClosedServices": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Extra Windows service names kept stopped while this mode is active (needs ApplyProcessTuning)." },
+        "ApplyWindowsExtras": { "type": "boolean", "default": false },
+        "WindowsExtraEdgeBackgroundOff": { "type": "boolean", "default": false },
+        "WindowsExtraGameDvrOff": { "type": "boolean", "default": false },
+        "WindowsExtraDynamicLightingOff": { "type": "boolean", "default": false },
+        "WindowsExtraMmcReserveLow": { "type": "boolean", "default": false },
         "ApplyWindowsPowerMode": { "type": "boolean", "default": true }
       }
     },

@@ -1992,6 +1992,9 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   <data name="Battery_Widget_Charging" xml:space="preserve">
     <value>Cargando a {0} W</value>
   </data>
+  <data name="Battery_Widget_Cpu" xml:space="preserve">
+    <value>Paquete de CPU {0}</value>
+  </data>
   <data name="Battery_Widget_Plugged_In" xml:space="preserve">
     <value>Enchufado</value>
   </data>
@@ -2180,5 +2183,83 @@ Puedes volver a activarla en cualquier momento seleccionando Auto. No se requier
   </data>
   <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
     <value>Tj-Max: {0}</value>
+  </data>
+  <data name="Energy_Preference" xml:space="preserve">
+    <value>Preferencia de energía (EPP)</value>
+  </data>
+  <data name="Energy_Preference_Tooltip" xml:space="preserve">
+    <value>Inclina la CPU hacia relojes y voltajes más bajos: 0 % es lo más rápido y 100 % lo más eficiente (Speed Shift EPP 255). El mismo control que el EPP de ThrottleStop.</value>
+  </data>
+  <data name="Min_Processor_State" xml:space="preserve">
+    <value>Estado mínimo del procesador</value>
+  </data>
+  <data name="Min_Processor_State_Tooltip" xml:space="preserve">
+    <value>Nivel mínimo de rendimiento al que Windows deja bajar la CPU (escalado de frecuencia). 0 % permite bajar hasta el mínimo del hardware; 100 % la mantiene en la frecuencia base.</value>
+  </data>
+  <data name="Hetero_Parking" xml:space="preserve">
+    <value>Aparcamiento de núcleos eficiente</value>
+  </data>
+  <data name="Hetero_Parking_Tooltip" xml:space="preserve">
+    <value>Usa la política de aparcamiento heterogéneo de Windows (Hetero Parking), que aparca primero los núcleos P y deja el trabajo inactivo en los E. En ParkControl se llama Hybrid Scheduling: Hetero Parking.</value>
+  </data>
+  <data name="Process_Tuning" xml:space="preserve">
+    <value>Ajuste de aplicaciones en segundo plano</value>
+  </data>
+  <data name="Process_Tuning_Hint" xml:space="preserve">
+    <value>Aplica reglas al estilo de Process Lasso a todo lo que no se está dibujando en primer plano mientras este modo está activo: todos los procesos excepto el que posee la ventana en primer plano (incluidas otras ventanas, pestañas del navegador, procesos auxiliares y servicios en segundo plano) reciben Efficiency Mode, prioridad Below Normal y prefieren los núcleos E. La aplicación en primer plano recupera sus ajustes cuando pasa al frente; todo se restaura al salir del modo.</value>
+  </data>
+  <data name="Process_Efficiency_Mode" xml:space="preserve">
+    <value>Modo de eficiencia (EcoQoS)</value>
+  </data>
+  <data name="Process_Efficiency_Mode_Tooltip" xml:space="preserve">
+    <value>Indica a Windows que la aplicación no es crítica en tiempo, para que se ejecute a baja frecuencia y en los núcleos E.</value>
+  </data>
+  <data name="Process_Lower_Priority" xml:space="preserve">
+    <value>Menor prioridad (ProBalance)</value>
+  </data>
+  <data name="Process_Lower_Priority_Tooltip" xml:space="preserve">
+    <value>Baja las aplicaciones en segundo plano de Normal a Below Normal para que no compitan con la aplicación en primer plano.</value>
+  </data>
+  <data name="Process_Prefer_ECores" xml:space="preserve">
+    <value>Preferir núcleos E</value>
+  </data>
+  <data name="Process_Prefer_ECores_Tooltip" xml:space="preserve">
+    <value>En esta CPU híbrida limita las aplicaciones en segundo plano a los núcleos de eficiencia y deja los P para la aplicación en primer plano.</value>
+  </data>
+  <data name="Windows_Extras" xml:space="preserve">
+    <value>Ahorros adicionales de Windows</value>
+  </data>
+  <data name="Windows_Extras_Hint" xml:space="preserve">
+    <value>Aplica ajustes reversibles de Windows al estilo de ZeroHook mientras este modo está activo y devuelve los originales al salir. Un valor que cambies tú mientras tanto se respeta.</value>
+  </data>
+  <data name="Extra_Edge_Background_Off" xml:space="preserve">
+    <value>Desactivar modo en segundo plano e inicio rápido de Edge</value>
+  </data>
+  <data name="Extra_Game_Dvr_Off" xml:space="preserve">
+    <value>Desactivar captura de Xbox Game Bar (Game DVR)</value>
+  </data>
+  <data name="Extra_Dynamic_Lighting_Off" xml:space="preserve">
+    <value>Desactivar iluminación dinámica de Windows</value>
+  </data>
+  <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
+    <value>Reserva de fondo MMCSS al 10 %</value>
+  </data>
+  <data name="Process_Close_PhoneLink" xml:space="preserve">
+    <value>Cerrar Phone Link</value>
+  </data>
+  <data name="Process_Close_PhoneLink_Tooltip" xml:space="preserve">
+    <value>Cierra las aplicaciones en segundo plano de Phone Link y las mantiene cerradas mientras este modo está activo. Abre Phone Link manualmente si lo necesitas.</value>
+  </data>
+  <data name="Process_Close_AcerAico" xml:space="preserve">
+    <value>Cerrar Acer AICO</value>
+  </data>
+  <data name="Process_Close_AcerAico_Tooltip" xml:space="preserve">
+    <value>Cierra las aplicaciones de fondo de Acer AICO/Parallax y detiene los servicios AICO mientras este modo está activo. Se inician de nuevo al salir del modo.</value>
+  </data>
+  <data name="Process_Stop_Acer_Services" xml:space="preserve">
+    <value>Detener servicios de Acer</value>
+  </data>
+  <data name="Process_Stop_Acer_Services_Tooltip" xml:space="preserve">
+    <value>Detiene los servicios en segundo plano OEM de Acer (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO, etc.) mientras este modo está activo y los inicia de nuevo al salir del modo.</value>
   </data>
 </root>

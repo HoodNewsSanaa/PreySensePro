@@ -75,10 +75,18 @@ namespace PreySense.Core.Configuration
             if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int numeric))
                 return Enum.IsDefined((ApplicationTheme)numeric) ? (ApplicationTheme)numeric : ApplicationTheme.Dark;
 
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+                    reader.Skip();
+                return ApplicationTheme.Dark;
+            }
             string? raw = reader.GetString();
             if (string.IsNullOrWhiteSpace(raw))
                 return ApplicationTheme.Dark;
-            return Enum.TryParse<ApplicationTheme>(raw, ignoreCase: true, out var parsed) ? parsed : ApplicationTheme.Dark;
+            return Enum.TryParse<ApplicationTheme>(raw, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
+                ? parsed
+                : ApplicationTheme.Dark;
         }
 
         public override void Write(Utf8JsonWriter writer, ApplicationTheme value, JsonSerializerOptions options) =>

@@ -190,6 +190,7 @@ namespace PreySense.Frontend.ViewModels
 
         partial void OnIsCoverSyncWithKeyboardChanged(bool value)
         {
+            if (_isLoadingLighting) return;
             if (value)
             {
                 MirrorCoverFromKeyboard();
@@ -200,6 +201,7 @@ namespace PreySense.Frontend.ViewModels
 
         partial void OnIsRgbSyncZonesEnabledChanged(bool value)
         {
+            if (_isLoadingLighting) return;
             if (value && !string.IsNullOrEmpty(SelectedHexColor))
             {
                 RememberZoneColor(SelectedHexColor, allZones: true);

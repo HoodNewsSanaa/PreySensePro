@@ -19,8 +19,8 @@ public static class RtxGuard
     // ---- NVIDIA's polling services ----
 
     /// <summary>
-    /// NVIDIA background services that poll the GPU (NVIDIA app container, FrameView). The Display Container is
-    /// deliberately not stopped: NVIDIA's display switching (Hybrid / Auto / Advanced Optimus) needs it.
+    /// NVIDIA background services that poll the GPU (NVIDIA app container, FrameView). Kept separate from the
+    /// Display Container, which NVIDIA's display switching needs while a switch or an RTX-driven screen is active.
     /// </summary>
     public static readonly string[] PollingServices =
     [
@@ -30,6 +30,18 @@ public static class RtxGuard
 
     /// <summary>The service NVIDIA's display switching (Hybrid / Auto / Advanced Optimus) goes through.</summary>
     public const string DisplayContainerService = "NVDisplay.ContainerLocalSystem";
+
+    /// <summary>
+    /// Every NVIDIA background service PreySense keeps stopped while guarded with the screen on Intel: the polling
+    /// services plus the Display Container, which otherwise polls the driver and wakes the RTX. The Display Container
+    /// is started again before a GPU mode switch (and whenever the RTX drives the screen).
+    /// </summary>
+    public static readonly string[] GuardedServices =
+    [
+        "NvContainerLocalSystem",
+        "FvSvc",
+        DisplayContainerService
+    ];
 
     /// <summary>Stops the given services; returns the ones that were running (so they can be started again).</summary>
     public static List<string> StopServices(IEnumerable<string> names)

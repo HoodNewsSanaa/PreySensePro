@@ -217,12 +217,17 @@ public class AdapterPowerLimitTests
         Assert.AreEqual((byte)0x02, initial.RawCode);
         Assert.AreEqual(135, initial.Watts);
 
-        var applied180 = service.ApplyPreset(180);
+        var unconfirmed180 = service.ApplyPreset(180);
+        Assert.IsFalse(unconfirmed180.Success);
+        Assert.IsTrue(unconfirmed180.RequiresRatedAdapterConfirmation, "Above-factory presets need adapter confirmation on Nitro too.");
+        Assert.AreEqual(0, memory.WriteCount);
+
+        var applied180 = service.ApplyPreset(180, ratedAdapterConfirmed: true);
         Assert.IsTrue(applied180.Success);
         Assert.AreEqual((byte)0x07, memory.Bytes[AdapterPowerLimitService.QuantaNitroActpPhysicalAddress]);
         Assert.AreEqual(180, applied180.ReadbackWatts);
 
-        var applied230 = service.ApplyPreset(230);
+        var applied230 = service.ApplyPreset(230, ratedAdapterConfirmed: true);
         Assert.IsTrue(applied230.Success);
         Assert.AreEqual((byte)0x08, memory.Bytes[AdapterPowerLimitService.QuantaNitroActpPhysicalAddress]);
         Assert.AreEqual(230, applied230.ReadbackWatts);
@@ -246,7 +251,12 @@ public class AdapterPowerLimitTests
         Assert.AreEqual((byte)0x06, initial.RawCode);
         Assert.AreEqual(135, initial.Watts);
 
-        var applied230 = service.ApplyPreset(230);
+        var unconfirmed230 = service.ApplyPreset(230);
+        Assert.IsFalse(unconfirmed230.Success);
+        Assert.IsTrue(unconfirmed230.RequiresRatedAdapterConfirmation, "Above-factory presets need adapter confirmation on Compal too.");
+        Assert.AreEqual(0, memory.WriteCount);
+
+        var applied230 = service.ApplyPreset(230, ratedAdapterConfirmed: true);
         Assert.IsTrue(applied230.Success);
         Assert.AreEqual((byte)0x0A, memory.Bytes[AdapterPowerLimitService.CompalProjectHookPhysicalAddress]);
         Assert.AreEqual(230, applied230.ReadbackWatts);

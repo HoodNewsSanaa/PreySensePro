@@ -923,7 +923,6 @@ public sealed class HardwareDiagnosticsService
             sb.AppendLine("| --- | --- |");
             sb.AppendLine($"| Factory Reference Source | {EscapeMarkdownCell(fans.FactoryReferenceSource ?? "Unavailable")} |");
             sb.AppendLine($"| Configured / Active Fan Backend | {EscapeMarkdownCell(fans.ConfiguredFanBackend ?? "—")} / {EscapeMarkdownCell(fans.FanControlBackend ?? "—")} |");
-            sb.AppendLine($"| Reference Source | {EscapeMarkdownCell(fans.FactoryReferenceSource ?? "—")} |");
             sb.AppendLine($"| Cooling Variant | {EscapeMarkdownCell(fans.CoolingVariant ?? "—")} ({EscapeMarkdownCell(fans.CoolingVariantRawDetails ?? "—")}) |");
             sb.AppendLine($"| Factory Max RPM (CPU / GPU) | {FmtRpm(fans.FactoryMaxCpuRpm)} / {FmtRpm(fans.FactoryMaxGpuRpm)} |");
             sb.AppendLine($"| Measured Max RPM (CPU / GPU) | {FmtRpm(fans.MeasuredMaxCpuRpm)} / {FmtRpm(fans.MeasuredMaxGpuRpm)} |");

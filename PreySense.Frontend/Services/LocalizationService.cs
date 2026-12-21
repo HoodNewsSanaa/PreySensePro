@@ -78,7 +78,9 @@ public sealed class LocalizationService : INotifyPropertyChanged
             || !string.Equals(CultureInfo.CurrentUICulture.Name, normalized, StringComparison.OrdinalIgnoreCase);
 
         _currentLanguage = normalized;
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(normalized);
+        var uiCulture = CultureInfo.GetCultureInfo(normalized);
+        CultureInfo.CurrentUICulture = uiCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = uiCulture;
         // Intentionally do not change CurrentCulture — telemetry/number formatting stays invariant/user-regional.
 
         if (persist)

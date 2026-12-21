@@ -21,7 +21,11 @@ public static class BluetoothRadio
         if ((Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])) -ne 'Allowed') { 'Failed'; exit }
         $radio = (Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])) | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
         if (-not $radio) { 'NoRadio'; exit }
-        function Set-Radio($state) { [void](Await ($radio.SetStateAsync($state)) ([Windows.Devices.Radios.RadioAccessStatus])) }
+        function Set-Radio($state) {
+            $status = Await ($radio.SetStateAsync($state)) ([Windows.Devices.Radios.RadioAccessStatus])
+            if ($status -ne 'Allowed') { return $false }
+            return $true
+        }
         """;
 
     /// <summary>Turns Bluetooth off, but only while no Bluetooth device (classic or Low Energy) is connected.</summary>
@@ -37,13 +41,13 @@ public static class BluetoothRadio
             $connected += (Await ([Windows.Devices.Enumeration.DeviceInformation]::FindAllAsync($selector)) ([Windows.Devices.Enumeration.DeviceInformationCollection])).Count
         }
         if ($connected -gt 0) { 'InUse'; exit }
-        Set-Radio 'Off'
+        if (-not (Set-Radio 'Off')) { 'Failed'; exit }
         'TurnedOff'
         """;
 
     private const string TurnOnScript = Prelude + "\n" + """
         if ($radio.State -eq 'On') { 'AlreadyOn'; exit }
-        Set-Radio 'On'
+        if (-not (Set-Radio 'On')) { 'Failed'; exit }
         'TurnedOn'
         """;
 
@@ -71,9 +75,18 @@ public static class BluetoothRadio
             using var process = Process.Start(start);
             if (process is null) return Result.Failed;
             if (!wait) return Result.TurnedOn;
-            string output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(20000);
-            string last = output.Trim().Split('\n')[^1].Trim();
+            // Drain both pipes while the process runs so neither a full buffer nor a slow exit can hang the wait.
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(20000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                return Result.Failed;
+            }
+            string output = stdout.GetAwaiter().GetResult();
+            _ = stderr.GetAwaiter().GetResult();
+            string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            string last = lines.Length > 0 ? lines[^1].Trim() : string.Empty;
             return Enum.TryParse(last, out Result result) ? result : Result.Failed;
         }
         catch { return Result.Failed; }

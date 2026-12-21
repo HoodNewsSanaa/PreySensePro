@@ -42,7 +42,9 @@ public class WindowsProcessorPolicyTests
     private static readonly Guid SchedulingGuid = new("93b8b6dc-0698-4d1c-9ee4-0644e900c85d");
     private static readonly Guid ShortSchedulingGuid = new("bae08b81-2d5e-4688-ad6a-13243356654b");
     private static readonly Guid ShortThreadRuntimeThresholdGuid = new("d92998c2-6a48-49ca-85d4-8cceec294570");
-    private static readonly Guid HeteroPolicyGuid = new("7f2f5cfa-f10c-4823-b5db-e936bc21af0c");
+    private static readonly Guid HeteroPolicyGuid = new("7f2f5cfa-f10c-4823-b5e1-e93ae85f46b5");
+    private static readonly Guid MinProcessorStateGuid = new("893dee8e-2bef-41e0-89c6-b55d0929964c");
+    private static readonly Guid MinProcessorStateClass1Guid = new("893dee8e-2bef-41e0-89c6-b55d0929964d");
     private static readonly Guid CoreParkingMinCoresGuid = new("0cc5b647-c1df-4637-891a-dec35c318583");
     private static readonly Guid CoreParkingMinCoresClass1Guid = new("0cc5b647-c1df-4637-891a-dec35c318584");
     private static readonly Guid CoreParkingMaxCoresGuid = new("ea062031-0e34-4ff1-9b6d-eb1059334028");
@@ -159,6 +161,89 @@ public class WindowsProcessorPolicyTests
         ProcessorPolicySnapshot? singleSnapshot = null;
         WindowsProcessorPolicy.Apply(request, SingleClassTopology(), single, ref singleSnapshot);
         Assert.IsFalse(single.Writes.Any(w => w.Setting == longThreads || w.Setting == shortThreads));
+    }
+
+    [TestMethod]
+    public void EnergyPreferenceAndMinProcessorState_HybridWritesBothClasses_AndRestores()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.Seed(BalancedScheme, EppGuid, 25, 50);
+        store.Seed(BalancedScheme, EppClass1Guid, 25, 50);
+        store.Seed(BalancedScheme, MinProcessorStateGuid, 5, 5);
+        store.Seed(BalancedScheme, MinProcessorStateClass1Guid, 5, 5);
+        ProcessorPolicySnapshot? snapshot = null;
+
+        var result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(
+            ApplyEnabled: true,
+            EnergyPerformancePreferencePercent: 80,
+            MinProcessorStatePercent: 0),
+            HybridTwoClassTopology(), store, ref snapshot);
+
+        Assert.IsTrue(result.Success, result.Summary);
+        Assert.AreEqual((80u, 80u), store.Get(BalancedScheme, EppGuid));
+        Assert.AreEqual((80u, 80u), store.Get(BalancedScheme, EppClass1Guid));
+        Assert.AreEqual((0u, 0u), store.Get(BalancedScheme, MinProcessorStateGuid));
+        Assert.AreEqual((0u, 0u), store.Get(BalancedScheme, MinProcessorStateClass1Guid));
+        Assert.IsFalse(store.Writes.Any(w => w.Setting == EppClass2Guid));
+        Assert.IsFalse(store.Writes.Any(w => w.Setting == HeteroPolicyGuid));
+
+        result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(ApplyEnabled: false), HybridTwoClassTopology(), store, ref snapshot);
+        Assert.IsTrue(result.Success, result.Summary);
+        Assert.AreEqual((25u, 50u), store.Get(BalancedScheme, EppGuid));
+        Assert.AreEqual((25u, 50u), store.Get(BalancedScheme, EppClass1Guid));
+        Assert.AreEqual((5u, 5u), store.Get(BalancedScheme, MinProcessorStateGuid));
+        Assert.AreEqual((5u, 5u), store.Get(BalancedScheme, MinProcessorStateClass1Guid));
+        Assert.IsNull(snapshot);
+    }
+
+    [TestMethod]
+    public void EnergyPreference_SingleClassWritesOnlyClass0()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.Seed(BalancedScheme, EppGuid, 25, 50);
+        ProcessorPolicySnapshot? snapshot = null;
+
+        var result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(
+            ApplyEnabled: true, EnergyPerformancePreferencePercent: 100),
+            SingleClassTopology(), store, ref snapshot);
+
+        Assert.IsTrue(result.Success, result.Summary);
+        Assert.AreEqual((100u, 100u), store.Get(BalancedScheme, EppGuid));
+        Assert.IsFalse(store.Writes.Any(w => w.Setting == EppClass1Guid));
+        Assert.IsFalse(store.Writes.Any(w => w.Setting == MinProcessorStateGuid));
+    }
+
+    [TestMethod]
+    public void HeteroParking_WrittenWhenRequestedOnHybrid_AndRestored()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        store.Seed(BalancedScheme, HeteroPolicyGuid, 0, 0);
+        ProcessorPolicySnapshot? snapshot = null;
+
+        var result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(
+            ApplyEnabled: true, UseHeteroParking: true),
+            HybridTwoClassTopology(), store, ref snapshot);
+
+        Assert.IsTrue(result.Success, result.Summary);
+        Assert.AreEqual((4u, 4u), store.Get(BalancedScheme, HeteroPolicyGuid));
+
+        result = WindowsProcessorPolicy.Apply(new ProcessorPolicyRequest(ApplyEnabled: false), HybridTwoClassTopology(), store, ref snapshot);
+        Assert.IsTrue(result.Success, result.Summary);
+        Assert.AreEqual((0u, 0u), store.Get(BalancedScheme, HeteroPolicyGuid));
+        Assert.IsNull(snapshot);
+    }
+
+    [TestMethod]
+    public void NewProcessorPolicyValues_OutOfRange_Throw()
+    {
+        var store = new FakePowerSchemeStore(BalancedScheme);
+        ProcessorPolicySnapshot? snapshot = null;
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => WindowsProcessorPolicy.Apply(
+            new ProcessorPolicyRequest(ApplyEnabled: true, EnergyPerformancePreferencePercent: 101),
+            HybridTwoClassTopology(), store, ref snapshot));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => WindowsProcessorPolicy.Apply(
+            new ProcessorPolicyRequest(ApplyEnabled: true, MinProcessorStatePercent: -1),
+            HybridTwoClassTopology(), store, ref snapshot));
     }
 
     [TestMethod]

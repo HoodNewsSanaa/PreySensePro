@@ -71,7 +71,7 @@ public static class MacanFanReference
             return null;
 
         byte[] records = Convert.FromHexString(FactoryRecords[group * SlotCountPerGroup + slot]);
-        return FactoryFanReference.TryDecodeLiveXramTable(records, wmiMode, group, out var table, out _)
+        return FactoryFanReference.TryDecodeLiveXramTable(records, wmiMode, group, out var table, out _, layout: NativeFanTableLayout.Macan)
             ? table
             : null;
     }

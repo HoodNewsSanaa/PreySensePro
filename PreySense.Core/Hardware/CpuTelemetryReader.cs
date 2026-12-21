@@ -342,7 +342,7 @@ public sealed class CpuTelemetryReader : IDisposable
                 return default;
 
             var target = temperature ? ReadCachedTemperatureTarget() : null;
-            if (temperature && target is null)
+            if (temperature && (target is null || Environment.TickCount64 - target.ReadAt >= TemperatureTargetRefreshMs))
             {
                 int generation = Volatile.Read(ref _temperatureTargetGeneration);
                 if (_backend.ReadMsr(MSR_TEMPERATURE_TARGET, out ulong targetRaw))

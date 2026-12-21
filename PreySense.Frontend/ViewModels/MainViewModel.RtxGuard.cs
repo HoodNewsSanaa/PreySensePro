@@ -12,10 +12,11 @@ namespace PreySense.Frontend.ViewModels;
 
 /// <summary>
 /// Per-mode "RTX Guard". While a guarded mode is active and the screen is on the integrated GPU, NVIDIA's polling
-/// services are stopped, the RTX's HDMI/DisplayPort audio is turned off, apps set to "High performance" are switched
-/// to "Power saving", and whenever the RTX wakes, the apps found on it are set to "Power saving" so they use Intel
-/// from their next start. Everything comes back when a mode without the guard is selected, when the RTX drives the
-/// screen, or when PreySense quits. Moved apps stay listed until undone from Settings.
+/// services and Display Container are stopped (once DDS routing is known), the RTX's HDMI/DisplayPort audio is turned
+/// off, apps set to "High performance" are switched to "Power saving", and whenever the RTX wakes, the apps found on
+/// it are set to "Power saving" so they use Intel from their next start. Everything comes back when a mode without
+/// the guard is selected, when the RTX drives the screen, or when PreySense quits, and NVIDIA's services are
+/// started again before GPU mode switches. Moved apps stay listed until undone from Settings.
 /// The guard only reads Windows' own records of the RTX; it never asks NVIDIA's driver, so watching doesn't wake it.
 /// </summary>
 public partial class MainViewModel
@@ -85,6 +86,8 @@ public partial class MainViewModel
     {
         ApplyPcieSavingForMode(mode); // follows the mode and the screen, as the guard does
         ApplyBatteryMaxSaversForMode(mode);
+        ApplyProcessTuningForMode(mode); // Process Lasso-style background rules for this mode
+        ApplyWindowsExtrasForMode(mode); // ZeroHook-style reversible Windows extras for this mode
         if (!RtxGuardEnabledHere) return;
         RefreshMoveDirection();
         try
@@ -100,6 +103,7 @@ public partial class MainViewModel
                     _rtxGuardActive = true;
                     _rtxGuardServicesPending = true;
                     _rtxGuardSawAsleep = true;
+                    ResumeDisplayContainerForDiscoveryLocked();
                     TryStopGuardServices();
                     AppLogger.Log($"[RTX Guard] {GetModeTitle(mode)}: guard on.");
                 }
@@ -117,6 +121,9 @@ public partial class MainViewModel
                 // Search among them, start on Intel. Set once; nothing is sent while PreySense's value is in place.
                 else if (wanted && mode == ProfileManager.BatteryMax && tuning.RtxGuardNvidiaPreferredGpu is null && !ScreenOnRtx())
                     SetNvidiaPreferredGpuToIntegrated();
+                // Leaving Battery Max for another guarded mode hands NVIDIA's global choice back.
+                else if (wanted && mode != ProfileManager.BatteryMax && tuning.RtxGuardNvidiaPreferredGpu is not null)
+                    RestoreNvidiaPreferredGpu();
             }
         }
         catch (Exception ex)
@@ -192,13 +199,43 @@ public partial class MainViewModel
     private bool GpuSwitchUnsettled() => DateTime.UtcNow.Ticks < Interlocked.Read(ref _gpuSwitchSettlesAtTicks);
 
     /// <summary>
-    /// Stops NVIDIA's polling services, but only while the screen is on Intel and no GPU switch is settling:
-    /// NVIDIA's display switching needs them while the RTX drives the screen.
+    /// The Display Container is only stopped after this process has read the DDS state once (or confirmed the
+    /// machine has no NVIDIA display-switch library), so startup GPU discovery always has NVIDIA's display API
+    /// available.
+    /// </summary>
+    private bool CanStopDisplayContainerForGuard() =>
+        _lastDdsStatus is not null
+        || (_isDdsAvailable == false && !_ddsInitializationMayRecover);
+
+    /// <summary>
+    /// True while the guard has intentionally stopped the NVIDIA Display Container. Non-switch display reads use
+    /// the cached DDS state instead of calling NVIDIA's display API while its service is stopped.
+    /// </summary>
+    private bool IsDisplayContainerStoppedByGuard =>
+        _rtxGuardActive
+        && TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.Contains(
+            RtxGuard.DisplayContainerService, StringComparer.OrdinalIgnoreCase) == true;
+
+    /// <summary>True when any service the guard keeps off is running again.</summary>
+    private bool GuardServiceIsRunning()
+    {
+        if (RtxGuard.AnyRunning(RtxGuard.PollingServices)) return true;
+        return CanStopDisplayContainerForGuard()
+            && RtxGuard.AnyRunning([RtxGuard.DisplayContainerService]);
+    }
+
+    /// <summary>
+    /// Stops NVIDIA's background services (including the Display Container), but only while the screen is on Intel
+    /// and no GPU switch is settling. The Display Container is left running until DDS state is known, and is
+    /// started again before GPU switches or when the RTX drives the screen.
     /// </summary>
     private void TryStopGuardServices()
     {
         if (ScreenOnRtx() || GpuSwitchUnsettled()) return; // tried again on the next tick
-        var stopped = RtxGuard.StopServices(RtxGuard.PollingServices);
+        var targets = CanStopDisplayContainerForGuard()
+            ? RtxGuard.GuardedServices
+            : RtxGuard.PollingServices;
+        var stopped = RtxGuard.StopServices(targets);
         _rtxGuardServicesPending = false;
         try { DisableNvidiaAudioForGuard(); }
         catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
@@ -209,6 +246,39 @@ public partial class MainViewModel
             foreach (string name in stopped)
                 if (!list.Contains(name, StringComparer.OrdinalIgnoreCase)) list.Add(name);
         });
+    }
+
+    /// <summary>
+    /// After a crash a previous run may have left the Display Container stopped while this process hasn't read the
+    /// DDS state yet. Start it once for startup discovery; the guard stops it again once the state is known.
+    /// </summary>
+    private void ResumeDisplayContainerForDiscoveryLocked()
+    {
+        if (_lastDdsStatus is not null) return;
+        if (TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.Contains(
+                RtxGuard.DisplayContainerService, StringComparer.OrdinalIgnoreCase) != true) return;
+        bool running = RtxGuard.AnyRunning([RtxGuard.DisplayContainerService])
+            || RtxGuard.StartAndWait(RtxGuard.DisplayContainerService, TimeSpan.FromSeconds(15));
+        if (!running) return;
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices?.RemoveAll(name =>
+            name.Equals(RtxGuard.DisplayContainerService, StringComparison.OrdinalIgnoreCase)));
+        AppLogger.Log("[RTX Guard] Started the NVIDIA Display Container for startup GPU discovery.");
+    }
+
+    /// <summary>
+    /// When the RTX starts driving the screen while the display container is still recorded as stopped, start it
+    /// (NVIDIA's display switching needs it); the guard stops it again after the screen returns to Intel.
+    /// </summary>
+    private void EnsureDisplayContainerForScreenOnRtxLocked()
+    {
+        if (TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.Contains(
+                RtxGuard.DisplayContainerService, StringComparer.OrdinalIgnoreCase) != true) return;
+        bool running = RtxGuard.AnyRunning([RtxGuard.DisplayContainerService])
+            || RtxGuard.StartAndWait(RtxGuard.DisplayContainerService, TimeSpan.FromSeconds(15));
+        if (!running) return;
+        TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices?.RemoveAll(name =>
+            name.Equals(RtxGuard.DisplayContainerService, StringComparison.OrdinalIgnoreCase)));
+        AppLogger.Log("[RTX Guard] NVIDIA Display Container started for the RTX-driven screen.");
     }
 
     private void StopRtxGuardLocked()
@@ -299,7 +369,14 @@ public partial class MainViewModel
         bool locked = false;
         try
         {
-            Monitor.TryEnter(_rtxGuardGate, TimeSpan.FromSeconds(2), ref locked);
+            Monitor.TryEnter(_rtxGuardGate, TimeSpan.FromSeconds(5), ref locked);
+            if (!locked)
+            {
+                // Never mutate/restore guard state concurrently with a running apply: the persisted ownership
+                // stays in preysense.json so the next start can clean it up.
+                AppLogger.Error("[RTX Guard] exit cleanup skipped: a guard change is still running.");
+                return;
+            }
             _rtxGuardTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             _rtxGuardTimer?.Dispose();
             _rtxGuardTimer = null;
@@ -335,9 +412,21 @@ public partial class MainViewModel
             bool keepOnIntel = !ScreenOnRtx();
             if (keepOnIntel != _keptAppsOnIntel)
                 lock (_rtxGuardGate)
-                    if (_rtxGuardActive) SyncAppsOnIntelLocked(keepOnIntel);
+                    if (_rtxGuardActive)
+                    {
+                        SyncAppsOnIntelLocked(keepOnIntel);
+                        // NVIDIA's preferred GPU follows the screen: hand it back when the RTX drives it, and
+                        // set Integrated again when Battery Max returns to an Intel-driven screen.
+                        if (!keepOnIntel)
+                            RestoreNvidiaPreferredGpu();
+                        else if (ActivePowerMode == ProfileManager.BatteryMax
+                                 && TuningStore.GetCurrent().Tuning.RtxGuardNvidiaPreferredGpu is null)
+                            SetNvidiaPreferredGpuToIntegrated();
+                    }
             if (!keepOnIntel)
             {
+                lock (_rtxGuardGate)
+                    if (_rtxGuardActive) EnsureDisplayContainerForScreenOnRtxLocked();
                 _rtxGuardSawAsleep = false;
                 return; // the RTX is meant to be awake: nothing to watch
             }
@@ -345,6 +434,13 @@ public partial class MainViewModel
             if (_rtxGuardServicesPending)
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive && _rtxGuardServicesPending) TryStopGuardServices();
+
+            // Services that restarted themselves (recovery settings, NVIDIA's updater) go again, whether the RTX is
+            // awake or asleep. Keeping this before the awake check also stops the Display Container once startup GPU
+            // discovery has made the DDS state known.
+            if (!_rtxGuardServicesPending && GuardServiceIsRunning())
+                lock (_rtxGuardGate)
+                    if (_rtxGuardActive) TryStopGuardServices();
 
             // Windows' record decides whether the RTX is on (D0), not the EC: the EC's flag also reads off in NVIDIA's
             // light sleep (GC6), while Windows still has the RTX on and programs can still hold it. Neither read touches the RTX.
@@ -364,11 +460,6 @@ public partial class MainViewModel
             if (!justWoke && DateTime.UtcNow - _rtxGuardLastLook < RtxGuardLookInterval) return;
             if (justWoke) Thread.Sleep(1000); // let the app that woke it get going, so it shows up in the counters
             _rtxGuardLastLook = DateTime.UtcNow;
-
-            // Services that restarted themselves (recovery settings, NVIDIA's updater) go again.
-            if (!_rtxGuardServicesPending && RtxGuard.AnyRunning(RtxGuard.PollingServices))
-                lock (_rtxGuardGate)
-                    if (_rtxGuardActive) TryStopGuardServices();
 
             // Re-read every time: the RTX gets a new adapter ID whenever it is restarted.
             var luids = RtxGuard.NvidiaAdapterLuids();
@@ -406,7 +497,7 @@ public partial class MainViewModel
     {
         if (_ecPoweredWhileAsleepLogged || DateTime.UtcNow - _ecRtxSince < TimeSpan.FromSeconds(60)) return;
         _ecPoweredWhileAsleepLogged = true;
-        var running = RtxGuard.PollingServices.Where(s => RtxGuard.AnyRunning(new[] { s })).ToList();
+        var running = RtxGuard.GuardedServices.Where(s => RtxGuard.AnyRunning(new[] { s })).ToList();
         AppLogger.Log("[RTX Guard] RTX has had power for over a minute while Windows has it asleep"
             + (running.Count > 0 ? $"; running: {string.Join(", ", running)}." : "; no app is using it."));
         if (running.Count > 0)

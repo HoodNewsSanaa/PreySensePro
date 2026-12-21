@@ -30,10 +30,26 @@ internal static class AtomicJsonDocumentStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(targetPath))
-                File.Replace(tempFile, targetPath, destinationBackupFileName: null);
-            else
-                File.Move(tempFile, targetPath);
+            // Antivirus and indexers briefly open the config: retry the swap a few times before failing.
+            Exception? lastError = null;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(targetPath))
+                        File.Replace(tempFile, targetPath, destinationBackupFileName: null);
+                    else
+                        File.Move(tempFile, targetPath);
+                    lastError = null;
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    lastError = ex;
+                    Thread.Sleep(40 * (attempt + 1));
+                }
+            }
+            if (lastError is not null) throw lastError;
         }
         catch
         {

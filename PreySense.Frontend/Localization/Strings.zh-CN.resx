@@ -1992,6 +1992,9 @@
   <data name="Battery_Widget_Charging" xml:space="preserve">
     <value>正在以 {0} W 充电</value>
   </data>
+  <data name="Battery_Widget_Cpu" xml:space="preserve">
+    <value>CPU 封装功耗 {0}</value>
+  </data>
   <data name="Battery_Widget_Plugged_In" xml:space="preserve">
     <value>已接通电源</value>
   </data>
@@ -2180,5 +2183,83 @@
   </data>
   <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
     <value>Tj-Max：{0}</value>
+  </data>
+  <data name="Energy_Preference" xml:space="preserve">
+    <value>能量首选项 (EPP)</value>
+  </data>
+  <data name="Energy_Preference_Tooltip" xml:space="preserve">
+    <value>让 CPU 更倾向于低频和低电压：0% 最快，100% 最省电（Speed Shift EPP 255）。相当于 ThrottleStop 的 EPP。</value>
+  </data>
+  <data name="Min_Processor_State" xml:space="preserve">
+    <value>最低处理器状态</value>
+  </data>
+  <data name="Min_Processor_State_Tooltip" xml:space="preserve">
+    <value>Windows 允许 CPU 降到的最低性能级别（频率调节）。0% 允许降到硬件最低值；100% 保持在基础频率。</value>
+  </data>
+  <data name="Hetero_Parking" xml:space="preserve">
+    <value>节能优先的核心停用</value>
+  </data>
+  <data name="Hetero_Parking_Tooltip" xml:space="preserve">
+    <value>使用 Windows 的异构停用策略（Hetero Parking），优先停用 P 核并让空闲工作留在 E 核上以降低功耗。ParkControl 称之为混合调度：Hetero Parking。</value>
+  </data>
+  <data name="Process_Tuning" xml:space="preserve">
+    <value>后台应用调整</value>
+  </data>
+  <data name="Process_Tuning_Hint" xml:space="preserve">
+    <value>在此模式启用时对当前未显示在最上层的所有内容套用 Process Lasso 风格的规则：除拥有前台窗口的进程外，每个进程（包括其他窗口、浏览器标签页、辅助进程和后台服务）都会使用效率模式、低于正常优先级并优先使用 E 核。应用来到前台时会恢复自己的设置；模式结束后全部恢复。</value>
+  </data>
+  <data name="Process_Efficiency_Mode" xml:space="preserve">
+    <value>效率模式 (EcoQoS)</value>
+  </data>
+  <data name="Process_Efficiency_Mode_Tooltip" xml:space="preserve">
+    <value>告诉 Windows 该应用不是时间关键任务，从而以低频并在 E 核上运行。</value>
+  </data>
+  <data name="Process_Lower_Priority" xml:space="preserve">
+    <value>降低优先级 (ProBalance)</value>
+  </data>
+  <data name="Process_Lower_Priority_Tooltip" xml:space="preserve">
+    <value>将后台应用从正常优先级降到低于正常优先级，避免它们与前台应用争抢 CPU。</value>
+  </data>
+  <data name="Process_Prefer_ECores" xml:space="preserve">
+    <value>优先使用 E 核</value>
+  </data>
+  <data name="Process_Prefer_ECores_Tooltip" xml:space="preserve">
+    <value>在此混合 CPU 上将后台应用限制在能效核上，把 P 核留给前台应用。</value>
+  </data>
+  <data name="Windows_Extras" xml:space="preserve">
+    <value>额外 Windows 省电设置</value>
+  </data>
+  <data name="Windows_Extras_Hint" xml:space="preserve">
+    <value>在此模式启用时应用 ZeroHook 风格的可逆 Windows 调整，并在模式结束后恢复原值。期间你手动修改的值会被保留。</value>
+  </data>
+  <data name="Extra_Edge_Background_Off" xml:space="preserve">
+    <value>关闭 Edge 后台模式和启动加速</value>
+  </data>
+  <data name="Extra_Game_Dvr_Off" xml:space="preserve">
+    <value>关闭 Xbox Game Bar 捕获 (Game DVR)</value>
+  </data>
+  <data name="Extra_Dynamic_Lighting_Off" xml:space="preserve">
+    <value>关闭 Windows 动态照明</value>
+  </data>
+  <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
+    <value>将 MMCSS 后台预留降至 10%</value>
+  </data>
+  <data name="Process_Close_PhoneLink" xml:space="preserve">
+    <value>关闭 Phone Link</value>
+  </data>
+  <data name="Process_Close_PhoneLink_Tooltip" xml:space="preserve">
+    <value>在此模式启用期间关闭并保持关闭 Phone Link 的后台应用。如需使用，请自行打开 Phone Link。</value>
+  </data>
+  <data name="Process_Close_AcerAico" xml:space="preserve">
+    <value>关闭 Acer AICO</value>
+  </data>
+  <data name="Process_Close_AcerAico_Tooltip" xml:space="preserve">
+    <value>在此模式启用期间关闭 Acer AICO/Parallax 壁纸应用并停止 AICO 服务。退出该模式后会重新启动。</value>
+  </data>
+  <data name="Process_Stop_Acer_Services" xml:space="preserve">
+    <value>停止 Acer 服务</value>
+  </data>
+  <data name="Process_Stop_Acer_Services_Tooltip" xml:space="preserve">
+    <value>在此模式启用期间停止 Acer 的 OEM 后台服务（Care Center、Quick Access、Device Info、System Monitor、Lighting、AICO 等），并在退出该模式后重新启动。</value>
   </data>
 </root>

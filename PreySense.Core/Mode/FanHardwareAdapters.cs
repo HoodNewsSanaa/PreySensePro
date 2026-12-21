@@ -180,8 +180,12 @@ public sealed class CompassFanAdapter : IFanHardwareAdapter
         detail = "Could not confirm the current Compass fan mode.";
         var (ok, mode) = _tryGetPowerMode();
         var backend = _getBackend();
-        if (!ok ||
-            !CompassFanController.IsSupportedHardware(backend, _getIdentity(), out detail) ||
+        if (!ok || mode != wmiMode)
+        {
+            detail = $"Compass WMI mode mismatch (requested=0x{wmiMode:X2}, actual=0x{(ok ? mode : 0):X2}).";
+            return false;
+        }
+        if (!CompassFanController.IsSupportedHardware(backend, _getIdentity(), out detail) ||
             !CompassFanController.TryReadCoherentSnapshot(backend!, mode, out var current, out detail))
             return false;
 
@@ -247,9 +251,16 @@ public sealed class ZpcFanAdapter : IFanHardwareAdapter
     public bool TryRestoreFactoryTable(byte wmiMode, int variantBit, out string detail) =>
         _controller.TryRestore(out detail);
 
-    public bool TryVerifyFactoryTable(byte wmiMode, int variantBit, out string detail) =>
-        NativeEcFanTableController.TryRestoreFactoryTableForActiveMode(
-            _getBackend(), null, variantBit, out detail, allowWrite: false);
+    public bool TryVerifyFactoryTable(byte wmiMode, int variantBit, out string detail)
+    {
+        if (TryReadLiveFactoryTable(wmiMode, variantBit, out _, out string? sourceDetail))
+        {
+            detail = "ZPC factory table verified.";
+            return true;
+        }
+        detail = sourceDetail ?? "ZPC factory table did not match.";
+        return false;
+    }
 
     public bool TryReadLiveFactoryTable(byte wmiMode, int variantBit, out FactoryFanTable? table, out string? sourceDetail)
     {

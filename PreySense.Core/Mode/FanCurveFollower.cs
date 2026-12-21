@@ -520,10 +520,16 @@ public sealed class FanCurveFollower
             return clamped;
         }
 
+        // The previous value may lie outside the current bounds (e.g. a profile/variant switch to a lower ceiling):
+        // hold it clamped so the decrease delay can never return a value above maxValue or below minValue.
+        int held = Math.Clamp(lastAppliedValue.Value, minValue, maxValue);
+        if (held != lastAppliedValue.Value)
+            lastAppliedValue = held;
+
         if (!pendingSinceMs.HasValue)
         {
             pendingSinceMs = nowMs;
-            return lastAppliedValue.Value;
+            return held;
         }
 
         long elapsedMs = nowMs - pendingSinceMs.Value;
@@ -534,7 +540,7 @@ public sealed class FanCurveFollower
             return clamped;
         }
 
-        return lastAppliedValue.Value;
+        return held;
     }
 
     private static bool Cooled(int temperature, int rise, int hysteresisCelsius) =>

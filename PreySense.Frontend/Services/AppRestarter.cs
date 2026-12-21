@@ -37,6 +37,8 @@ internal static class AppRestarter
             try
             {
                 var processes = app.FindProcesses(session);
+                try
+                {
                 if (processes.Count == 0) continue;
                 var pids = processes.Select(p => p.Id).ToHashSet();
                 var launches = app.LaunchCommands(processes);
@@ -91,6 +93,11 @@ internal static class AppRestarter
                     started |= ShellLauncher.Start(file, args);
                 if (started && exited) restarted.Add(app.Name);
                 AppLogger.Log($"[Move off RTX] {app.Name}: {(exited ? "restarted" : "still running; reopened its windows")}.");
+                }
+                finally
+                {
+                    foreach (var process in processes) process.Dispose();
+                }
             }
             catch (Exception ex)
             {

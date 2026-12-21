@@ -1992,6 +1992,9 @@
   <data name="Battery_Widget_Charging" xml:space="preserve">
     <value>{0} W पर चार्ज हो रहा है</value>
   </data>
+  <data name="Battery_Widget_Cpu" xml:space="preserve">
+    <value>CPU पैकेज {0}</value>
+  </data>
   <data name="Battery_Widget_Plugged_In" xml:space="preserve">
     <value>प्लग इन</value>
   </data>
@@ -2180,5 +2183,83 @@
   </data>
   <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
     <value>Tj-Max: {0}</value>
+  </data>
+  <data name="Energy_Preference" xml:space="preserve">
+    <value>एनर्जी प्राथमिकता (EPP)</value>
+  </data>
+  <data name="Energy_Preference_Tooltip" xml:space="preserve">
+    <value>CPU को कम क्लॉक और कम वोल्टेज की ओर झुकाता है: 0% सबसे तेज़, 100% सबसे किफ़ायती (Speed Shift EPP 255)। ThrottleStop के EPP जैसा ही नियंत्रण।</value>
+  </data>
+  <data name="Min_Processor_State" xml:space="preserve">
+    <value>न्यूनतम प्रोसेसर स्थिति</value>
+  </data>
+  <data name="Min_Processor_State_Tooltip" xml:space="preserve">
+    <value>Windows CPU को जितना नीचे जाने देता है (फ़्रीक्वेंसी स्केलिंग) वह न्यूनतम स्तर। 0% हार्डवेयर की सीमा तक जाने देता है; 100% बेस क्लॉक पर रखता है।</value>
+  </data>
+  <data name="Hetero_Parking" xml:space="preserve">
+    <value>ऊर्जा-प्राथमिकता कोर पार्किंग</value>
+  </data>
+  <data name="Hetero_Parking_Tooltip" xml:space="preserve">
+    <value>Windows की हेटेरोजीनियस पार्किंग नीति (Hetero Parking) इस्तेमाल करता है, जो पहले P-कोर पार्क करती है और खाली काम E-कोर पर रखती है। ParkControl में यह हाइब्रिड शेड्यूलिंग: Hetero Parking है।</value>
+  </data>
+  <data name="Process_Tuning" xml:space="preserve">
+    <value>बैकग्राउंड ऐप ट्यूनिंग</value>
+  </data>
+  <data name="Process_Tuning_Hint" xml:space="preserve">
+    <value>इस मोड के सक्रिय रहने पर जो अभी सबसे ऊपर नहीं दिख रहा उस सब पर Process Lasso जैसे नियम लागू करता है: फ़ोरग्राउंड विंडो रखने वाली प्रक्रिया के अलावा हर प्रक्रिया (अन्य विंडो, ब्राउज़र टैब, सहायक प्रक्रियाएँ और पृष्ठभूमि सेवाएँ सहित) Efficiency Mode, Below Normal प्राथमिकता और E-कोर पसंद करती है। सामने आने पर ऐप अपनी सेटिंग्स वापस पाता है; मोड खत्म होने पर सब कुछ वापस आ जाता है।</value>
+  </data>
+  <data name="Process_Efficiency_Mode" xml:space="preserve">
+    <value>एफ़िशिएंसी मोड (EcoQoS)</value>
+  </data>
+  <data name="Process_Efficiency_Mode_Tooltip" xml:space="preserve">
+    <value>Windows को बताता है कि ऐप समय-संवेदनशील नहीं है, इसलिए यह कम क्लॉक और E-कोर पर चलता है।</value>
+  </data>
+  <data name="Process_Lower_Priority" xml:space="preserve">
+    <value>प्राथमिकता घटाएँ (ProBalance)</value>
+  </data>
+  <data name="Process_Lower_Priority_Tooltip" xml:space="preserve">
+    <value>बैकग्राउंड ऐप्स को Normal से Below Normal प्राथमिकता पर लाता है ताकि वे सामने वाले ऐप से CPU न लड़ें।</value>
+  </data>
+  <data name="Process_Prefer_ECores" xml:space="preserve">
+    <value>E-कोर पसंद करें</value>
+  </data>
+  <data name="Process_Prefer_ECores_Tooltip" xml:space="preserve">
+    <value>इस हाइब्रिड CPU पर बैकग्राउंड ऐप्स को एफ़िशिएंसी कोर तक सीमित करता है, P-कोर फ़ोरग्राउंड ऐप के लिए छोड़ता है।</value>
+  </data>
+  <data name="Windows_Extras" xml:space="preserve">
+    <value>अतिरिक्त Windows बैटरी सेवर</value>
+  </data>
+  <data name="Windows_Extras_Hint" xml:space="preserve">
+    <value>इस मोड के सक्रिय रहने पर ZeroHook जैसे वापस-किए जा सकने वाले Windows बदलाव लागू करता है और मोड खत्म होने पर मूल मान वापस रखता है। बीच में आपके बदले मान वैसे ही रहते हैं।</value>
+  </data>
+  <data name="Extra_Edge_Background_Off" xml:space="preserve">
+    <value>Edge बैकग्राउंड मोड और स्टार्टअप बूस्ट बंद</value>
+  </data>
+  <data name="Extra_Game_Dvr_Off" xml:space="preserve">
+    <value>Xbox Game Bar कैप्चर (Game DVR) बंद</value>
+  </data>
+  <data name="Extra_Dynamic_Lighting_Off" xml:space="preserve">
+    <value>Windows डायनैमिक लाइटिंग बंद</value>
+  </data>
+  <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
+    <value>MMCSS बैकग्राउंड आरक्षित 10%</value>
+  </data>
+  <data name="Process_Close_PhoneLink" xml:space="preserve">
+    <value>Phone Link बंद करें</value>
+  </data>
+  <data name="Process_Close_PhoneLink_Tooltip" xml:space="preserve">
+    <value>इस मोड के सक्रिय रहने तक Phone Link की पृष्ठभूमि ऐप्स को बंद रखता है। ज़रूरत हो तो Phone Link स्वयं खोलें।</value>
+  </data>
+  <data name="Process_Close_AcerAico" xml:space="preserve">
+    <value>Acer AICO बंद करें</value>
+  </data>
+  <data name="Process_Close_AcerAico_Tooltip" xml:space="preserve">
+    <value>इस मोड के सक्रिय रहने तक Acer AICO/Parallax वॉलपेपर ऐप्स बंद रखता है और AICO सेवाएँ रोकता है। मोड समाप्त होने पर ये फिर शुरू हो जाती हैं।</value>
+  </data>
+  <data name="Process_Stop_Acer_Services" xml:space="preserve">
+    <value>Acer सेवाएँ बंद करें</value>
+  </data>
+  <data name="Process_Stop_Acer_Services_Tooltip" xml:space="preserve">
+    <value>इस मोड के सक्रिय रहने तक Acer की OEM पृष्ठभूमि सेवाएँ (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO आदि) बंद रखता है और मोड समाप्त होने पर उन्हें फिर शुरू करता है।</value>
   </data>
 </root>

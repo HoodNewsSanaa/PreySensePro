@@ -102,7 +102,7 @@ public sealed class CpuThermalLimitController(
             live = fresh;
         }
 
-        var result = SetOffset(raw, live, masks, desiredOffset, baseline.OffsetCelsius);
+        var result = SetOffset(raw, live, masks, desiredOffset);
         if (!result.Succeeded)
             return result;
 
@@ -115,7 +115,8 @@ public sealed class CpuThermalLimitController(
         }
         catch (Exception ex)
         {
-            bool restored = RestoreOffset(Math.Max(live.OffsetCelsius, baseline.OffsetCelsius), live.TjMaxCelsius, masks);
+            // Restore the exact pre-request offset rather than silently moving to the factory value.
+            bool restored = RestoreOffset(live.OffsetCelsius, live.TjMaxCelsius, masks);
             return new(false, $"CPU thermal limit could not be saved. Rollback {(restored ? "confirmed" : "unverified")}: {ex.Message}");
         }
 
@@ -131,7 +132,7 @@ public sealed class CpuThermalLimitController(
     }
 
     private CpuThermalLimitResult SetOffset(ulong raw, CpuProchotReadback.Snapshot live, IntelTccTempMasks masks,
-        int desiredOffset, int factoryOffset)
+        int desiredOffset)
     {
         if (live.OffsetCelsius == desiredOffset)
             return new(true, "CPU thermal limit confirmed.");
@@ -145,7 +146,7 @@ public sealed class CpuThermalLimitController(
             return new(true, "CPU thermal limit applied and verified.");
         }
 
-        bool restored = RestoreOffset(Math.Max(live.OffsetCelsius, factoryOffset), live.TjMaxCelsius, masks);
+        bool restored = RestoreOffset(live.OffsetCelsius, live.TjMaxCelsius, masks);
         return new(false, $"CPU thermal limit write was not verified. Rollback {(restored ? "confirmed" : "unverified")}.");
     }
 

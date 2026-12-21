@@ -453,6 +453,8 @@ namespace PreySense.Frontend.ViewModels
             StopRtxGuardForExit();
             RestorePcieSavingForExit();
             RestoreBatteryMaxSaversForExit();
+            StopProcessTuningForExit();
+            RestoreWindowsExtrasForExit();
             SetMainWindowTelemetryVisible(false);
             SetRefreshRateUiActive(false);
             // Capture the last edit, including a mode still waiting on the trailing apply.

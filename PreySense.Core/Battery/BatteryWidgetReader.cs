@@ -20,6 +20,7 @@ public sealed class BatteryWidgetReader : IDisposable
     private const uint DigcfPresent = 0x2, DigcfDeviceInterface = 0x10;
     private const uint IoctlQueryTag = 0x294040, IoctlQueryInformation = 0x294044, IoctlQueryStatus = 0x29404C;
     private const uint UnknownRate = 0x80000000, UnknownCapacity = 0xFFFFFFFF;
+    private const uint BatterySystemBattery = 0x80000000;
 
     private SafeFileHandle? _handle;
     private uint _tag;
@@ -72,31 +73,48 @@ public sealed class BatteryWidgetReader : IDisposable
         if (set == new IntPtr(-1)) return false;
         try
         {
-            var data = new SpDeviceInterfaceData { CbSize = Marshal.SizeOf<SpDeviceInterfaceData>() };
-            if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref classGuid, 0, ref data)) return false;
-            SetupDiGetDeviceInterfaceDetail(set, ref data, IntPtr.Zero, 0, out int size, IntPtr.Zero);
-            if (size <= 0) return false;
-            IntPtr detail = Marshal.AllocHGlobal(size);
-            try
+            // GUID_DEVINTERFACE_BATTERY also lists peripheral batteries (mice, UPS): pick the system battery.
+            for (uint index = 0; ; index++)
             {
-                Marshal.WriteInt32(detail, IntPtr.Size == 8 ? 8 : 6); // SP_DEVICE_INTERFACE_DETAIL_DATA_W.cbSize
-                if (!SetupDiGetDeviceInterfaceDetail(set, ref data, detail, size, out _, IntPtr.Zero)) return false;
-                string? path = Marshal.PtrToStringUni(IntPtr.Add(detail, 4));
-                if (string.IsNullOrEmpty(path)) return false;
-                var handle = CreateFile(path, 0xC0000000, 0x3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
-                if (handle.IsInvalid) { handle.Dispose(); return false; }
-                uint noWait = 0;
-                if (!DeviceIoControl(handle, IoctlQueryTag, ref noWait, sizeof(uint), out uint tag, sizeof(uint), out _, IntPtr.Zero) || tag == 0)
+                var data = new SpDeviceInterfaceData { CbSize = Marshal.SizeOf<SpDeviceInterfaceData>() };
+                if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref classGuid, index, ref data)) return false;
+                SetupDiGetDeviceInterfaceDetail(set, ref data, IntPtr.Zero, 0, out int size, IntPtr.Zero);
+                if (size <= 0) continue;
+                IntPtr detail = Marshal.AllocHGlobal(size);
+                try
                 {
-                    handle.Dispose();
-                    return false;
+                    Marshal.WriteInt32(detail, IntPtr.Size == 8 ? 8 : 6); // SP_DEVICE_INTERFACE_DETAIL_DATA_W.cbSize
+                    if (!SetupDiGetDeviceInterfaceDetail(set, ref data, detail, size, out _, IntPtr.Zero)) continue;
+                    string? path = Marshal.PtrToStringUni(IntPtr.Add(detail, 4));
+                    if (string.IsNullOrEmpty(path)) continue;
+                    var handle = CreateFile(path, 0xC0000000, 0x3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+                    if (handle.IsInvalid) { handle.Dispose(); continue; }
+                    uint noWait = 0;
+                    if (!DeviceIoControl(handle, IoctlQueryTag, ref noWait, sizeof(uint), out uint tag, sizeof(uint), out _, IntPtr.Zero) || tag == 0)
+                    {
+                        handle.Dispose();
+                        continue;
+                    }
+                    var query = new BatteryQueryInformation { BatteryTag = tag, InformationLevel = 0 };
+                    if (!DeviceIoControl(handle, IoctlQueryInformation, ref query, Marshal.SizeOf<BatteryQueryInformation>(),
+                            out BatteryInformation info, Marshal.SizeOf<BatteryInformation>(), out _, IntPtr.Zero))
+                    {
+                        handle.Dispose();
+                        continue;
+                    }
+                    if ((info.Capabilities & BatterySystemBattery) == 0)
+                    {
+                        handle.Dispose();
+                        continue;
+                    }
+                    _handle = handle;
+                    _tag = tag;
+                    _info = info;
+                    _infoRead = DateTime.UtcNow;
+                    return true;
                 }
-                _handle = handle;
-                _tag = tag;
-                _info = null;
-                return true;
+                finally { Marshal.FreeHGlobal(detail); }
             }
-            finally { Marshal.FreeHGlobal(detail); }
         }
         finally { SetupDiDestroyDeviceInfoList(set); }
     }

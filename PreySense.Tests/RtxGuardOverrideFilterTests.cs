@@ -25,4 +25,14 @@ public sealed class RtxGuardOverrideFilterTests
         Assert.IsFalse(RtxGuard.IsOverridableEntry(@"C:\Users\me\Desktop\PreySense\PreySense.exe"));
         Assert.IsTrue(RtxGuard.IsOverridableEntry(@"D:\Games\Hearts of Iron IV\hoi4.exe"));
     }
+
+    [TestMethod]
+    public void GuardedServices_KeepPollingServicesAndDisplayContainerSeparate()
+    {
+        CollectionAssert.Contains(RtxGuard.GuardedServices, "NvContainerLocalSystem");
+        CollectionAssert.Contains(RtxGuard.GuardedServices, "FvSvc");
+        CollectionAssert.Contains(RtxGuard.GuardedServices, RtxGuard.DisplayContainerService);
+        CollectionAssert.DoesNotContain(RtxGuard.PollingServices, RtxGuard.DisplayContainerService);
+        Assert.AreEqual("NVDisplay.ContainerLocalSystem", RtxGuard.DisplayContainerService);
+    }
 }

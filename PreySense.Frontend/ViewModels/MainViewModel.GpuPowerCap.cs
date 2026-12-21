@@ -128,7 +128,7 @@ public partial class MainViewModel
         };
 
     internal bool CanApplyGpuPowerLimitForPowerSource(PowerSourceKind source, byte mode) =>
-        source != PowerSourceKind.Battery && mode != 0x06;
+        source != PowerSourceKind.Battery && PreySense.Mode.ProfileManager.FirmwareMode(mode) != PreySense.Mode.ProfileManager.EcoMode;
 
     internal Task RefreshGpuPowerCapAsync(bool allowWake = false)
     {

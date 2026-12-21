@@ -1992,6 +1992,9 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   <data name="Battery_Widget_Charging" xml:space="preserve">
     <value>{0} W ile şarj oluyor</value>
   </data>
+  <data name="Battery_Widget_Cpu" xml:space="preserve">
+    <value>CPU paketi {0}</value>
+  </data>
   <data name="Battery_Widget_Plugged_In" xml:space="preserve">
     <value>Prize takılı</value>
   </data>
@@ -2180,5 +2183,83 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   </data>
   <data name="CPU_Thermal_Limit_Tj_Max_0" xml:space="preserve">
     <value>Tj-Max: {0}</value>
+  </data>
+  <data name="Energy_Preference" xml:space="preserve">
+    <value>Enerji tercihi (EPP)</value>
+  </data>
+  <data name="Energy_Preference_Tooltip" xml:space="preserve">
+    <value>CPU&apos;yu daha düşük saat hızlarına ve voltaja yönlendirir: %0 en hızlı, %100 en verimli (Speed Shift EPP 255). ThrottleStop&apos;un EPP ayarının aynısı.</value>
+  </data>
+  <data name="Min_Processor_State" xml:space="preserve">
+    <value>En düşük işlemci durumu</value>
+  </data>
+  <data name="Min_Processor_State_Tooltip" xml:space="preserve">
+    <value>Windows&apos;un CPU&apos;nun inebileceği en düşük performans düzeyi (frekans ölçekleme). %0 donanımın izin verdiği en düşüğe iner; %100 temel saat hızında tutar.</value>
+  </data>
+  <data name="Hetero_Parking" xml:space="preserve">
+    <value>Enerji öncelikli çekirdek park etme</value>
+  </data>
+  <data name="Hetero_Parking_Tooltip" xml:space="preserve">
+    <value>Windows&apos;un heterojen park etme ilkesini (Hetero Parking) kullanır; önce P çekirdeklerini park eder ve boşta kalan işi E çekirdeklerinde tutar. ParkControl bunu Hybrid Scheduling: Hetero Parking olarak adlandırır.</value>
+  </data>
+  <data name="Process_Tuning" xml:space="preserve">
+    <value>Arka plan uygulama ayarı</value>
+  </data>
+  <data name="Process_Tuning_Hint" xml:space="preserve">
+    <value>Bu mod etkinken şu anda en üstte çizilmeyen her şeye Process Lasso tarzı kurallar uygular: ön plandaki pencereyi sahiplenen süreç dışındaki her süreç (diğer pencereler, tarayıcı sekmeleri, yardımcı süreçler ve arka plan hizmetleri dahil) Efficiency Mode, Below Normal öncelik alır ve E çekirdeklerini tercih eder. Öne gelen uygulama kendi ayarlarını geri alır; mod bitince her şey eski haline döner.</value>
+  </data>
+  <data name="Process_Efficiency_Mode" xml:space="preserve">
+    <value>Verimlilik Modu (EcoQoS)</value>
+  </data>
+  <data name="Process_Efficiency_Mode_Tooltip" xml:space="preserve">
+    <value>Windows&apos;a uygulamanın zaman açısından kritik olmadığını söyler; böylece düşük saat hızında ve E çekirdeklerinde çalışır.</value>
+  </data>
+  <data name="Process_Lower_Priority" xml:space="preserve">
+    <value>Önceliği düşür (ProBalance)</value>
+  </data>
+  <data name="Process_Lower_Priority_Tooltip" xml:space="preserve">
+    <value>Arka plan uygulamalarını Normal&apos;den Below Normal önceliğe indirir; böylece ön plandaki uygulamayla CPU için yarışmazlar.</value>
+  </data>
+  <data name="Process_Prefer_ECores" xml:space="preserve">
+    <value>E çekirdeklerini tercih et</value>
+  </data>
+  <data name="Process_Prefer_ECores_Tooltip" xml:space="preserve">
+    <value>Bu hibrit CPU&apos;da arka plan uygulamalarını verimlilik çekirdekleriyle sınırlar, P çekirdeklerini ön plandaki uygulamaya bırakır.</value>
+  </data>
+  <data name="Windows_Extras" xml:space="preserve">
+    <value>Ek Windows pil tasarrufları</value>
+  </data>
+  <data name="Windows_Extras_Hint" xml:space="preserve">
+    <value>Bu mod etkinken ZeroHook tarzı geri alınabilir Windows ayarlarını uygular ve mod bitince orijinalleri geri koyar. Bu arada sizin değiştirdiğiniz bir değer korunur.</value>
+  </data>
+  <data name="Extra_Edge_Background_Off" xml:space="preserve">
+    <value>Edge arka plan modu ve başlangıç hızlandırmayı kapat</value>
+  </data>
+  <data name="Extra_Game_Dvr_Off" xml:space="preserve">
+    <value>Xbox Game Bar yakalamayı (Game DVR) kapat</value>
+  </data>
+  <data name="Extra_Dynamic_Lighting_Off" xml:space="preserve">
+    <value>Windows Dinamik Işıklandırmayı kapat</value>
+  </data>
+  <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
+    <value>MMCSS arka plan rezervini %10 yap</value>
+  </data>
+  <data name="Process_Close_PhoneLink" xml:space="preserve">
+    <value>Phone Link'i kapat</value>
+  </data>
+  <data name="Process_Close_PhoneLink_Tooltip" xml:space="preserve">
+    <value>Bu mod etkinken Phone Link'in arka plan uygulamalarını kapatır ve kapalı tutar. Gerekirse Phone Link'i kendiniz açın.</value>
+  </data>
+  <data name="Process_Close_AcerAico" xml:space="preserve">
+    <value>Acer AICO'yu kapat</value>
+  </data>
+  <data name="Process_Close_AcerAico_Tooltip" xml:space="preserve">
+    <value>Bu mod etkinken Acer AICO/Parallax duvar kağıdı uygulamalarını kapatır ve AICO hizmetlerini durdurur. Mod bitince yeniden başlatılır.</value>
+  </data>
+  <data name="Process_Stop_Acer_Services" xml:space="preserve">
+    <value>Acer hizmetlerini durdur</value>
+  </data>
+  <data name="Process_Stop_Acer_Services_Tooltip" xml:space="preserve">
+    <value>Bu mod etkinken Acer&apos;ın OEM arka plan hizmetlerini (Care Center, Quick Access, Device Info, System Monitor, Lighting, AICO vb.) durdurur ve mod bitince yeniden başlatır.</value>
   </data>
 </root>

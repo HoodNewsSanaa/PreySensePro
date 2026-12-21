@@ -22,6 +22,7 @@ namespace PreySense.Frontend.Views
         private ProcessorPolicyBaselineInfo? _baseline;
         private int _baselineRefreshGeneration;
         private bool _processorPolicyAppliedInSession;
+        private MainViewModel? _subscribedVm;
         private ModeTuningConfig Draft => _drafts[_selectedModeIndex];
         private readonly System.Windows.Threading.DispatcherTimer _verificationTimer = new()
         {
@@ -48,6 +49,8 @@ namespace PreySense.Frontend.Views
             DropdownMinUnparkedCores.SelectionChanged += CoreParking_Changed;
             DropdownMaxUnparkedCores.SelectionChanged += CoreParking_Changed;
             DropdownCoreScheduling.SelectionChanged += CoreParking_Changed;
+            DropdownEnergyPreference.SelectionChanged += CoreParking_Changed;
+            DropdownMinProcessorState.SelectionChanged += CoreParking_Changed;
             DropdownCoreScheduling.Visibility = PreySense.Mode.CpuEfficiencyTopology.Detect().IsHybrid ? Visibility.Visible : Visibility.Collapsed;
             Services.LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
             Closed += (_, _) =>
@@ -55,13 +58,16 @@ namespace PreySense.Frontend.Views
                 _thermalLimitLifetime.Cancel();
                 _thermalLimitLifetime.Dispose();
                 _verificationTimer.Stop();
-                if (DataContext is MainViewModel vm)
-                    vm.PropertyChanged -= OnTuningVmPropertyChanged;
+                if (_subscribedVm is { } subscribed)
+                    subscribed.PropertyChanged -= OnTuningVmPropertyChanged;
+                _subscribedVm = null;
                 DropdownCpuBoost.SelectionChanged -= CpuBoostDropdown_Changed;
                 DropdownWindowsPowerMode.SelectionChanged -= WindowsPowerModeDropdown_Changed;
                 DropdownMinUnparkedCores.SelectionChanged -= CoreParking_Changed;
                 DropdownMaxUnparkedCores.SelectionChanged -= CoreParking_Changed;
                 DropdownCoreScheduling.SelectionChanged -= CoreParking_Changed;
+                DropdownEnergyPreference.SelectionChanged -= CoreParking_Changed;
+                DropdownMinProcessorState.SelectionChanged -= CoreParking_Changed;
                 Services.LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
                 DataContext = null;
             };
@@ -84,6 +90,9 @@ namespace PreySense.Frontend.Views
                 SyncFromViewModel();
                 if (DataContext is MainViewModel vm)
                 {
+                    if (_subscribedVm is { } previous)
+                        previous.PropertyChanged -= OnTuningVmPropertyChanged;
+                    _subscribedVm = vm;
                     vm.PropertyChanged -= OnTuningVmPropertyChanged;
                     vm.PropertyChanged += OnTuningVmPropertyChanged;
                     if (TuningSettingsExpander.IsExpanded) await DiscoverCpuThermalLimitAsync();
@@ -354,6 +363,7 @@ namespace PreySense.Frontend.Views
             LoadProcessorPolicyRows(vm);
             if (SwitchRtxGuard != null)
                 SwitchRtxGuard.IsChecked = vm.RtxGuardForModeIndex(_selectedModeIndex);
+            LoadProcessTuningAndExtrasRows(vm);
 
             UpdateApplyLimitPanels();
             UpdateActionButtonsEnabled();
@@ -401,6 +411,8 @@ namespace PreySense.Frontend.Views
             UpdateProcessorPolicyTitles(isHybrid);
             if (RowECoreMaxFrequency != null)
                 RowECoreMaxFrequency.Visibility = isHybrid ? Visibility.Visible : Visibility.Collapsed;
+            if (RowProcessPreferECores != null)
+                RowProcessPreferECores.Visibility = isHybrid ? Visibility.Visible : Visibility.Collapsed;
 
             if (BorderGpuPowerLimit != null)
                 BorderGpuPowerLimit.Visibility = Visibility.Visible;
@@ -426,6 +438,10 @@ namespace PreySense.Frontend.Views
                 RowECoreMaxFrequency.IsEnabled = processorPolicyEnabled;
             if (CoreParkingPanel != null)
                 CoreParkingPanel.IsEnabled = SwitchApplyCoreParking?.IsChecked == true;
+            if (ProcessTuningPanel != null)
+                ProcessTuningPanel.IsEnabled = SwitchApplyProcessTuning?.IsChecked == true;
+            if (WindowsExtrasPanel != null)
+                WindowsExtrasPanel.IsEnabled = SwitchApplyWindowsExtras?.IsChecked == true;
             if (WindowsPowerModePanel != null)
                 WindowsPowerModePanel.IsEnabled = SwitchApplyWindowsPowerMode?.IsChecked == true;
             if (DataContext is not MainViewModel vm || !_drafts.ContainsKey(_selectedModeIndex)) return;
@@ -619,6 +635,7 @@ namespace PreySense.Frontend.Views
             Draft.CpuBoostMode = null;
             Draft.CpuBoost = null;
             ClearProcessorPolicyDraft(Draft);
+            ClearProcessTuningAndExtras(Draft);
             _processorPolicyAppliedInSession = false;
             Draft.ApplyGpuLimits = false;
             Draft.ApplyWindowsPowerMode = true;
@@ -649,16 +666,23 @@ namespace PreySense.Frontend.Views
                         profile.CpuBoostMode = null;
                         profile.CpuBoost = null;
                         ClearProcessorPolicyDraft(profile);
+                        ClearProcessTuningAndExtras(profile);
                     }
                 });
                 await vm.ApplyWindowsPowerPolicyAsync(mode);
                 await vm.ResetCpuProcessorPolicyToUnlimitedAsync();
                 await vm.ApplyCpuProcessorPolicyForModeAsync(mode);
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    vm.ApplyProcessTuningForMode(mode);
+                    vm.ApplyWindowsExtrasForMode(mode);
+                });
                 Draft.ApplyCpuLimits = false;
                 Draft.ApplyCpuBoost = false;
                 Draft.CpuBoostMode = null;
                 Draft.CpuBoost = null;
                 ClearProcessorPolicyDraft(Draft);
+                ClearProcessTuningAndExtras(Draft);
                 Draft.ApplyWindowsPowerMode = true;
                 Draft.WindowsPowerMode = WindowsPowerPolicy.DefaultFor(mode);
                 await RefreshBaselineAsync(vm);
@@ -987,11 +1011,32 @@ namespace PreySense.Frontend.Views
             target.ApplyCpuProcessorPolicy = false;
             target.CpuPCoreMaxFrequencyMhz = null;
             target.CpuECoreMaxFrequencyMhz = null;
+            target.CpuEnergyPerformancePreferencePercent = null;
+            target.CpuMinProcessorStatePercent = null;
             target.ApplyCoreParking = false;
             target.CpuMinUnparkedCoresPercent = null;
             target.CpuMaxUnparkedCoresPercent = null;
             target.CpuParkEagerly = null;
             target.CpuCoreScheduling = null;
+            target.CpuHeteroParking = null;
+        }
+
+        private static void ClearProcessTuningAndExtras(ModeTuningConfig target)
+        {
+            target.ApplyProcessTuning = false;
+            target.ProcessEfficiencyMode = false;
+            target.ProcessLowerPriority = false;
+            target.ProcessPreferECores = false;
+            target.ProcessClosePhoneLink = false;
+            target.ProcessCloseAcerAico = false;
+            target.ProcessStopAcerServices = false;
+            target.ProcessClosedApps = null;
+            target.ProcessClosedServices = null;
+            target.ApplyWindowsExtras = false;
+            target.WindowsExtraEdgeBackgroundOff = false;
+            target.WindowsExtraGameDvrOff = false;
+            target.WindowsExtraDynamicLightingOff = false;
+            target.WindowsExtraMmcReserveLow = false;
         }
 
         private static void CopyProcessorPolicyFields(ModeTuningConfig source, ModeTuningConfig destination)
@@ -999,11 +1044,14 @@ namespace PreySense.Frontend.Views
             destination.ApplyCpuProcessorPolicy = source.ApplyCpuProcessorPolicy;
             destination.CpuPCoreMaxFrequencyMhz = source.CpuPCoreMaxFrequencyMhz;
             destination.CpuECoreMaxFrequencyMhz = source.CpuECoreMaxFrequencyMhz;
+            destination.CpuEnergyPerformancePreferencePercent = source.CpuEnergyPerformancePreferencePercent;
+            destination.CpuMinProcessorStatePercent = source.CpuMinProcessorStatePercent;
             destination.ApplyCoreParking = source.ApplyCoreParking;
             destination.CpuMinUnparkedCoresPercent = source.CpuMinUnparkedCoresPercent;
             destination.CpuMaxUnparkedCoresPercent = source.CpuMaxUnparkedCoresPercent;
             destination.CpuParkEagerly = source.CpuParkEagerly;
             destination.CpuCoreScheduling = source.CpuCoreScheduling;
+            destination.CpuHeteroParking = source.CpuHeteroParking;
         }
 
         // Index 0 of both core parking dropdowns is "Windows decides" (null); the rest follow the choice arrays.
@@ -1031,6 +1079,10 @@ namespace PreySense.Frontend.Views
                     if (selected >= 0 && selected < items.Count)
                         DropdownCoreScheduling.SelectedIndex = selected;
                 }
+                FillSimple(DropdownEnergyPreference, WindowsProcessorPolicy.EnergyPerformancePreferenceChoices,
+                    percent => $"{percent}% · EPP {WindowsProcessorPolicy.SpeedShiftEppForPercent(percent)}");
+                FillSimple(DropdownMinProcessorState, WindowsProcessorPolicy.MinProcessorStateChoices,
+                    percent => $"{percent}%");
             }
             finally
             {
@@ -1048,6 +1100,17 @@ namespace PreySense.Frontend.Views
                         ? Services.LocalizationService.Format(specialKey, percent)
                         : $"{percent}%");
                 }
+                row.ItemsSource = items;
+                if (selected >= 0 && selected < items.Count)
+                    row.SelectedIndex = selected;
+            }
+
+            static void FillSimple(SettingDropdownRow? row, int[] choices, Func<int, string> label)
+            {
+                if (row == null) return;
+                int selected = row.SelectedIndex;
+                var items = new List<string> { Services.LocalizationService.Get("Windows_Decides") };
+                foreach (int choice in choices) items.Add(label(choice));
                 row.ItemsSource = items;
                 if (selected >= 0 && selected < items.Count)
                     row.SelectedIndex = selected;
@@ -1070,6 +1133,12 @@ namespace PreySense.Frontend.Views
                     SwitchParkEagerly.IsChecked = Draft.CpuParkEagerly == true;
                 if (DropdownCoreScheduling != null)
                     DropdownCoreScheduling.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.CoreSchedulingChoices, Draft.CpuCoreScheduling);
+                if (DropdownEnergyPreference != null)
+                    DropdownEnergyPreference.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.EnergyPerformancePreferenceChoices, Draft.CpuEnergyPerformancePreferencePercent);
+                if (DropdownMinProcessorState != null)
+                    DropdownMinProcessorState.SelectedIndex = ChoiceIndex(WindowsProcessorPolicy.MinProcessorStateChoices, Draft.CpuMinProcessorStatePercent);
+                if (SwitchHeteroParking != null)
+                    SwitchHeteroParking.IsChecked = Draft.CpuHeteroParking == true;
             }
             finally
             {
@@ -1087,6 +1156,74 @@ namespace PreySense.Frontend.Views
             vm.SetRtxGuardForModeIndex(_selectedModeIndex, SwitchRtxGuard?.IsChecked == true);
         }
 
+        private void LoadProcessTuningAndExtrasRows(MainViewModel vm)
+        {
+            bool wasUpdating = _isUpdatingUi;
+            _isUpdatingUi = true;
+            try
+            {
+                var saved = vm.SavedTuningMode(_selectedModeIndex);
+                if (SwitchApplyProcessTuning != null) SwitchApplyProcessTuning.IsChecked = saved.ApplyProcessTuning;
+                if (SwitchProcessEfficiencyMode != null) SwitchProcessEfficiencyMode.IsChecked = saved.ProcessEfficiencyMode;
+                if (SwitchProcessLowerPriority != null) SwitchProcessLowerPriority.IsChecked = saved.ProcessLowerPriority;
+                if (SwitchProcessPreferECores != null) SwitchProcessPreferECores.IsChecked = saved.ProcessPreferECores;
+                if (SwitchProcessClosePhoneLink != null) SwitchProcessClosePhoneLink.IsChecked = saved.ProcessClosePhoneLink;
+                if (SwitchProcessCloseAcerAico != null) SwitchProcessCloseAcerAico.IsChecked = saved.ProcessCloseAcerAico;
+                if (SwitchProcessStopAcerServices != null) SwitchProcessStopAcerServices.IsChecked = saved.ProcessStopAcerServices;
+                if (SwitchApplyWindowsExtras != null) SwitchApplyWindowsExtras.IsChecked = saved.ApplyWindowsExtras;
+                if (SwitchWindowsExtraEdge != null) SwitchWindowsExtraEdge.IsChecked = saved.WindowsExtraEdgeBackgroundOff;
+                if (SwitchWindowsExtraGameDvr != null) SwitchWindowsExtraGameDvr.IsChecked = saved.WindowsExtraGameDvrOff;
+                if (SwitchWindowsExtraDynamicLighting != null) SwitchWindowsExtraDynamicLighting.IsChecked = saved.WindowsExtraDynamicLightingOff;
+                if (SwitchWindowsExtraMmcReserve != null) SwitchWindowsExtraMmcReserve.IsChecked = saved.WindowsExtraMmcReserveLow;
+            }
+            finally
+            {
+                _isUpdatingUi = wasUpdating;
+            }
+        }
+
+        private void ProcessTuning_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isUpdatingUi || DataContext is not MainViewModel vm) return;
+            bool apply = SwitchApplyProcessTuning?.IsChecked == true;
+            bool efficiency = SwitchProcessEfficiencyMode?.IsChecked == true;
+            bool lowerPriority = SwitchProcessLowerPriority?.IsChecked == true;
+            bool preferECores = SwitchProcessPreferECores?.IsChecked == true;
+            bool closePhoneLink = SwitchProcessClosePhoneLink?.IsChecked == true;
+            bool closeAcerAico = SwitchProcessCloseAcerAico?.IsChecked == true;
+            bool stopAcerServices = SwitchProcessStopAcerServices?.IsChecked == true;
+            vm.SaveProcessTuningForModeIndex(_selectedModeIndex, profile =>
+            {
+                profile.ApplyProcessTuning = apply;
+                profile.ProcessEfficiencyMode = efficiency;
+                profile.ProcessLowerPriority = lowerPriority;
+                profile.ProcessPreferECores = preferECores;
+                profile.ProcessClosePhoneLink = closePhoneLink;
+                profile.ProcessCloseAcerAico = closeAcerAico;
+                profile.ProcessStopAcerServices = stopAcerServices;
+            });
+            UpdateApplyLimitPanels();
+        }
+
+        private void WindowsExtras_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isUpdatingUi || DataContext is not MainViewModel vm) return;
+            bool apply = SwitchApplyWindowsExtras?.IsChecked == true;
+            bool edge = SwitchWindowsExtraEdge?.IsChecked == true;
+            bool gameDvr = SwitchWindowsExtraGameDvr?.IsChecked == true;
+            bool dynamicLighting = SwitchWindowsExtraDynamicLighting?.IsChecked == true;
+            bool mmcReserve = SwitchWindowsExtraMmcReserve?.IsChecked == true;
+            vm.SaveWindowsExtrasForModeIndex(_selectedModeIndex, profile =>
+            {
+                profile.ApplyWindowsExtras = apply;
+                profile.WindowsExtraEdgeBackgroundOff = edge;
+                profile.WindowsExtraGameDvrOff = gameDvr;
+                profile.WindowsExtraDynamicLightingOff = dynamicLighting;
+                profile.WindowsExtraMmcReserveLow = mmcReserve;
+            });
+            UpdateApplyLimitPanels();
+        }
+
         private void CoreParking_Changed(object sender, RoutedEventArgs e)
         {
             if (_isUpdatingUi || !_drafts.ContainsKey(_selectedModeIndex)) return;
@@ -1094,6 +1231,10 @@ namespace PreySense.Frontend.Views
             Draft.CpuMaxUnparkedCoresPercent = ChoiceValue(WindowsProcessorPolicy.MaxUnparkedCoresChoices, DropdownMaxUnparkedCores?.SelectedIndex ?? 0);
             Draft.CpuParkEagerly = SwitchParkEagerly?.IsChecked == true ? true : null;
             Draft.CpuCoreScheduling = ChoiceValue(WindowsProcessorPolicy.CoreSchedulingChoices, DropdownCoreScheduling?.SelectedIndex ?? 0);
+            Draft.CpuEnergyPerformancePreferencePercent = ChoiceValue(WindowsProcessorPolicy.EnergyPerformancePreferenceChoices, DropdownEnergyPreference?.SelectedIndex ?? 0);
+            Draft.CpuMinProcessorStatePercent = ChoiceValue(WindowsProcessorPolicy.MinProcessorStateChoices, DropdownMinProcessorState?.SelectedIndex ?? 0);
+            Draft.CpuHeteroParking = SwitchHeteroParking?.IsChecked == true ? true : null;
+            UpdateActionButtonsEnabled();
 
             // Windows can't keep more cores unparked than it is allowed to unpark: lower the minimum to match.
             if (Draft.CpuMinUnparkedCoresPercent > Draft.CpuMaxUnparkedCoresPercent)

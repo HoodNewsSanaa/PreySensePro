@@ -44,11 +44,32 @@ namespace PreySense.Core.Configuration
             writer.WriteStringValue(value.ToString());
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<OverlayOrientation>))]
+    [JsonConverter(typeof(OverlayOrientationJsonConverter))]
     public enum OverlayOrientation
     {
         Horizontal = 0,
         Vertical = 1
+    }
+
+    public sealed class OverlayOrientationJsonConverter : JsonConverter<OverlayOrientation>
+    {
+        public override OverlayOrientation Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number &&
+                reader.TryGetInt32(out int numeric) && Enum.IsDefined((OverlayOrientation)numeric))
+                return (OverlayOrientation)numeric;
+
+            if (reader.TokenType == JsonTokenType.String &&
+                reader.GetString() is { } raw && !raw.Contains(',') &&
+                Enum.TryParse<OverlayOrientation>(raw, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+                return parsed;
+
+            reader.Skip();
+            return OverlayOrientation.Horizontal;
+        }
+
+        public override void Write(Utf8JsonWriter writer, OverlayOrientation value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.ToString());
     }
 
     public sealed class OverlayConfig

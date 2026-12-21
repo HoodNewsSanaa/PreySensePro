@@ -40,10 +40,19 @@ namespace PreySense.Battery
         public static bool ApplyBatteryLimit(WmiController wmi, int mode)
         {
             int normalizedMode = NormalizeMode(mode);
+            if (wmi is null) return false;
             return BatteryCalibrationService.ExecuteSerialized(() =>
             {
                 try
                 {
+                    // Never change the charge mode in the middle of a firmware calibration cycle.
+                    bool calibrationActive = ConfigurationService.Instance.GetCurrent().Battery.CalibrationInProgress
+                        || wmi.ReadBatteryHealthControlStatus().State == BatteryHealthControlState.Calibration;
+                    if (calibrationActive)
+                    {
+                        AppLogger.Log($"BatteryControl: not applying charge limit mode {normalizedMode} while battery calibration is active.");
+                        return false;
+                    }
                     bool applied = wmi.SetBatteryMode(normalizedMode);
                     AppLogger.Log($"BatteryControl: {(applied ? "applied" : "failed to apply")} battery charge limit mode {normalizedMode} ({GetLimitLabel(normalizedMode)}).");
                     return applied;

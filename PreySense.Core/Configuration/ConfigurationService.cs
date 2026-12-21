@@ -198,6 +198,9 @@ namespace PreySense.Core.Configuration
                 if (_shuttingDown)
                     throw new InvalidOperationException("Configuration is shutting down.");
                 var defaults = new PreySenseConfig { SchemaVersion = PreySenseConfig.CurrentSchemaVersion };
+                defaults.Tuning ??= new TuningConfig();
+                defaults.Tuning.BatteryMax = TuningConfig.CreateDefaultBatteryMax();
+                defaults.Tuning.BatteryMaxDefaultsVersion = CurrentBatteryMaxDefaultsVersion;
                 var result = PersistLocked(defaults, origin: "Reset", raiseAccepted: true);
                 if (!result.Succeeded && result.Error != null)
                     throw result.Error;
@@ -284,6 +287,19 @@ namespace PreySense.Core.Configuration
             if (config.Battery.UsbPowerOffChargingCutoffPercent is not (0 or 10 or 20 or 30))
                 throw new ArgumentOutOfRangeException(nameof(config.Battery.UsbPowerOffChargingCutoffPercent), "USB power-off charging cutoff must be 0, 10, 20 or 30 percent.");
 
+            if (config.Tuning.BatteryMaxDefaultsVersion < 0)
+                throw new ArgumentOutOfRangeException(nameof(config.Tuning.BatteryMaxDefaultsVersion), "BatteryMaxDefaultsVersion cannot be negative.");
+            if (config.Tuning.WindowsExtraRegistryBackups is { Count: > 64 } backups)
+                throw new ArgumentException("Too many Windows extra registry backups.", nameof(config.Tuning.WindowsExtraRegistryBackups));
+            if (config.Tuning.WindowsExtraRegistryBackups is { } backupList)
+            {
+                foreach (var backup in backupList)
+                {
+                    if (backup is null || string.IsNullOrWhiteSpace(backup.Hive) || string.IsNullOrWhiteSpace(backup.Path) || string.IsNullOrWhiteSpace(backup.Name))
+                        throw new ArgumentException("Windows extra registry backups need a hive, path and value name.", nameof(config.Tuning.WindowsExtraRegistryBackups));
+                }
+            }
+
             ValidatePowerMode(nameof(config.Session.ActivePowerMode), config.Session.ActivePowerMode);
             ValidatePowerMode(nameof(config.Session.AcPowerMode), config.Session.AcPowerMode);
             ValidatePowerMode(nameof(config.Session.BatteryPowerMode), config.Session.BatteryPowerMode);
@@ -367,6 +383,8 @@ namespace PreySense.Core.Configuration
                 throw new ArgumentOutOfRangeException($"Tuning.{modeName}.CpuBoostMode", $"CpuBoostMode for {modeName} must be between 0 and 6.");
             ValidateProcessorPolicyValue(mode.CpuPCoreMaxFrequencyMhz, nameof(mode.CpuPCoreMaxFrequencyMhz), 10000);
             ValidateProcessorPolicyValue(mode.CpuECoreMaxFrequencyMhz, nameof(mode.CpuECoreMaxFrequencyMhz), 10000);
+            ValidateProcessorPolicyValue(mode.CpuEnergyPerformancePreferencePercent, nameof(mode.CpuEnergyPerformancePreferencePercent), 100);
+            ValidateProcessorPolicyValue(mode.CpuMinProcessorStatePercent, nameof(mode.CpuMinProcessorStatePercent), 100);
             ValidateProcessorPolicyValue(mode.CpuMinUnparkedCoresPercent, nameof(mode.CpuMinUnparkedCoresPercent), 100);
             ValidateProcessorPolicyValue(mode.CpuMaxUnparkedCoresPercent, nameof(mode.CpuMaxUnparkedCoresPercent), 100);
             if (mode.CpuCoreScheduling is int scheduling
@@ -407,6 +425,87 @@ namespace PreySense.Core.Configuration
                 mode.CpuPl2Watts = Driver.CpuPowerLimitConfiguration.MaxPowerLimitWatts;
         }
 
+        /// <summary>The version of the recommended Battery Max defaults written by this build.</summary>
+        internal const int CurrentBatteryMaxDefaultsVersion = 6;
+
+        /// <summary>
+        /// Applies the recommended Battery Max tuning (EPP, aggressive parking with heterogeneous policy, background
+        /// process tuning, keep-closed rules and the reversible Windows extras) once to files created before those
+        /// fields existed. Existing processor-policy and process-tuning choices of the user are kept.
+        /// </summary>
+        private static void ApplyBatteryMaxDefaultsMigration(TuningConfig tuning)
+        {
+            if (tuning.BatteryMaxDefaultsVersion >= CurrentBatteryMaxDefaultsVersion) return;
+            var batteryMax = tuning.BatteryMax;
+            if (batteryMax is not null)
+            {
+                if (tuning.BatteryMaxDefaultsVersion < 1)
+                {
+                    bool hasEppChoice = batteryMax.CpuEnergyPerformancePreferencePercent.HasValue
+                        || batteryMax.CpuMinProcessorStatePercent.HasValue;
+                    if (!hasEppChoice)
+                    {
+                        batteryMax.ApplyCpuProcessorPolicy = true;
+                        batteryMax.CpuEnergyPerformancePreferencePercent = 80;
+                        batteryMax.CpuMinProcessorStatePercent = 0;
+                    }
+
+                    bool hasParkingChoice = batteryMax.ApplyCoreParking || batteryMax.HasCoreParkingValues;
+                    if (!hasParkingChoice)
+                    {
+                        batteryMax.ApplyCoreParking = true;
+                        batteryMax.CpuMinUnparkedCoresPercent = 0;
+                        batteryMax.CpuMaxUnparkedCoresPercent = 100;
+                        batteryMax.CpuParkEagerly = true;
+                        batteryMax.CpuCoreScheduling = PreySense.Mode.WindowsProcessorPolicy.SchedulingPreferECores;
+                        batteryMax.CpuHeteroParking = true;
+                    }
+
+                    batteryMax.ApplyProcessTuning = true;
+                    batteryMax.ProcessEfficiencyMode = true;
+                    batteryMax.ProcessLowerPriority = true;
+                    batteryMax.ProcessPreferECores = true;
+                    batteryMax.ApplyWindowsExtras = true;
+                    batteryMax.WindowsExtraEdgeBackgroundOff = true;
+                    batteryMax.WindowsExtraGameDvrOff = true;
+                    batteryMax.WindowsExtraDynamicLightingOff = true;
+                    batteryMax.WindowsExtraMmcReserveLow = true;
+                }
+
+                if (tuning.BatteryMaxDefaultsVersion < 2)
+                {
+                    batteryMax.ProcessClosePhoneLink = true;
+                    batteryMax.ProcessCloseAcerAico = true;
+                }
+
+                if (tuning.BatteryMaxDefaultsVersion < 3)
+                    batteryMax.ProcessStopAcerServices = true;
+
+                if (tuning.BatteryMaxDefaultsVersion < 4)
+                {
+                    var closed = batteryMax.ProcessClosedApps ??= new();
+                    foreach (string name in PreySense.Mode.BackgroundProcessCloser.WidgetProcesses)
+                        if (!closed.Contains(name, StringComparer.OrdinalIgnoreCase)) closed.Add(name);
+                }
+
+                if (tuning.BatteryMaxDefaultsVersion < 5)
+                {
+                    var closedServices = batteryMax.ProcessClosedServices ??= new();
+                    foreach (string name in PreySense.Mode.BackgroundProcessCloser.BatteryMaxUnusedServices)
+                        if (!closedServices.Contains(name, StringComparer.OrdinalIgnoreCase)) closedServices.Add(name);
+                }
+
+                if (tuning.BatteryMaxDefaultsVersion < 6)
+                {
+                    var closedServices = batteryMax.ProcessClosedServices ??= new();
+                    closedServices.RemoveAll(name => name.Equals("KillerAnalyticsService", StringComparison.OrdinalIgnoreCase));
+                    if (!closedServices.Contains("Killer Analytics Service", StringComparer.OrdinalIgnoreCase))
+                        closedServices.Add("Killer Analytics Service");
+                }
+            }
+            tuning.BatteryMaxDefaultsVersion = CurrentBatteryMaxDefaultsVersion;
+        }
+
         private static void NormalizeModeTuning(ModeTuningConfig mode, byte? acerMode = null)
         {
             if (mode.AdditionalSettings is { Count: 0 })
@@ -423,6 +522,31 @@ namespace PreySense.Core.Configuration
                     ? PreySense.Mode.WindowsPowerPolicy.DefaultFor(m)
                     : null;
             }
+
+            if (mode.ProcessClosedApps is not null)
+            {
+                var normalizedApps = new List<string>();
+                foreach (string? raw in mode.ProcessClosedApps)
+                {
+                    string name = PreySense.Mode.BackgroundProcessCloser.NormalizeProcessName(raw);
+                    if (name.Length > 0 && !PreySense.Mode.BackgroundProcessCloser.IsProtectedProcessName(name)
+                        && !normalizedApps.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        normalizedApps.Add(name);
+                }
+                mode.ProcessClosedApps = normalizedApps.Count > 0 ? normalizedApps : null;
+            }
+            if (mode.ProcessClosedServices is not null)
+            {
+                var normalizedServices = new List<string>();
+                foreach (string? raw in mode.ProcessClosedServices)
+                {
+                    string name = PreySense.Mode.BackgroundProcessCloser.NormalizeServiceName(raw);
+                    if (name.Length > 0 && !PreySense.Mode.BackgroundProcessCloser.IsProtectedServiceName(name)
+                        && !normalizedServices.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        normalizedServices.Add(name);
+                }
+                mode.ProcessClosedServices = normalizedServices.Count > 0 ? normalizedServices : null;
+            }
         }
 
         private PreySenseConfig LoadOrInitialize()
@@ -434,7 +558,10 @@ namespace PreySense.Core.Configuration
                 _persistedLength = -1;
                 _revision = 0;
                 _persistedRevision = 0;
-                return new PreySenseConfig { SchemaVersion = PreySenseConfig.CurrentSchemaVersion };
+                var fresh = new PreySenseConfig { SchemaVersion = PreySenseConfig.CurrentSchemaVersion };
+                fresh.Tuning ??= new TuningConfig();
+                fresh.Tuning.BatteryMaxDefaultsVersion = CurrentBatteryMaxDefaultsVersion;
+                return fresh;
             }
 
             try
@@ -532,6 +659,7 @@ namespace PreySense.Core.Configuration
             loaded.Tuning.Performance ??= new ModeTuningConfig();
             loaded.Tuning.Turbo ??= new ModeTuningConfig();
             loaded.Tuning.BatteryMax ??= new ModeTuningConfig();
+            ApplyBatteryMaxDefaultsMigration(loaded.Tuning);
             loaded.Lighting.Keyboard ??= new KeyboardLightingConfig();
             loaded.Lighting.Cover ??= new CoverLightingConfig();
             loaded.Lighting.PowerModeColors = PreySense.Rgb.ModeKeyLighting.OnlyCustomOverrides(loaded.Lighting.PowerModeColors);
@@ -623,10 +751,21 @@ namespace PreySense.Core.Configuration
                 {
                     if (delay > TimeSpan.Zero)
                         await Task.Delay(delay, token).ConfigureAwait(false);
+                    bool failed = false;
                     lock (_gate)
                     {
                         if (ReferenceEquals(_coalesceCts, cts))
-                            Flush();
+                            failed = !Flush().Succeeded;
+                    }
+                    if (failed)
+                    {
+                        // A transient write failure keeps the pending change: retry instead of dropping it.
+                        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(false);
+                        lock (_gate)
+                        {
+                            if (!_disposed && !_shuttingDown && _persistPending && _coalesceCts is null)
+                                SchedulePersistLocked();
+                        }
                     }
                 }
                 catch (OperationCanceledException) { }

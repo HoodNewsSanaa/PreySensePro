@@ -123,15 +123,22 @@ public static class EcPowerInletTelemetrySelection
                 "USB-C port attached but negotiated Fixed Supply fields are zero");
         }
 
+        if (vRaw == 0 || iRaw == 0)
+        {
+            // A partial V/I snapshot (or TCP-only fields) must not be published as a usable contract.
+            return new UsbCPdContractTelemetry(port, null, null, null, false,
+                "USB-C Fixed Supply voltage/current fields are incomplete");
+        }
+
         double volts = vRaw * VoltageLsbVolts;
         double amps = iRaw * CurrentLsbAmps;
         double calcWatts = volts * amps;
         int negotiated = tcp;
 
-        if (tcp == 0 && calcWatts > 0)
+        if (tcp == 0)
             negotiated = (int)Math.Round(calcWatts);
 
-        if (tcp > 0 && calcWatts > 0 && Math.Abs(tcp - calcWatts) > MaxContractWattsDelta)
+        if (tcp > 0 && Math.Abs(tcp - calcWatts) > MaxContractWattsDelta)
         {
             // Renegotiation / torn snapshot: do not publish partial V/I/W as a usable contract.
             return new UsbCPdContractTelemetry(port, null, null, null, false,

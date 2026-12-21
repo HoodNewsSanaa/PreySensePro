@@ -14,7 +14,8 @@ public enum TelemetryDemand
     FanController = 1 << 2,
     FanWindow = 1 << 3,
     MetricsWindow = 1 << 4,
-    BatteryWindow = 1 << 5
+    BatteryWindow = 1 << 5,
+    BatteryWidget = 1 << 6
 }
 
 public readonly record struct FrameTelemetry(double? FramesPerSecond, double? FrameTimeMilliseconds, int? ProcessId);
@@ -264,6 +265,7 @@ public static class TelemetryCoordinator
                 if (demand.HasFlag(TelemetryDemand.MainWindow)) metrics |= MainWindowMetrics;
                 if (demand.HasFlag(TelemetryDemand.MetricsWindow)) metrics |= MetricsWindowMetrics;
                 if (demand.HasFlag(TelemetryDemand.BatteryWindow)) metrics |= TelemetryMetrics.BatteryPower;
+                if (demand.HasFlag(TelemetryDemand.BatteryWidget)) metrics |= TelemetryMetrics.CpuPower;
                 if (demand.HasFlag(TelemetryDemand.Overlay)) metrics |= _overlayMetrics;
                 if (demand.HasFlag(TelemetryDemand.FanWindow))
                     metrics |= TelemetryMetrics.Temperatures | TelemetryMetrics.CpuFanRpm | TelemetryMetrics.GpuFanRpm;
@@ -338,7 +340,7 @@ public static class TelemetryCoordinator
     }
 
     public static bool HasActiveDemand => Volatile.Read(ref _demandMask) != 0 || _overlayActive;
-    public static bool HasUiDemand => _overlayActive || (Volatile.Read(ref _demandMask) & (int)(TelemetryDemand.MainWindow | TelemetryDemand.Overlay | TelemetryDemand.FanWindow | TelemetryDemand.MetricsWindow | TelemetryDemand.BatteryWindow)) != 0;
+    public static bool HasUiDemand => _overlayActive || (Volatile.Read(ref _demandMask) & (int)(TelemetryDemand.MainWindow | TelemetryDemand.Overlay | TelemetryDemand.FanWindow | TelemetryDemand.MetricsWindow | TelemetryDemand.BatteryWindow | TelemetryDemand.BatteryWidget)) != 0;
     public static bool HasFanOnlyDemand => HasActiveDemand && !HasUiDemand;
     public static TelemetryDemand ActiveDemand => (TelemetryDemand)Volatile.Read(ref _demandMask);
 

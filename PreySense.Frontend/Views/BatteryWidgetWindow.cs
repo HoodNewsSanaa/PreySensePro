@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using PreySense.Battery;
 using PreySense.Core.Configuration;
+using PreySense.Core.Services;
 using PreySense.Frontend.Services;
 using PreySense.Helpers;
 
@@ -18,9 +19,9 @@ namespace PreySense.Frontend.Views;
 
 /// <summary>
 /// A small always-on-top battery readout: drain now and as a rolling average, percent and time left, what this
-/// battery session has used since unplugging, whether the RTX is awake, and battery health. Drag to move,
-/// double-click for more or less detail, right-click for options. Opened from Settings; it reopens with PreySense
-/// when it was left open.
+/// battery session has used since unplugging, CPU package power, whether the RTX is awake, and battery health.
+/// Drag to move, double-click for more or less detail, right-click for options. Opened from Settings; it reopens
+/// with PreySense when it was left open.
 /// </summary>
 public sealed class BatteryWidgetWindow : Window
 {
@@ -45,6 +46,7 @@ public sealed class BatteryWidgetWindow : Window
     private int _gpuTick;
     private bool? _hasNvidia;
     private RtxState _rtx = RtxState.Unknown;
+    private volatile float _cpuPowerWatts = float.NaN;
     private bool _closingForExit;
 
     private int _averageSeconds;
@@ -59,6 +61,7 @@ public sealed class BatteryWidgetWindow : Window
     private readonly TextBlock _main = Line(16, FontWeights.SemiBold);
     private readonly TextBlock _percent = Line(13, FontWeights.Normal);
     private readonly TextBlock _session = Line(12, FontWeights.Normal);
+    private readonly TextBlock _cpu = Line(12, FontWeights.Normal);
     private readonly TextBlock _gpu = Line(12, FontWeights.Normal);
     private readonly TextBlock _health = Line(11, FontWeights.Normal);
 
@@ -125,6 +128,7 @@ public sealed class BatteryWidgetWindow : Window
         panel.Children.Add(_main);
         panel.Children.Add(_percent);
         panel.Children.Add(_session);
+        panel.Children.Add(_cpu);
         panel.Children.Add(_gpu);
         panel.Children.Add(_health);
         Content = new Border
@@ -136,6 +140,7 @@ public sealed class BatteryWidgetWindow : Window
             Child = panel
         };
         _main.Text = LocalizationService.Get("Battery_Widget_Reading");
+        _cpu.Visibility = Visibility.Collapsed;
         _gpu.Visibility = Visibility.Collapsed;
         ApplyDetailVisibility();
 
@@ -155,6 +160,8 @@ public sealed class BatteryWidgetWindow : Window
         Loaded += (_, _) =>
         {
             PlaceOnScreen();
+            TelemetryCoordinator.SnapshotAvailable += OnTelemetrySnapshot;
+            TelemetryCoordinator.SetDemand(TelemetryDemand.BatteryWidget, true);
             Sample();
             _timer.Start();
         };
@@ -165,6 +172,8 @@ public sealed class BatteryWidgetWindow : Window
         Closed += (_, _) =>
         {
             _timer.Stop();
+            TelemetryCoordinator.SnapshotAvailable -= OnTelemetrySnapshot;
+            TelemetryCoordinator.SetDemand(TelemetryDemand.BatteryWidget, false);
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             SavePosition();
             if (!_closingForExit)
@@ -176,6 +185,12 @@ public sealed class BatteryWidgetWindow : Window
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(PlaceOnScreen);
+
+    private void OnTelemetrySnapshot(TelemetrySnapshot snapshot)
+    {
+        if (snapshot.IsValid && snapshot.CpuPkgPowerWatts is float watts && float.IsFinite(watts) && watts > 0f)
+            _cpuPowerWatts = watts;
+    }
 
     private static BatteryConfig Settings()
     {
@@ -362,6 +377,16 @@ public sealed class BatteryWidgetWindow : Window
 
     private void Render(BatteryWidgetReading? reading)
     {
+        var c = CultureInfo.CurrentCulture;
+
+        // CPU package power comes from the shared demand-driven telemetry snapshot.
+        float cpuWatts = _cpuPowerWatts;
+        bool cpuAvailable = float.IsFinite(cpuWatts) && cpuWatts > 0f;
+        _cpu.Visibility = Visibility.Visible;
+        _cpu.Text = LocalizationService.Format("Battery_Widget_Cpu",
+            cpuAvailable ? $"{cpuWatts.ToString("0.0", c)} W" : "—");
+        _cpu.Foreground = cpuAvailable ? Text : Dim;
+
         if (reading is not { } r)
         {
             _main.Text = LocalizationService.Get("Battery_Widget_No_Battery");
@@ -369,7 +394,6 @@ public sealed class BatteryWidgetWindow : Window
             return;
         }
 
-        var c = CultureInfo.CurrentCulture;
         DateTime now = DateTime.UtcNow;
         double drain = r.RateWatts is < 0 and double rate ? -rate : 0;
         bool onBattery = !r.OnAc && drain > 0.05;
@@ -442,7 +466,7 @@ public sealed class BatteryWidgetWindow : Window
         }
         _session.Foreground = Dim;
 
-        // Line 4: RTX.
+        // Line 5: RTX.
         if (_hasNvidia != true)
         {
             _gpu.Visibility = Visibility.Collapsed;
@@ -461,7 +485,7 @@ public sealed class BatteryWidgetWindow : Window
             };
         }
 
-        // Line 5: battery health.
+        // Line 6: battery health.
         if (r.FullWh is double fullWh)
         {
             string cycles = r.Cycles is int n ? " · " + LocalizationService.Format("Battery_Widget_Cycles", n) : string.Empty;

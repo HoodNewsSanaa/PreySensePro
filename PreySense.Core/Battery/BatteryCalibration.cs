@@ -84,18 +84,62 @@ public static class BatteryCalibrationService
 
     internal static Action<uint> ExecutionStateSetter { get; set; } = flags => SetThreadExecutionState(flags);
 
+    private static readonly object GuardThreadLock = new();
+    private static System.Threading.Thread? _guardThread;
+    private static System.Threading.AutoResetEvent? _guardRequest;
+    private static System.Threading.ManualResetEventSlim? _guardApplied;
+    private static uint _guardRequestedFlags;
+
+    /// <summary>
+    /// SetThreadExecutionState is per-thread, so both the acquire and the release run on this one long-lived
+    /// background thread (whichever thread calls PreySense).
+    /// </summary>
+    private static void SetExecutionState(uint flags)
+    {
+        lock (GuardThreadLock)
+        {
+            if (_guardThread is null)
+            {
+                _guardRequest = new System.Threading.AutoResetEvent(false);
+                _guardApplied = new System.Threading.ManualResetEventSlim(true);
+                _guardThread = new System.Threading.Thread(() =>
+                {
+                    while (true)
+                    {
+                        _guardRequest!.WaitOne();
+                        _guardApplied!.Reset();
+                        try { ExecutionStateSetter(_guardRequestedFlags); }
+                        finally { _guardApplied.Set(); }
+                    }
+                })
+                { IsBackground = true, Name = "PreySense sleep guard" };
+                _guardThread.Start();
+            }
+            _guardRequestedFlags = flags;
+            _guardApplied!.Reset();
+            _guardRequest!.Set();
+            _guardApplied.Wait(TimeSpan.FromSeconds(2));
+        }
+    }
+
     public static bool IsSleepGuardActive => System.Threading.Volatile.Read(ref _sleepGuardActive) == 1;
 
     public static void AcquireSleepGuard()
     {
-        if (System.Threading.Interlocked.Exchange(ref _sleepGuardActive, 1) == 0)
-            ExecutionStateSetter(CalibrationExecutionStateFlags);
+        lock (GuardThreadLock)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _sleepGuardActive, 1) == 0)
+                SetExecutionState(CalibrationExecutionStateFlags);
+        }
     }
 
     public static void ReleaseSleepGuard()
     {
-        if (System.Threading.Interlocked.Exchange(ref _sleepGuardActive, 0) == 1)
-            ExecutionStateSetter(RestoreExecutionStateFlags);
+        lock (GuardThreadLock)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _sleepGuardActive, 0) == 1)
+                SetExecutionState(RestoreExecutionStateFlags);
+        }
     }
 
     public static bool TryParseCalibrationEvent(
@@ -121,8 +165,14 @@ public static class BatteryCalibrationService
     {
         updateConfig ??= cfg => ConfigurationService.Instance.Update(cfg);
         acquireSleepGuard ??= AcquireSleepGuard;
-        updateConfig(cfg => cfg.Battery.CalibrationInProgress = true);
-        acquireSleepGuard();
+        try
+        {
+            updateConfig(cfg => cfg.Battery.CalibrationInProgress = true);
+        }
+        finally
+        {
+            acquireSleepGuard(); // calibration is already active even if persisting the flag failed
+        }
     }
 
     public static bool HandleCalibrationEvent(
@@ -137,17 +187,23 @@ public static class BatteryCalibrationService
         return ExecuteSerialized(() =>
         {
             bool correlated = false;
-            updateConfig(cfg =>
+            try
             {
-                if (!cfg.Battery.CalibrationInProgress)
-                    return;
+                updateConfig(cfg =>
+                {
+                    if (!cfg.Battery.CalibrationInProgress)
+                        return;
 
-                cfg.Battery.CalibrationInProgress = false;
-                if (outcome == BatteryCalibrationEventOutcome.Succeeded)
-                    cfg.Battery.LastCalibratedUtc = timestampUtc;
-                correlated = true;
-            });
-            releaseSleepGuard();
+                    cfg.Battery.CalibrationInProgress = false;
+                    if (outcome == BatteryCalibrationEventOutcome.Succeeded)
+                        cfg.Battery.LastCalibratedUtc = timestampUtc;
+                    correlated = true;
+                });
+            }
+            finally
+            {
+                releaseSleepGuard();
+            }
             return correlated;
         });
     }
@@ -158,8 +214,18 @@ public static class BatteryCalibrationService
     {
         updateConfig ??= cfg => ConfigurationService.Instance.Update(cfg);
         releaseSleepGuard ??= ReleaseSleepGuard;
-        updateConfig(cfg => cfg.Battery.CalibrationInProgress = false);
-        releaseSleepGuard();
+        ExecuteSerialized<bool>(() =>
+        {
+            try
+            {
+                updateConfig(cfg => cfg.Battery.CalibrationInProgress = false);
+            }
+            finally
+            {
+                releaseSleepGuard();
+            }
+            return true;
+        });
     }
 
     /// <summary>
@@ -182,6 +248,14 @@ public static class BatteryCalibrationService
             if (!persistedCalibrationInProgress)
                 updateConfig(cfg => cfg.Battery.CalibrationInProgress = true);
             acquireSleepGuard();
+            return;
+        }
+
+        if (currentState is BatteryHealthControlState.Unknown or BatteryHealthControlState.TemporarilyInaccessible)
+        {
+            // A transient read failure proves nothing about calibration: keep the active flag and sleep guard.
+            if (persistedCalibrationInProgress || IsSleepGuardActive)
+                acquireSleepGuard();
             return;
         }
 
@@ -431,8 +505,11 @@ public static class BatteryCalibrationService
                 return new(false, capability, initial, "Firmware rejected the battery calibration stop request.");
 
             var confirmed = readStatus();
-            if (confirmed.State == BatteryHealthControlState.Calibration)
-                return new(false, capability, confirmed, "Firmware reported calibration still active after stop request.");
+            if (confirmed.State is not (BatteryHealthControlState.Full or BatteryHealthControlState.Optimized))
+                return new(false, capability, confirmed,
+                    confirmed.State == BatteryHealthControlState.Calibration
+                        ? "Firmware reported calibration still active after stop request."
+                        : "Firmware did not confirm that calibration stopped.");
 
             return new(true, capability, confirmed, "Battery calibration cancelled.");
         });

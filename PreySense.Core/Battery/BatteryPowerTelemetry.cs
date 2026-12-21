@@ -306,7 +306,7 @@ public sealed class BatteryPowerReader : IDisposable
         }
 
         if (_cachedDevices.Count == 0)
-            return true;
+            return false; // nothing opened (transient failure): let Read() clear and enumerate again
 
         for (int i = 0; i < _cachedDevices.Count; i++)
         {

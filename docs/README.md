@@ -6,6 +6,7 @@ Product overview: [root README](../README.md).
 |---|---|
 | [Driver tuning](driver_tuning.md) | PreySenseDriver enablement, calibration, GPU power limit (NVAPI/NVPCF), CLI, Apply/Save/Reset |
 | [Configuration](configuration_json.md) | `preysense.json` layout and persistence |
+| [Battery Max power tuning](battery_max_tuning.md) | ThrottleStop/ParkControl/Process Lasso/ZeroHook equivalents, Battery Max defaults and restore behavior |
 | [Engineering references](engineering-references.md) | Upstream references consulted for PreySense work |
 | [Performance](performance.md) | Reproducible benchmarks and latest verified results |
 | [Localization truncation inventory](localization-truncation-inventory.md) | Long-translation layout risk inventory |

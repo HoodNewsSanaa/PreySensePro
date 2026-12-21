@@ -359,6 +359,7 @@ public static class UpdateCheckService
         await OperationLock.WaitAsync(externalToken);
         CancellationTokenSource? opCts = null;
         CancellationTokenSource? linkedCts = null;
+        CancellationTokenSource? timeoutCts = null;
         var ct = externalToken;
         try
         {
@@ -366,19 +367,20 @@ public static class UpdateCheckService
                 return State;
 
             opCts = new CancellationTokenSource();
+            timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             lock (ActiveCtsGate)
             {
                 _activeCts?.Dispose();
                 _activeCts = opCts;
             }
-            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(opCts.Token, externalToken);
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(opCts.Token, externalToken, timeoutCts.Token);
             ct = linkedCts.Token;
 
             ErrorMessage = null;
             SetState(UpdateState.Checking);
 
             using var client = TestHandlerFactory is not null ? GetClient(Timeout.InfiniteTimeSpan) : null;
-            var http = client ?? SharedDownloadClient;
+            var http = client ?? SharedClient;
             using var response = await http.GetAsync(LatestReleaseApi, HttpCompletionOption.ResponseHeadersRead, ct);
 
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
@@ -430,7 +432,8 @@ public static class UpdateCheckService
             AvailableRelease = parsed;
             return SetState(UpdateState.UpdateAvailable);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!externalToken.IsCancellationRequested
+            && (timeoutCts?.IsCancellationRequested == true || !ct.IsCancellationRequested))
         {
             AppLogger.Warn("Update check timed out.");
             return Fail(Loc("Update_Error_Offline", "Could not connect to GitHub. Check your internet connection and try again."));
@@ -452,6 +455,7 @@ public static class UpdateCheckService
         finally
         {
             linkedCts?.Dispose();
+            timeoutCts?.Dispose();
             if (opCts is not null)
             {
                 lock (ActiveCtsGate)
