@@ -366,6 +366,7 @@ namespace PreySense.Frontend.ViewModels
 
         private async Task InitializeGpuCapabilitiesAsync()
         {
+            FollowScreenAfterSignIn();
             await RefreshGpuCapabilitiesAsync().ConfigureAwait(false);
             if (_disposed || _dispatcher.HasShutdownStarted) return;
 

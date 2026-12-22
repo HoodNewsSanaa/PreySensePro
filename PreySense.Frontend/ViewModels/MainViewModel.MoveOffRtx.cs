@@ -174,12 +174,14 @@ public partial class MainViewModel
 
             // 3. Give the RTX time to fall asleep. When only Windows' compositor still holds it (memory left from when
             // the RTX drove the screen), restart the compositor once: the screen blinks and Windows starts it again.
-            bool asleep = RtxAsleepWithin(RtxSleepWait);
+            bool asleep = RtxAsleepWithin(FirstRtxSleepWait);
+            bool dwmRestarted = false;
             var remaining = asleep ? new List<string>() : RtxHolderNames();
             if (!asleep && ShouldRestartDwm(remaining) && !ScreenOnRtx())
             {
                 AppLogger.Info("[Move off RTX] Only Windows holds the RTX; restarting the desktop compositor.");
                 RestartDwm();
+                dwmRestarted = true;
                 asleep = RtxAsleepWithin(RtxSleepWait);
                 remaining = asleep ? new List<string>() : RtxHolderNames();
             }
@@ -205,7 +207,7 @@ public partial class MainViewModel
                 + $"Explorer {(explorerRestarted ? "restarted" : "no")}, restarted {restarted.Count}, still open {stillRunning.Count}; "
                 + (asleep ? "the RTX is asleep." : "the RTX is still awake, held by: " + string.Join(", ", remaining)));
             // Apps can go back to the RTX by themselves, or be slow to let go: keep checking for a while.
-            if (!asleep) KeepFreeingRtx(tries);
+            if (!asleep) KeepFreeingRtx(tries, dwmRestarted);
             return string.Join(" ", parts);
         }
         finally
@@ -241,9 +243,9 @@ public partial class MainViewModel
     /// <summary>
     /// One pass: ends Chromium graphics processes and Windows hosts that start again by themselves, restarts Explorer
     /// (first pass only) and closes and reopens the other apps set to Power saving. Each app at most
-    /// <see cref="MaxTriesPerApp"/> times per press.
+    /// <see cref="MaxTriesPerApp"/> times per press. With <paramref name="closeApps"/> off, no app is closed.
     /// </summary>
-    private FreeRtxPass FreeRtxHolders(IEnumerable<int> pids, Dictionary<string, int> tries, bool allowExplorer, bool toRtx = false)
+    private FreeRtxPass FreeRtxHolders(IEnumerable<int> pids, Dictionary<string, int> tries, bool allowExplorer, bool toRtx = false, bool closeApps = true)
     {
         var holders = ReadHolders(pids);
         var chromiumGpu = holders.Where(h => h.IsChromiumGpu && !IsWindowsProgram(h)
@@ -252,7 +254,7 @@ public partial class MainViewModel
         var shellHosts = holders.Where(h => RestartableWindowsHosts.Contains(h.Name)).ToList();
         var chromiumEntries = chromiumGpu.Select(h => h.Entry).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var restart = holders
-            .Where(h => !h.IsChromiumGpu && !RestartableWindowsHosts.Contains(h.Name)
+            .Where(h => closeApps && !h.IsChromiumGpu && !RestartableWindowsHosts.Contains(h.Name)
                 && h.Entry is not null && !chromiumEntries.Contains(h.Entry)
                 && IsMovableApp(h.Entry, WindowsDir) && ShouldRestartFor(h, toRtx))
             .Select(h => h.Entry!).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -291,6 +293,16 @@ public partial class MainViewModel
         }
         // Everything else is closed the normal way (or with its own quit command) and opened again.
         var (restarted, stillRunning) = restart.Count == 0 ? new AppRestarter.Result(new(), new()) : AppRestarter.Restart(restart);
+        if (holders.FirstOrDefault(h => h.Name.Equals(StoreAppFrameHost, StringComparison.OrdinalIgnoreCase)) is { } frames)
+        {
+            if (IsStoreAppWindowOpen())
+                AppLogger.Info("[Move off RTX] A Store app window is open; its frame host was left running.");
+            else if (TryOnceMore(tries, frames.Name))
+            {
+                EndProcess(frames.Pid, frames.Name);
+                hostsEnded++;
+            }
+        }
         return new FreeRtxPass(graphicsReset, hostsEnded, explorerRestarted, restarted, stillRunning);
     }
 
@@ -326,9 +338,11 @@ public partial class MainViewModel
             var memory = intel.Count == 0 ? null : RtxGuard.GraphicsMemoryByAdapter();
             if (memory is null) return LocalizationService.Get("Move_Off_Rtx_Failed");
             // Only what really draws on Intel: a browser keeps a few MB there for video while it draws on the RTX.
-            var pids = DrawingMostlyOnIntel(memory, intel);
+            // Explorer, the compositor and Windows' hosts move as soon as a real part of them is on Intel.
+            var pids = DrawingMostlyOnIntel(memory, intel, WindowsPartPids());
             if (pids.Count == 0) return LocalizationService.Get("Move_To_Rtx_Nothing");
 
+            HandAppsBackToRtx();
             var tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var pass = FreeRtxHolders(pids, tries, allowExplorer: true, toRtx: true);
 
@@ -343,7 +357,7 @@ public partial class MainViewModel
             }
 
             Thread.Sleep(3000); // apps and hosts start again
-            var left = NamesOf(RtxGuard.GraphicsMemoryByAdapter() is { } after ? DrawingMostlyOnIntel(after, intel) : new List<int>()).Where(n => !ProtectedWindowsPrograms.Contains(n) && !n.StartsWith("process ", StringComparison.Ordinal)).ToList();
+            var left = NamesOf(RtxGuard.GraphicsMemoryByAdapter() is { } after ? DrawingMostlyOnIntel(after, intel) : new List<int>()).Where(n => n is not ("csrss" or "System")).ToList();
 
             var moved = pass.GraphicsReset.Concat(pass.Restarted)
                 .Concat(pass.ExplorerRestarted ? ["Explorer"] : Array.Empty<string>())
@@ -361,7 +375,7 @@ public partial class MainViewModel
                 parts.Add(LocalizationService.Format("Move_To_Rtx_Left_0", string.Join(", ", left)));
             AppLogger.Info($"[Move to RTX] graphics processes {pass.GraphicsReset.Count}, Windows hosts {pass.HostsEnded}, "
                 + $"Explorer {(pass.ExplorerRestarted ? "restarted" : "no")}, restarted {pass.Restarted.Count}, still open {pass.StillRunning.Count}, "
-                + $"compositor {(dwmRestarted ? "restarted" : "no")}; still on Intel: {(left.Count == 0 ? "only Windows" : string.Join(", ", left))}.");
+                + $"compositor {(dwmRestarted ? "restarted" : "no")}; still on Intel: {(left.Count == 0 ? "nothing" : string.Join(", ", left))}.");
             return string.Join(" ", parts);
         }
         finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
@@ -372,9 +386,10 @@ public partial class MainViewModel
 
     /// <summary>
     /// Processes drawing mostly on Intel: at least <see cref="IntelDrawingMinBytes"/> of graphics memory there, and
-    /// more than on the RTX (as in the fork).
+    /// more than on the RTX (as in the fork). For <paramref name="anyPart"/> the first is enough.
     /// </summary>
-    internal static List<int> DrawingMostlyOnIntel(IEnumerable<(int Pid, string Luid, ulong Bytes)> memory, ISet<string> intel)
+    internal static List<int> DrawingMostlyOnIntel(IEnumerable<(int Pid, string Luid, ulong Bytes)> memory, ISet<string> intel,
+        ISet<int>? anyPart = null)
     {
         var byPid = new Dictionary<int, (ulong Intel, ulong Other)>();
         foreach (var (pid, luid, bytes) in memory)
@@ -382,9 +397,140 @@ public partial class MainViewModel
             byPid.TryGetValue(pid, out var sum);
             byPid[pid] = intel.Contains(luid) ? (sum.Intel + bytes, sum.Other) : (sum.Intel, sum.Other + bytes);
         }
-        return byPid.Where(p => p.Value.Intel >= IntelDrawingMinBytes && p.Value.Intel > p.Value.Other)
+        return byPid.Where(p => p.Value.Intel >= IntelDrawingMinBytes
+                && (p.Value.Intel > p.Value.Other || anyPart?.Contains(p.Key) == true))
             .Select(p => p.Key).OrderBy(p => p).ToList();
     }
+
+    /// <summary>Process IDs of the desktop compositor, Explorer and Windows' restartable hosts in this session.</summary>
+    private static HashSet<int> WindowsPartPids()
+    {
+        var pids = new HashSet<int>();
+        int session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+            using (process)
+                try
+                {
+                    if (process.SessionId == session && (process.ProcessName.ToLowerInvariant() is "dwm" or "explorer"
+                        || RestartableWindowsHosts.Contains(process.ProcessName)
+                        || process.ProcessName.Equals(StoreAppFrameHost, StringComparison.OrdinalIgnoreCase)))
+                        pids.Add(process.Id);
+                }
+                catch { }
+        return pids;
+    }
+
+    /// <summary>
+    /// Before anything restarts to land on the RTX: takes back what Move off RTX set (Power saving, NVIDIA's preferred
+    /// GPU), or the restarted parts would start on Intel again.
+    /// </summary>
+    private void HandAppsBackToRtx()
+    {
+        lock (_rtxGuardGate)
+        {
+            // Move off RTX also changes these with the guard off, so apply again whatever was last recorded.
+            _movedAppsApplied = null;
+            _highPerformanceOverridden = null;
+            SyncAppsOnIntelLocked(false);
+            RestoreNvidiaPreferredGpu();
+        }
+    }
+
+    // ---- Following a switch to the RTX ----
+
+    private static readonly TimeSpan SignInWatch = TimeSpan.FromSeconds(60);
+    private int _signInWatchStarted;
+
+    /// <summary>
+    /// After a full boot the laptop screen starts on Intel, and NVIDIA's driver moves it to the RTX some seconds after
+    /// sign-in: Explorer has started on Intel by then and stays there. Waits for that move, once, then has Windows'
+    /// parts follow. Only right after sign-in, never when PreySense is started later.
+    /// </summary>
+    internal void FollowScreenAfterSignIn()
+    {
+        if (!ShowMoveOffRtx || Interlocked.Exchange(ref _signInWatchStarted, 1) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!ExplorerStartedWithin(TimeSpan.FromMinutes(2))) return;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (RtxGuard.IsDesktopScreenOnAdapter("NVIDIA") != true)
+                {
+                    if (_disposed || watch.Elapsed > SignInWatch) return;
+                    await Task.Delay(1000);
+                }
+                await FollowScreenToRtxAsync("sign-in");
+            }
+            catch (Exception ex) { AppLogger.Error("[Follow screen] " + ex.Message); }
+        });
+    }
+
+    /// <summary>
+    /// With the screen just moved to the RTX: restarts what still draws mostly on Intel, but only what comes back by
+    /// itself (Windows' hosts, browsers' graphics part, Explorer without open folders, the compositor). Closes no app;
+    /// the Move to RTX button does the rest. Leaves everything alone while a full-screen app runs.
+    /// </summary>
+    private async Task FollowScreenToRtxAsync(string reason)
+    {
+        await Task.Delay(2500); // let the switch settle
+        if (_disposed || RtxGuard.IsDesktopScreenOnAdapter("NVIDIA") != true || IsFullScreenAppRunning()) return;
+        if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0) return;
+        try
+        {
+            var intel = RtxGuard.IntelAdapterLuids();
+            if (intel.Count == 0 || RtxGuard.GraphicsMemoryByAdapter() is not { } memory) return;
+            var pids = DrawingMostlyOnIntel(memory, intel);
+            if (pids.Count == 0) return;
+            bool dwm = NamesOf(pids).Contains("dwm", StringComparer.OrdinalIgnoreCase);
+            HandAppsBackToRtx();
+            bool foldersOpen = FindWindow("CabinetWClass", null) != IntPtr.Zero;
+            var pass = FreeRtxHolders(pids, new(StringComparer.OrdinalIgnoreCase), allowExplorer: !foldersOpen, toRtx: true, closeApps: false);
+            if (dwm)
+            {
+                await Task.Delay(1000);
+                RestartDwm();
+            }
+            AppLogger.Info($"[Follow screen] After {reason}: graphics processes {pass.GraphicsReset.Count}, Windows hosts {pass.HostsEnded}, "
+                + $"Explorer {(pass.ExplorerRestarted ? "restarted" : foldersOpen ? "left (folders open)" : "no")}, compositor {(dwm ? "restarted" : "no")}.");
+        }
+        finally { Interlocked.Exchange(ref _rtxGuardChecking, 0); }
+    }
+
+    private static bool ExplorerStartedWithin(TimeSpan time)
+    {
+        int session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        bool recent = false;
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            using (process)
+                try { recent |= process.SessionId == session && DateTime.Now - process.StartTime < time; } catch { }
+        return recent;
+    }
+
+    /// <summary>True while a game, video or presentation fills the screen (Windows' own notification state).</summary>
+    private static bool IsFullScreenAppRunning() =>
+        SHQueryUserNotificationState(out int state) == 0 && state is (2 or 3 or 4);
+
+    private static bool IsStoreAppWindowOpen()
+    {
+        for (IntPtr window = IntPtr.Zero; (window = FindWindowEx(IntPtr.Zero, window, "ApplicationFrameWindow", null)) != IntPtr.Zero;)
+            // Windows keeps suspended apps' windows "cloaked": there, but not on screen.
+            if (IsWindowVisible(window) && (DwmGetWindowAttribute(window, DwmwaCloaked, out int cloaked, sizeof(int)) != 0 || cloaked == 0))
+                return true;
+        return false;
+    }
+
+    private const int DwmwaCloaked = 14;
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? windowName);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
     private static List<string> NamesOf(IEnumerable<int> pids)
     {
@@ -412,14 +558,13 @@ public partial class MainViewModel
     /// <see cref="FollowUpLimit"/>, freeing apps that went back to it (each still at most twice). Stops when the RTX
     /// is asleep, when a check finds nothing left to do, when the screen moves to the RTX, or on the next press.
     /// </summary>
-    private void KeepFreeingRtx(Dictionary<string, int> tries)
+    private void KeepFreeingRtx(Dictionary<string, int> tries, bool dwmRestarted)
     {
         int id = Interlocked.Increment(ref _moveOffRtxFollowUp);
         _ = Task.Run(async () =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int checks = 0;
-            bool dwmRestarted = false;
             try
             {
                 while (watch.Elapsed + FollowUpInterval <= FollowUpLimit)
@@ -457,6 +602,8 @@ public partial class MainViewModel
                         MoveAppsToIntegrated(pids, overrideHighPerformance: true);
                         pass = FreeRtxHolders(pids, tries, allowExplorer: false);
                         holders = pass.DidSomething ? new List<string>() : RtxHolderNames();
+                        // Restarting it again only helps once something else has let go of the RTX.
+                        if (pass.DidSomething) dwmRestarted = false;
                         // Only Windows left (the compositor's memory from when apps used the RTX): restart it once,
                         // as the first pass does, then keep checking until Windows powers the RTX off.
                         if (!pass.DidSomething && !dwmRestarted && ShouldRestartDwm(holders) && !ScreenOnRtx())
@@ -561,8 +708,9 @@ public partial class MainViewModel
 
     private static readonly string WindowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
 
-    /// <summary>How long the RTX gets to fall asleep before the compositor is restarted (and again after).</summary>
+    /// <summary>How long the RTX gets to fall asleep after the compositor is restarted, and (shorter) before.</summary>
     private static readonly TimeSpan RtxSleepWait = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan FirstRtxSleepWait = TimeSpan.FromSeconds(6);
 
     /// <summary>
     /// Windows' own background hosts that Windows starts again by itself when they end (as with Task Manager's End
@@ -574,7 +722,15 @@ public partial class MainViewModel
         "CrossDeviceResume", "Widgets", "WidgetService", "PhoneExperienceHost", "YourPhoneAppProxyHost",
         // Xbox Game Bar starts again with Win+G; the lock screen app when the PC is locked.
         "GameBar", "GameBarFTServer", "XboxGameBarWidgets", "LockApp",
+        // Quick settings and notifications.
+        "ShellHost",
     };
+
+    /// <summary>
+    /// Draws the window frames of Store apps; Windows starts it again when one opens. Ending it closes those windows,
+    /// so it is ended last and only while none is on screen.
+    /// </summary>
+    internal const string StoreAppFrameHost = "ApplicationFrameHost";
 
     internal sealed record RtxHolder(int Pid, string Name, string? Path, string? Entry, bool IsChromiumGpu, bool IsShellExplorer);
 

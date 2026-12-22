@@ -557,7 +557,15 @@ namespace PreySense.Frontend.ViewModels
             }
 
             if (refreshTelemetryAfterSwitch)
+            {
                 await RefreshTelemetryAfterGpuSwitchAsync();
+                if (ShowMoveOffRtx)
+                    _ = Task.Run(async () =>
+                    {
+                        try { await FollowScreenToRtxAsync("a GPU switch"); }
+                        catch (Exception ex) { AppLogger.Error("[Follow screen] " + ex.Message); }
+                    });
+            }
             else if (scheduleReconciliation)
                 LastGpuReconcileTask = ReconcileRestoredNvidiaAsync(muxVal, persistPreference, revision);
         }

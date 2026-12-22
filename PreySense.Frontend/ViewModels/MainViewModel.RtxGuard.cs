@@ -644,8 +644,8 @@ public partial class MainViewModel
 
     /// <summary>
     /// An app caught on the RTX already had a choice of its own: switch it too if that is High performance. While the
-    /// guard is overriding, the user's choice comes back when the guard ends. A <paramref name="force"/>d switch (the
-    /// Move off RTX button, pressed on purpose) stays: the user can set it back in Windows' graphics settings.
+    /// guard is overriding, the user's choice comes back when the guard ends. After a <paramref name="force"/>d switch (the
+    /// Move off RTX button) it comes back with Move to RTX, or when PreySense quits or starts.
     /// </summary>
     private bool TryOverrideCaughtApp(string entry, bool force = false)
     {
@@ -653,7 +653,7 @@ public partial class MainViewModel
         if (!guardOverriding && !force) return false;
         if (!RtxGuard.HighPerformanceApps().TryGetValue(entry, out string? original)) return false;
         if (!RtxGuard.OverrideToPowerSaving(entry, original)) return false;
-        if (guardOverriding) RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
+        RecordOverrides([new KeyValuePair<string, string>(entry, original)]);
         AppLogger.Log($"[RTX Guard] {ShortAppName(entry)} was set to High performance; switched to Power saving"
             + (guardOverriding ? "." : " (Move off RTX)."));
         return true;

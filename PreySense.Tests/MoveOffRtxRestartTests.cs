@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -54,9 +55,9 @@ public sealed class MoveOffRtxRestartTests
     [TestMethod]
     public void WindowsHostsThatRestartThemselves_IncludeStartAndSearch()
     {
-        foreach (string name in new[] { "StartMenuExperienceHost", "SearchHost", "CrossDeviceResume" })
+        foreach (string name in new[] { "StartMenuExperienceHost", "SearchHost", "CrossDeviceResume", "ShellHost" })
             Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.RestartableWindowsHosts.Contains(name), name);
-        foreach (string name in new[] { "explorer", "dwm", "csrss", "winlogon", "lsass" })
+        foreach (string name in new[] { "explorer", "dwm", "csrss", "winlogon", "lsass", "ApplicationFrameHost" })
             Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.RestartableWindowsHosts.Contains(name), name);
     }
 
@@ -131,6 +132,9 @@ public sealed class MoveOffRtxRestartTests
             (4, "intel", 10 * MB),                      // too little to count
         };
         CollectionAssert.AreEqual(new[] { 1 }, PreySense.Frontend.ViewModels.MainViewModel.DrawingMostlyOnIntel(memory, intel));
+        CollectionAssert.AreEqual(new[] { 1, 3 },
+            PreySense.Frontend.ViewModels.MainViewModel.DrawingMostlyOnIntel(memory, intel, anyPart: new HashSet<int> { 2, 3, 4 }),
+            "Windows' own parts count as soon as a real part of them is on Intel.");
     }
     [TestMethod]
     public void WhatsAppAndGameBar_AreHandledButOtherAppsArent()
