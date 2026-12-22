@@ -223,6 +223,8 @@ public partial class MainViewModel
                 profile.WindowsExtraGameDvrOff = false;
                 profile.WindowsExtraDynamicLightingOff = false;
                 profile.WindowsExtraMmcReserveLow = false;
+                profile.WindowsExtraKeyboardLightOff = false;
+                profile.WindowsExtraHibernate = false;
                 profile.GpuWatts = null;
                 profile.GpuPowerCapWatts = null;
                 profile.ApplyCpuLimits = false;

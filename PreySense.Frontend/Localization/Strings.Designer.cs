@@ -355,6 +355,8 @@ public static class Strings
     public static string Extra_Dynamic_Lighting_Off => Get(nameof(Extra_Dynamic_Lighting_Off));
     public static string Extra_Edge_Background_Off => Get(nameof(Extra_Edge_Background_Off));
     public static string Extra_Game_Dvr_Off => Get(nameof(Extra_Game_Dvr_Off));
+    public static string Extra_Hibernate => Get(nameof(Extra_Hibernate));
+    public static string Extra_Keyboard_Light_Off => Get(nameof(Extra_Keyboard_Light_Off));
     public static string Extra_Mmc_Reserve_Low => Get(nameof(Extra_Mmc_Reserve_Low));
     public static string Extras_Section => Get(nameof(Extras_Section));
     public static string Factory => Get(nameof(Factory));

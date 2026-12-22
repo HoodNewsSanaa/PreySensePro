@@ -676,6 +676,7 @@ namespace PreySense.Frontend.Views
                 {
                     vm.ApplyProcessTuningForMode(mode);
                     vm.ApplyWindowsExtrasForMode(mode);
+                    vm.ApplyBatteryMaxExtrasForMode(mode);
                 });
                 Draft.ApplyCpuLimits = false;
                 Draft.ApplyCpuBoost = false;
@@ -1037,6 +1038,8 @@ namespace PreySense.Frontend.Views
             target.WindowsExtraGameDvrOff = false;
             target.WindowsExtraDynamicLightingOff = false;
             target.WindowsExtraMmcReserveLow = false;
+            target.WindowsExtraKeyboardLightOff = false;
+            target.WindowsExtraHibernate = false;
         }
 
         private static void CopyProcessorPolicyFields(ModeTuningConfig source, ModeTuningConfig destination)
@@ -1175,6 +1178,11 @@ namespace PreySense.Frontend.Views
                 if (SwitchWindowsExtraGameDvr != null) SwitchWindowsExtraGameDvr.IsChecked = saved.WindowsExtraGameDvrOff;
                 if (SwitchWindowsExtraDynamicLighting != null) SwitchWindowsExtraDynamicLighting.IsChecked = saved.WindowsExtraDynamicLightingOff;
                 if (SwitchWindowsExtraMmcReserve != null) SwitchWindowsExtraMmcReserve.IsChecked = saved.WindowsExtraMmcReserveLow;
+                if (BatteryMaxExtrasPanel != null)
+                    BatteryMaxExtrasPanel.Visibility = ModeIndexToByte(_selectedModeIndex) == ProfileManager.BatteryMax
+                        ? Visibility.Visible : Visibility.Collapsed;
+                if (SwitchWindowsExtraKeyboardLight != null) SwitchWindowsExtraKeyboardLight.IsChecked = saved.WindowsExtraKeyboardLightOff;
+                if (SwitchWindowsExtraHibernate != null) SwitchWindowsExtraHibernate.IsChecked = saved.WindowsExtraHibernate;
             }
             finally
             {
@@ -1213,6 +1221,8 @@ namespace PreySense.Frontend.Views
             bool gameDvr = SwitchWindowsExtraGameDvr?.IsChecked == true;
             bool dynamicLighting = SwitchWindowsExtraDynamicLighting?.IsChecked == true;
             bool mmcReserve = SwitchWindowsExtraMmcReserve?.IsChecked == true;
+            bool keyboardLight = SwitchWindowsExtraKeyboardLight?.IsChecked == true;
+            bool hibernate = SwitchWindowsExtraHibernate?.IsChecked == true;
             vm.SaveWindowsExtrasForModeIndex(_selectedModeIndex, profile =>
             {
                 profile.ApplyWindowsExtras = apply;
@@ -1220,6 +1230,8 @@ namespace PreySense.Frontend.Views
                 profile.WindowsExtraGameDvrOff = gameDvr;
                 profile.WindowsExtraDynamicLightingOff = dynamicLighting;
                 profile.WindowsExtraMmcReserveLow = mmcReserve;
+                profile.WindowsExtraKeyboardLightOff = keyboardLight;
+                profile.WindowsExtraHibernate = hibernate;
             });
             UpdateApplyLimitPanels();
         }

@@ -85,6 +85,7 @@ public partial class MainViewModel
     internal void ApplyRtxGuardForMode(byte mode)
     {
         ApplyPcieSavingForMode(mode); // follows the mode and the screen, as the guard does
+        ApplyBatteryMaxExtrasForMode(mode);
         ApplyBatteryMaxSaversForMode(mode);
         ApplyProcessTuningForMode(mode); // Process Lasso-style background rules for this mode
         ApplyWindowsExtrasForMode(mode); // ZeroHook-style reversible Windows extras for this mode

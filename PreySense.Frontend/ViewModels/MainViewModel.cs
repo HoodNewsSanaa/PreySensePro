@@ -485,6 +485,7 @@ namespace PreySense.Frontend.ViewModels
             if (!_sessionEnding) CheckChargeLimitInFirmware("exit"); // also the last chance before a shutdown, when charging has run past 80%
             StopRtxGuardForExit();
             RestorePcieSavingForExit();
+            RestoreBatteryMaxExtrasForExit();
             RestoreBatteryMaxSaversForExit();
             StopProcessTuningForExit();
             RestoreWindowsExtrasForExit();
@@ -493,9 +494,13 @@ namespace PreySense.Frontend.ViewModels
             // Capture the last edit, including a mode still waiting on the trailing apply.
             // Only explicit shutdown waits: the worker never awaits the dispatcher.
             _lightingDebouncer.Cancel();
-            _ = QueueLighting(LightingWork.Save);
+            // The keyboard light Battery Max held off comes back, as nothing else would switch it on.
+            bool lightBack = _keyboardLightHeldOff && !_sessionEnding;
+            _keyboardLightHeldOff = false;
+            _ = QueueLighting(lightBack ? LightingWork.Keyboard | LightingWork.Save : LightingWork.Save);
             _lightingWorker.StopAsync(drainPending: true).GetAwaiter().GetResult();
             StopExtendedLightingAsync().GetAwaiter().GetResult();
+            if (lightBack) ReapplyExtendedModeLighting(); // the Mode key's light
             try { PreySense.Core.Configuration.ConfigurationService.Instance.Flush(); }
             catch (Exception ex) { AppLogger.Error($"Configuration flush on shutdown failed: {ex}"); }
             _disposed = true;

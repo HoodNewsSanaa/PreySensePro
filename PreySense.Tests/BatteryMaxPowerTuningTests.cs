@@ -92,7 +92,7 @@ public class BatteryMaxPowerTuningTests
                 CollectionAssert.Contains(batteryMax.ProcessClosedServices!.ToList(), "XtuService");
                 CollectionAssert.Contains(batteryMax.ProcessClosedServices!.ToList(), "Killer Analytics Service");
                 CollectionAssert.Contains(batteryMax.ProcessClosedServices!.ToList(), "Futuremark SystemInfo Service");
-                Assert.AreEqual(6, service.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
+                Assert.AreEqual(7, service.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
 
                 // The user turns the process tuning, the keep-closed rules and one extra off; the next start must keep that.
                 service.Update(cfg =>
@@ -115,7 +115,7 @@ public class BatteryMaxPowerTuningTests
                 Assert.IsFalse(batteryMax.ProcessStopAcerServices);
                 Assert.IsFalse(batteryMax.WindowsExtraMmcReserveLow);
                 Assert.AreEqual(60, batteryMax.CpuEnergyPerformancePreferencePercent);
-                Assert.AreEqual(6, reloaded.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
+                Assert.AreEqual(7, reloaded.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
             }
         }
         finally
@@ -158,7 +158,7 @@ public class BatteryMaxPowerTuningTests
                 Assert.IsTrue(batteryMax.ProcessStopAcerServices);
                 CollectionAssert.Contains(batteryMax.ProcessClosedApps!.ToList(), "WidgetBoard");
                 CollectionAssert.Contains(batteryMax.ProcessClosedServices!.ToList(), "XtuService");
-                Assert.AreEqual(6, service.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
+                Assert.AreEqual(7, service.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
             }
 
             using (var reloaded = new ConfigurationService(path))
@@ -171,7 +171,7 @@ public class BatteryMaxPowerTuningTests
                 Assert.IsTrue(batteryMax.ProcessStopAcerServices);
                 CollectionAssert.Contains(batteryMax.ProcessClosedApps!.ToList(), "WidgetBoard");
                 CollectionAssert.Contains(batteryMax.ProcessClosedServices!.ToList(), "XtuService");
-                Assert.AreEqual(6, reloaded.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
+                Assert.AreEqual(7, reloaded.GetCurrent().Tuning.BatteryMaxDefaultsVersion);
             }
         }
         finally

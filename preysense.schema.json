@@ -824,6 +824,8 @@
         "WindowsExtraGameDvrOff": { "type": "boolean", "default": false },
         "WindowsExtraDynamicLightingOff": { "type": "boolean", "default": false },
         "WindowsExtraMmcReserveLow": { "type": "boolean", "default": false },
+        "WindowsExtraKeyboardLightOff": { "type": "boolean", "default": false, "description": "Battery Max only: keep the keyboard light off." },
+        "WindowsExtraHibernate": { "type": "boolean", "default": false, "description": "Battery Max only: hibernate after an hour of sleep on battery." },
         "ApplyWindowsPowerMode": { "type": "boolean", "default": true }
       }
     },

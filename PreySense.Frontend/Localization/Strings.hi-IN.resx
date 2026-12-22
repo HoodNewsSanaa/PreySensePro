@@ -2230,6 +2230,12 @@
   <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
     <value>MMCSS बैकग्राउंड आरक्षित 10%</value>
   </data>
+  <data name="Extra_Keyboard_Light_Off" xml:space="preserve">
+    <value>कीबोर्ड लाइट बंद</value>
+  </data>
+  <data name="Extra_Hibernate" xml:space="preserve">
+    <value>बैटरी पर 1 घंटे की स्लीप के बाद हाइबरनेट</value>
+  </data>
   <data name="Process_Close_PhoneLink" xml:space="preserve">
     <value>Phone Link बंद करें</value>
   </data>

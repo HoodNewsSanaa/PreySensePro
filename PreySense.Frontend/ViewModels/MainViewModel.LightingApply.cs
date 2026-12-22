@@ -82,13 +82,15 @@ public partial class MainViewModel
             || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase);
         var sharedLighting = ConfigurationService.Instance.GetCurrent().Lighting;
         byte brightness = (byte)Math.Clamp(keyboardMode ? sharedLighting.ModeBrightness : keyboard.Brightness, 0, 100);
+        bool heldOff = _keyboardLightHeldOff; // Battery Max: dark, whatever the saved look is
+        if (heldOff) brightness = 0;
         bool fullKeyboard = request.Work.HasFlag(LightingWork.Keyboard);
         bool brightnessOnly = request.Work.HasFlag(LightingWork.Brightness);
         if (fullKeyboard)
         {
             bool isMode = keyboard.EffectTag.Equals("MODE", StringComparison.OrdinalIgnoreCase)
                 || keyboard.EffectTag.Equals("HW:Mode", StringComparison.OrdinalIgnoreCase);
-            bool dynamic = !isMode && keyboard.EffectTag.StartsWith("DYN:", StringComparison.Ordinal);
+            bool dynamic = !isMode && !heldOff && keyboard.EffectTag.StartsWith("DYN:", StringComparison.Ordinal);
             if (_hw is ProductionHardwareService prod)
             {
                 var engine = prod.LightingEngine;
@@ -119,7 +121,7 @@ public partial class MainViewModel
             }
             else if (!dynamic)
             {
-                if (keyboard.EffectTag.StartsWith("HW:", StringComparison.Ordinal) &&
+                if (!heldOff && keyboard.EffectTag.StartsWith("HW:", StringComparison.Ordinal) &&
                     int.TryParse(keyboard.EffectTag.AsSpan(3), out int mode) && mode != 0)
                     _hw.SetRgbHardwareEffect(mode, color.R, color.G, color.B, brightness, ToHidKeyboardSpeed(keyboard.Speed),
                         mode is 3 or 4 && keyboard.Direction is int direction ? AcerHidLightingProtocol.NativeDirection(direction) : (byte)1);

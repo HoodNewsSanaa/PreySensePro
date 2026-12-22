@@ -2230,6 +2230,12 @@
   <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
     <value>MMCSS arka plan rezervini %10 yap</value>
   </data>
+  <data name="Extra_Keyboard_Light_Off" xml:space="preserve">
+    <value>Klavye ışığını kapat</value>
+  </data>
+  <data name="Extra_Hibernate" xml:space="preserve">
+    <value>Pilde 1 saat uykudan sonra hazırda beklet</value>
+  </data>
   <data name="Process_Close_PhoneLink" xml:space="preserve">
     <value>Phone Link'i kapat</value>
   </data>

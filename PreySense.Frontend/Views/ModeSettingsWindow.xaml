@@ -532,6 +532,34 @@
                                             AutomationProperties.Name="{loc:Translate Extra_Mmc_Reserve_Low}"
                                             Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
                                     </Grid>
+                                    <StackPanel x:Name="BatteryMaxExtrasPanel">
+                                        <Grid Margin="{StaticResource StandardRowMargin}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{loc:Translate Extra_Keyboard_Light_Off}" Style="{DynamicResource SettingLabelStyle}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <controls:RectangularSwitch x:Name="SwitchWindowsExtraKeyboardLight" Grid.Column="1"
+                                                Width="56" Height="26" VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraKeyboardLight"
+                                                AutomationProperties.Name="{loc:Translate Extra_Keyboard_Light_Off}"
+                                                Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                        </Grid>
+                                        <Grid Margin="{StaticResource StandardRowMargin}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{loc:Translate Extra_Hibernate}" Style="{DynamicResource SettingLabelStyle}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <controls:RectangularSwitch x:Name="SwitchWindowsExtraHibernate" Grid.Column="1"
+                                                Width="56" Height="26" VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="Tuning.SwitchWindowsExtraHibernate"
+                                                AutomationProperties.Name="{loc:Translate Extra_Hibernate}"
+                                                Checked="WindowsExtras_Changed" Unchecked="WindowsExtras_Changed"/>
+                                        </Grid>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
                         </Border>

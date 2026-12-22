@@ -2230,6 +2230,12 @@
   <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
     <value>Réserve d&apos;arrière-plan MMCSS à 10 %</value>
   </data>
+  <data name="Extra_Keyboard_Light_Off" xml:space="preserve">
+    <value>Éteindre l&apos;éclairage du clavier</value>
+  </data>
+  <data name="Extra_Hibernate" xml:space="preserve">
+    <value>Veille prolongée après 1 heure de veille sur batterie</value>
+  </data>
   <data name="Process_Close_PhoneLink" xml:space="preserve">
     <value>Fermer Phone Link</value>
   </data>

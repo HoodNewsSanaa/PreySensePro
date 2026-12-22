@@ -2226,6 +2226,12 @@
   <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
     <value>MMCSS background reserve 10%</value>
   </data>
+  <data name="Extra_Keyboard_Light_Off" xml:space="preserve">
+    <value>Keyboard light off</value>
+  </data>
+  <data name="Extra_Hibernate" xml:space="preserve">
+    <value>Hibernate after 1 hour of sleep on battery</value>
+  </data>
   <data name="Process_Close_PhoneLink" xml:space="preserve">
     <value>Close Phone Link</value>
   </data>

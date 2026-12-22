@@ -426,7 +426,7 @@ namespace PreySense.Core.Configuration
         }
 
         /// <summary>The version of the recommended Battery Max defaults written by this build.</summary>
-        internal const int CurrentBatteryMaxDefaultsVersion = 6;
+        internal const int CurrentBatteryMaxDefaultsVersion = 7;
 
         /// <summary>
         /// Applies the recommended Battery Max tuning (EPP, aggressive parking with heterogeneous policy, background
@@ -501,6 +501,11 @@ namespace PreySense.Core.Configuration
                     closedServices.RemoveAll(name => name.Equals("KillerAnalyticsService", StringComparison.OrdinalIgnoreCase));
                     if (!closedServices.Contains("Killer Analytics Service", StringComparer.OrdinalIgnoreCase))
                         closedServices.Add("Killer Analytics Service");
+                }
+
+                if (tuning.BatteryMaxDefaultsVersion < 7)
+                {
+                    batteryMax.WindowsExtraKeyboardLightOff = true;
                 }
             }
             tuning.BatteryMaxDefaultsVersion = CurrentBatteryMaxDefaultsVersion;

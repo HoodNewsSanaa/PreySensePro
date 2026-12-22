@@ -100,7 +100,11 @@ public partial class MainViewModel
         var store = TuningStore;
         store.Update(cfg => update(ProfileForMode(cfg.Tuning, mode)));
         if (mode == ActivePowerMode)
-            _ = Task.Run(() => ApplyWindowsExtrasForMode(mode));
+            _ = Task.Run(() =>
+            {
+                ApplyWindowsExtrasForMode(mode);
+                ApplyBatteryMaxExtrasForMode(mode);
+            });
     }
 
     private static bool SameTarget(OwnedRegistryBackup backup, ExtraRegistryTweak tweak) =>

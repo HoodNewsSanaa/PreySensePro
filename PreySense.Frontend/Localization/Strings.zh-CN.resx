@@ -2230,6 +2230,12 @@
   <data name="Extra_Mmc_Reserve_Low" xml:space="preserve">
     <value>将 MMCSS 后台预留降至 10%</value>
   </data>
+  <data name="Extra_Keyboard_Light_Off" xml:space="preserve">
+    <value>关闭键盘灯</value>
+  </data>
+  <data name="Extra_Hibernate" xml:space="preserve">
+    <value>使用电池睡眠 1 小时后休眠</value>
+  </data>
   <data name="Process_Close_PhoneLink" xml:space="preserve">
     <value>关闭 Phone Link</value>
   </data>

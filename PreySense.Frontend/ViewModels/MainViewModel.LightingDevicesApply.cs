@@ -100,7 +100,7 @@ public partial class MainViewModel
                         {
                             if (settings.SyncWithKeyboard && device.Kind.Equals("Hotkey", StringComparison.OrdinalIgnoreCase))
                                 settings = BuildSyncedModeKeySettings(lighting.Keyboard);
-                            hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(settings, ActivePowerMode, lighting.PowerModeColors, lighting.ModeBrightness));
+                            hardware.ApplyLightingDevice(device.Id, ResolveDeviceLighting(device, settings, lighting));
                             wroteAcerHid |= IsAcerHidLightingDevice(device.Id);
                         }
                         catch (Exception ex) { AppLogger.Log($"Saved device lighting unavailable ({device.Name}): {ex.Message}"); }
@@ -186,7 +186,7 @@ public partial class MainViewModel
                         ? BuildSyncedModeKeySettings(lighting.Keyboard) : settings;
                     // Resolve for every write rather than caching color equality. This also gives
                     // every transport and fake the same explicit current-mode color.
-                    hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(apply, ActivePowerMode, lighting.PowerModeColors, lighting.ModeBrightness));
+                    hardware.ApplyLightingDevice(device.Id, ResolveDeviceLighting(device, apply, lighting));
                     wroteAcerHid |= IsAcerHidLightingDevice(device.Id);
                 }
                 catch (Exception ex) { AppLogger.Log($"Lighting restore after mode switch failed ({device.Name}): {ex.Message}"); }

@@ -260,6 +260,7 @@ namespace PreySense.Frontend.ViewModels
             if (_isSyncingRgbBrightness)
                 return;
 
+            _keyboardLightHeldOff = false; // brightness chosen by hand: Battery Max lets go of the light
             int snapped = SnapBrightness(value);
             if (snapped != value)
             {
@@ -302,6 +303,12 @@ namespace PreySense.Frontend.ViewModels
             {
                 if (_disposed)
                     return;
+                // Battery Max holds the light off: up brings back the saved brightness, down has nothing to dim.
+                if (_keyboardLightHeldOff)
+                {
+                    if (delta > 0) ReleaseKeyboardLight();
+                    return;
+                }
 
                 var lighting = ConfigurationService.Instance.GetCurrent().Lighting;
                 var keyboardDevice = LightingDevices?.FirstOrDefault(d => d.Kind.Equals("Keyboard", StringComparison.OrdinalIgnoreCase));

@@ -17,6 +17,7 @@ public partial class MainViewModel
             int brightness = Math.Clamp(value, 0, 100);
             if (!SetProperty(ref _modeLightingBrightness, brightness)) return;
             if (_isLoadingLighting) return;
+            _keyboardLightHeldOff = false; // brightness chosen by hand: Battery Max lets go of the light
             ConfigurationService.Instance.Update(config => config.Lighting.ModeBrightness = brightness);
             if (!_disposed && _dispatcher != null) _ = ApplySharedModePaletteAsync();
         }

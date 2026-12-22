@@ -638,8 +638,7 @@ public partial class MainViewModel
                 try
                 {
                     OemLightingController.Validate(settings);
-                    hardware.ApplyLightingDevice(device.Id, ModeKeyLighting.ResolveForApply(settings, ActivePowerMode,
-                        lighting.PowerModeColors, lighting.ModeBrightness));
+                    hardware.ApplyLightingDevice(device.Id, ResolveDeviceLighting(device, settings, lighting));
                     wroteSharedHid |= IsAcerHidLightingDevice(device.Id);
                 }
                 catch (Exception ex)

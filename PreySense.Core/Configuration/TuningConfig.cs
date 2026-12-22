@@ -147,6 +147,11 @@ namespace PreySense.Core.Configuration
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<string>? ProcessClosedStoppedServices { get; set; }
 
+        /// <summary>Battery Max's hibernate saver: the plan's "Hibernate after" from before (null: not changed).</summary>
+        [JsonPropertyOrder(38)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PlanSettingBackup? BatteryMaxHibernateOriginal { get; set; }
+
         /// <summary>
         /// True when all five modes have valid CPU factory limits. GPU ERM4 fields may be
         /// </summary>
@@ -216,6 +221,7 @@ namespace PreySense.Core.Configuration
             WindowsExtraGameDvrOff = true,
             WindowsExtraDynamicLightingOff = true,
             WindowsExtraMmcReserveLow = true,
+            WindowsExtraKeyboardLightOff = true,
         };
 
         public TuningConfig Clone() => new()
@@ -250,6 +256,7 @@ namespace PreySense.Core.Configuration
             BatteryMaxWebView2Original = BatteryMaxWebView2Original,
             BatteryMaxEnergySaverOriginal = BatteryMaxEnergySaverOriginal,
             BatteryMaxDefaultsVersion = BatteryMaxDefaultsVersion,
+            BatteryMaxHibernateOriginal = BatteryMaxHibernateOriginal,
             WindowsExtraRegistryBackups = WindowsExtraRegistryBackups?.Select(b => b.Clone()).ToList(),
             ProcessClosedStoppedServices = ProcessClosedStoppedServices?.ToList(),
             Quiet = Quiet?.Clone()!,
@@ -428,6 +435,12 @@ namespace PreySense.Core.Configuration
         /// <summary>Lower Windows' MMCSS background CPU reserve from 20% to 10% while this mode is active.</summary>
         public bool WindowsExtraMmcReserveLow { get; set; }
 
+        /// <summary>Battery Max only: keep the keyboard light off.</summary>
+        public bool WindowsExtraKeyboardLightOff { get; set; }
+
+        /// <summary>Battery Max only: hibernate after an hour of sleep on battery. Off unless chosen.</summary>
+        public bool WindowsExtraHibernate { get; set; }
+
         /// <summary>Apply the independent ERM4 GPU offsets for this mode.</summary>
         public bool ApplyGpuLimits { get; set; }
 
@@ -531,6 +544,9 @@ namespace PreySense.Core.Configuration
     }
     /// <summary>The plan's PCIe link power saving values (0 Off, 1 Moderate, 2 Maximum) plugged in and on battery.</summary>
     public sealed record PcieSavingConfig(int Ac, int Dc);
+
+    /// <summary>A power plan setting PreySense changed: the plan, its own values, and the ones PreySense wrote.</summary>
+    public sealed record PlanSettingBackup(Guid Scheme, uint Ac, uint Dc, uint AppliedAc, uint AppliedDc);
 
     /// <summary>NVIDIA's global preferred GPU (SHIM_MCCOMPAT and SHIM_RENDERING_MODE) as saved before PreySense changed it.</summary>
     public sealed record NvidiaPreferredGpuConfig
