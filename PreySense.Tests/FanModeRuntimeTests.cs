@@ -23,6 +23,19 @@ public class FanModeRuntimeTests
     }
 
     [TestMethod]
+    public void FirmwareModeSwitch_MakesTheSameProfileApplyAgain()
+    {
+        var hardware = new RecordingFans { IsDirectEcBoostSupported = false };
+        var vm = Create(hardware);
+        foreach (string sent in new[] { "_sentMaxFanMode", "_autoFanModeApplied", "_nativeEcProfileApplied" })
+            Set(vm, sent, true);
+        vm.InvalidateFanOwnershipAfterFirmwareModeSwitch();
+        foreach (string sent in new[] { "_sentMaxFanMode", "_autoFanModeApplied", "_nativeEcProfileApplied" })
+            Assert.IsFalse((bool)typeof(MainViewModel).GetField(sent, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(vm)!,
+                sent + ": the firmware went back to Auto, so the profile has to be sent again.");
+    }
+
+    [TestMethod]
     public void ZpcFirmwareAppliesOnlyNormalRpmWordsAndRestoresOnAuto()
     {
         var hardware = new RecordingFans

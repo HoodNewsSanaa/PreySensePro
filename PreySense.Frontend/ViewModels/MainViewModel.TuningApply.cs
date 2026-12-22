@@ -137,6 +137,7 @@ public partial class MainViewModel
         try { if (_hw.TryGetPowerMode(out byte current)) previous = current; } catch { }
         if (!_hw.SetPowerMode(mode))
             return new(false, "Could not switch Acer mode.");
+        InvalidateFanOwnershipAfterFirmwareModeSwitch();
         if (!_hw.TryGetPowerMode(out byte confirmed) || confirmed != mode)
             return new(false, "Acer did not confirm the requested mode before tuning.");
         int pl1 = profile.CpuPl1Watts ?? 0, pl2 = profile.CpuPl2Watts ?? 0, tau = profile.TauSeconds ?? 0;
@@ -160,8 +161,10 @@ public partial class MainViewModel
         try
         {
             if (IsHardwareTuningEnabled) return ApplySavedDriverTuning(mode);
-            return _hw.SetPowerMode(mode) ? new(true, "Acer mode restored.")
-                : new(false, "Could not switch Acer mode.");
+            if (!_hw.SetPowerMode(mode))
+                return new(false, "Could not switch Acer mode.");
+            InvalidateFanOwnershipAfterFirmwareModeSwitch();
+            return new(true, "Acer mode restored.");
         }
         catch (Exception ex) { return new(false, ex.Message); }
     }
