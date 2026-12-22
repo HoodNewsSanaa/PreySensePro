@@ -589,7 +589,7 @@ namespace PreySense.Frontend.ViewModels
                 await ApplyWindowsPowerPolicyAsync(mode);
             await ApplyCpuProcessorPolicyForModeAsync(mode);
             // OnPowerModeChanged skips RestoreFanMode while the mode-switch gate is held — load here.
-            await Task.Run(RestoreFanMode).ConfigureAwait(true);
+            await Task.Run(RestoreFanModeAfterModeSwitch).ConfigureAwait(true);
             QueuePersistSessionSettings();
             return true;
         }

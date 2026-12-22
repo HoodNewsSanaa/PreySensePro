@@ -535,6 +535,9 @@ public partial class MainViewModel
         lock (_fanControlGate)
         {
             _zgrjSoftwareController?.Invalidate();
+            // A telemetry sample can arrive before the new mode's profile is applied: it must not follow the old curve.
+            _runningFanProfile = null;
+            _runningFanProfileMode = 0xFF;
             _nativeEcProfileApplied = false;
             _hybridAbsoluteBaselineActive = false;
             _sentCpuFan = _sentGpuFan = null;
@@ -938,6 +941,20 @@ public partial class MainViewModel
         _sentMaxFanMode = false;
         _dispatcher.InvokeAsync(() => DiagnosticMessage = reason ?? "Fan update failed. Apply fan settings again to resume.");
     }
+    /// <summary>The firmware can refuse a fan write while it is still changing modes, so one failure is tried again.</summary>
+    private void RestoreFanModeAfterModeSwitch()
+    {
+        RestoreFanMode();
+        lock (_fanControlGate) if (!_fanWriteFailed) return;
+        System.Threading.Thread.Sleep(500);
+        lock (_fanControlGate)
+        {
+            if (_disposed || !_fanWriteFailed) return;
+            RestoreFanMode();
+            AppLogger.Info(_fanWriteFailed ? "Fan update failed again after the mode switch." : "Fan update worked at the second try.");
+        }
+    }
+
     private void RestoreFanMode()
     {
         lock (_fanControlGate)

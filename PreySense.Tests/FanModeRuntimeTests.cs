@@ -36,6 +36,39 @@ public class FanModeRuntimeTests
     }
 
     [TestMethod]
+    public void FirmwareModeSwitch_ASampleBeforeTheNewProfileDoesNotFollowTheOldCurve()
+    {
+        var hardware = new RecordingFans { TestMode = 5 };
+        var vm = Create(hardware);
+        Select(vm, FanControlMode.Custom); // the mode being left (1) follows a custom curve
+        vm.InvalidateFanOwnershipAfterFirmwareModeSwitch();
+        Run(vm, "ProcessFanCurves", hardware.GetCurrentTelemetry());
+        Assert.AreEqual(1, hardware.PowerModeReads, "The current mode has to be asked for.");
+        Assert.AreEqual((byte)5, typeof(MainViewModel).GetField("_runningFanProfileMode",
+            BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(vm));
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(1, FanControllerState.FirmwareAuto)]
+    [DataRow(5, FanControllerState.WriteFailed)]
+    public void ModeSwitch_TriesARefusedFanWriteOnceMore(int refusals, FanControllerState expected)
+    {
+        var store = PreySense.Core.Configuration.ConfigurationService.Instance;
+        var original = store.GetCurrent();
+        var hardware = new RecordingFans { RefuseModeWrites = refusals };
+        var vm = Create(hardware);
+        try
+        {
+            store.Update(config => config.Fans.Balanced.ControlMode = (int)FanControlMode.Auto);
+            Run(vm, "RestoreFanModeAfterModeSwitch");
+            CollectionAssert.AreEqual(new[] { "mode:0", "mode:0" }, hardware.Calls);
+            Assert.AreEqual(expected, vm.GetFanControlDiagnostics().State);
+        }
+        finally { Run(vm, "DisposeFanTelemetry"); store.Save(original); }
+    }
+
+    [TestMethod]
     public void ZpcFirmwareAppliesOnlyNormalRpmWordsAndRestoresOnAuto()
     {
         var hardware = new RecordingFans
@@ -870,10 +903,11 @@ public class FanModeRuntimeTests
         }
         public bool FailWrites { get; set; }
         public bool FailCurveWrite { get; init; }
+        public int RefuseModeWrites { get; set; }
         public bool ModeReadable { get; init; } = true;
         public int PowerModeReads { get; private set; }
         public bool TryGetPowerMode(out byte mode) { PowerModeReads++; mode = TestMode; return ModeReadable; }
-        public new bool SetFanMode(byte cpuMode, byte gpuMode) { Calls.Add($"mode:{cpuMode}"); return !FailWrites; }
+        public new bool SetFanMode(byte cpuMode, byte gpuMode) { Calls.Add($"mode:{cpuMode}"); return !FailWrites && RefuseModeWrites-- <= 0; }
         public new bool SetFanSpeeds(byte cpuPercentage, byte gpuPercentage) { Calls.Add($"curve:{cpuPercentage}/{gpuPercentage}"); return !FailWrites && !FailCurveWrite; }
     }
 }
