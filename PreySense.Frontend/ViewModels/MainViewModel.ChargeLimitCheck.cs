@@ -10,6 +10,22 @@ namespace PreySense.Frontend.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
+    private bool _sessionEnding;
+
+    /// <summary>How long exit cleanup waits for a change in progress; Windows allows an app about 5 s in all.</summary>
+    internal TimeSpan ExitLockTimeout => TimeSpan.FromSeconds(_sessionEnding ? 1 : 5);
+
+    /// <summary>
+    /// Windows is shutting down or signing out: the charge limit comes first, in case Windows ends PreySense before
+    /// the rest of the exit cleanup is done.
+    /// </summary>
+    internal void BeginSessionEnd()
+    {
+        if (_disposed || _sessionEnding) return;
+        _sessionEnding = true;
+        CheckChargeLimitInFirmware("shutdown");
+    }
+
     internal void CheckChargeLimitInFirmware(string moment)
     {
         if (_hw is not ProductionHardwareService) return;

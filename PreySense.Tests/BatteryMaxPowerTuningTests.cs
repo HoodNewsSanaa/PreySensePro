@@ -487,6 +487,30 @@ public class BatteryMaxPowerTuningTests
     }
 
     [TestMethod]
+    public void WindowsExtraSavers_FailedRestore_KeepsTheOriginalForTheNextTry()
+    {
+        var store = new FakeRegistryStore();
+        store.Seed("HKCU", @"System\GameConfigStore", "GameDVR_Enabled", 1);
+        var tweaks = new List<ExtraRegistryTweak>
+        {
+            new("HKCU", @"System\GameConfigStore", "GameDVR_Enabled", 0, "existed"),
+            new("HKCU", @"Software\Microsoft\Lighting", "AmbientLightingEnabled", 0, "did not exist"),
+        };
+        var backups = new List<OwnedRegistryBackup>();
+        Assert.AreEqual(2, WindowsExtraSavers.Apply(tweaks, store, backups));
+
+        store.ReadOnly = true;
+        Assert.AreEqual(0, WindowsExtraSavers.Restore(store, backups));
+        Assert.AreEqual(2, backups.Count, "Both originals must still be known.");
+
+        store.ReadOnly = false;
+        Assert.AreEqual(2, WindowsExtraSavers.Restore(store, backups));
+        Assert.AreEqual(0, backups.Count);
+        Assert.AreEqual(1u, store.Read("HKCU", @"System\GameConfigStore", "GameDVR_Enabled")!.Dword);
+        Assert.IsNull(store.Read("HKCU", @"Software\Microsoft\Lighting", "AmbientLightingEnabled"));
+    }
+
+    [TestMethod]
     public void WindowsExtraSavers_BuildTweaks_RespectsSwitches()
     {
         Assert.AreEqual(0, WindowsExtraSavers.BuildTweaks(new ModeTuningConfig { ApplyWindowsExtras = false, WindowsExtraEdgeBackgroundOff = true }).Count);
@@ -549,6 +573,7 @@ public class BatteryMaxPowerTuningTests
     private sealed class FakeRegistryStore : IRegistryBackupStore
     {
         private readonly Dictionary<(string Hive, string Path, string Name), RegistryBackupValue> _values = new();
+        public bool ReadOnly;
 
         public void Seed(string hive, string path, string name, uint dword) =>
             _values[(hive, path, name)] = new RegistryBackupValue("DWord", dword, null);
@@ -564,6 +589,7 @@ public class BatteryMaxPowerTuningTests
 
         public bool WriteDWord(string hive, string path, string name, uint value)
         {
+            if (ReadOnly) return false;
             _values[(hive, path, name)] = new RegistryBackupValue("DWord", value, null);
             return true;
         }
@@ -574,6 +600,9 @@ public class BatteryMaxPowerTuningTests
             return true;
         }
 
-        public void DeleteValue(string hive, string path, string name) => _values.Remove((hive, path, name));
+        public void DeleteValue(string hive, string path, string name)
+        {
+            if (!ReadOnly) _values.Remove((hive, path, name));
+        }
     }
 }

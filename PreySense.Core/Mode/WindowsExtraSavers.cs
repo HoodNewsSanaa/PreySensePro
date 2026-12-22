@@ -84,7 +84,8 @@ public static class WindowsExtraSavers
 
     /// <summary>
     /// Puts back every value in <paramref name="backups"/> that still holds what PreySense wrote (or removes it when
-    /// it didn't exist before), then clears the list. Returns how many were put back.
+    /// it didn't exist before) and removes it from the list. A value that could not be put back stays in the list, so its
+    /// original isn't lost. Returns how many were put back.
     /// </summary>
     public static int Restore(IRegistryBackupStore store, List<OwnedRegistryBackup> backups)
     {
@@ -97,19 +98,18 @@ public static class WindowsExtraSavers
                 : current is { Kind: "String", String: string s } && backup.AppliedString is string appliedString && s == appliedString;
             if (isOurs)
             {
+                bool putBack = false;
                 if (!backup.ExistedBefore)
                 {
                     store.DeleteValue(backup.Hive, backup.Path, backup.Name);
-                    restored++;
+                    putBack = store.Read(backup.Hive, backup.Path, backup.Name) is null;
                 }
                 else if (backup.OriginalKind == "DWord" && backup.OriginalDword is uint original)
-                {
-                    if (store.WriteDWord(backup.Hive, backup.Path, backup.Name, original)) restored++;
-                }
+                    putBack = store.WriteDWord(backup.Hive, backup.Path, backup.Name, original);
                 else if (backup.OriginalKind == "String" && backup.OriginalString is string text)
-                {
-                    if (store.WriteString(backup.Hive, backup.Path, backup.Name, text)) restored++;
-                }
+                    putBack = store.WriteString(backup.Hive, backup.Path, backup.Name, text);
+                if (!putBack) continue;
+                restored++;
             }
             backups.Remove(backup);
         }

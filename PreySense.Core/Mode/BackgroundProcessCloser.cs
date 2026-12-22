@@ -392,21 +392,7 @@ public sealed class BackgroundProcessCloser
         return stopping;
     }
 
-    /// <summary>Asks Windows to start the given services again; services already running are left alone.</summary>
-    public static void StartServices(IEnumerable<string> names)
-    {
-        foreach (string raw in names.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            string name = NormalizeServiceName(raw);
-            if (name.Length == 0) continue;
-            try
-            {
-                using var sc = new ServiceController(name);
-                if (sc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending) continue;
-                sc.Start();
-                AppLogger.Log($"[Process tuning] Started service {name} again.");
-            }
-            catch (Exception ex) { AppLogger.Error($"[Process tuning] Could not start service {name}: {ex.Message}"); }
-        }
-    }
+    /// <summary>Asks Windows to start the given services again; returns the ones to try again later.</summary>
+    public static List<string> StartServices(IEnumerable<string> names) =>
+        PreySense.Core.Services.ServiceRestart.Start(names.Select(NormalizeServiceName), "[Process tuning]");
 }

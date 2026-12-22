@@ -66,9 +66,6 @@ namespace PreySense.Helpers
         private static extern int CM_Get_DevNode_Status(out uint status, out uint problem, int device, uint flags);
 
         [DllImport("cfgmgr32.dll")]
-        private static extern int CM_Disable_DevNode(int device, uint flags);
-
-        [DllImport("cfgmgr32.dll")]
         private static extern int CM_Enable_DevNode(int device, uint flags);
 
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
@@ -110,10 +107,13 @@ namespace PreySense.Helpers
             PowerStateCache.Invalidate();
         }
 
-        public static bool SetNvidiaDisplayEnabled(bool enabled)
+        /// <summary>
+        /// Enables the NVIDIA GPU again after something else disabled it. There is deliberately no way to disable it
+        /// here: a disabled RTX can't reach D3cold and uses more power than a sleeping one.
+        /// </summary>
+        public static bool EnableNvidiaDisplay()
         {
-            int? result = WithSingleNvidiaDisplay<int>(device =>
-                enabled ? CM_Enable_DevNode(device, 0) : CM_Disable_DevNode(device, 0));
+            int? result = WithSingleNvidiaDisplay<int>(device => CM_Enable_DevNode(device, 0));
             if (result != 0)
                 throw new InvalidOperationException(result.HasValue
                     ? $"Windows Configuration Manager returned 0x{result:X}."

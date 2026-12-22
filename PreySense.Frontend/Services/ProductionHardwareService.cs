@@ -413,7 +413,7 @@ namespace PreySense.Frontend.Services
         }
         public bool? ReadNvidiaDisplayDisabled() => DeviceHelper.ReadNvidiaDisplayDisabled();
         public bool HasSingleNvidiaDisplayAdapter() => DeviceHelper.HasSingleNvidiaDisplayAdapter();
-        public bool SetNvidiaDisplayEnabled(bool enabled) => DeviceHelper.SetNvidiaDisplayEnabled(enabled);
+        public bool EnableNvidiaDisplay() => DeviceHelper.EnableNvidiaDisplay();
 
         public bool SetPowerMode(byte mode)
         {
@@ -781,8 +781,6 @@ namespace PreySense.Frontend.Services
 
 
 
-
-        public void ReleaseGpuResources() => NvidiaGpuControl.Shared.ReleaseResources();
 
         public void Dispose()
         {

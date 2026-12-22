@@ -42,14 +42,18 @@ public partial class MainViewModel
                 string before = Fingerprint(backups);
                 var registry = WindowsExtraStore;
 
-                // Values the new mode doesn't want (or wants set differently) go back first. Restore empties the list it
-                // is given, so keep the matching backup objects aside to remove them from the stored list.
+                // Values the new mode doesn't want (or wants set differently) go back first. Restore removes what it put
+                // back from the list it is given, so keep the matching backup objects aside to remove them from the stored list.
                 var toRestore = backups.Where(b => !desired.Any(t => SameTarget(b, t) && b.AppliedDword == t.Value)).ToList();
                 int restored = 0;
                 if (toRestore.Count > 0)
                 {
-                    restored = WindowsExtraSavers.Restore(registry, toRestore.ToList());
-                    backups.RemoveAll(b => toRestore.Any(r => ReferenceEquals(r, b)));
+                    var pending = toRestore.ToList();
+                    restored = WindowsExtraSavers.Restore(registry, pending);
+                    // One that couldn't be put back stays recorded and is tried again at the next mode change or start.
+                    backups.RemoveAll(b => toRestore.Any(r => ReferenceEquals(r, b)) && !pending.Any(r => ReferenceEquals(r, b)));
+                    if (pending.Count > 0)
+                        AppLogger.Error($"[Windows extras] {pending.Count} setting(s) could not be put back; trying again later.");
                 }
                 int applied = WindowsExtraSavers.Apply(desired, registry, backups);
                 if (Fingerprint(backups) != before)
@@ -70,7 +74,7 @@ public partial class MainViewModel
         bool locked = false;
         try
         {
-            System.Threading.Monitor.TryEnter(_windowsExtrasGate, TimeSpan.FromSeconds(5), ref locked);
+            System.Threading.Monitor.TryEnter(_windowsExtrasGate, ExitLockTimeout, ref locked);
             if (!locked)
             {
                 AppLogger.Error("[Windows extras] exit cleanup skipped: an apply is still running.");
@@ -80,7 +84,9 @@ public partial class MainViewModel
             var backups = store.GetCurrent().Tuning.WindowsExtraRegistryBackups?.Select(b => b.Clone()).ToList();
             if (backups is not { Count: > 0 }) return;
             int restored = WindowsExtraSavers.Restore(WindowsExtraStore, backups);
-            store.Update(cfg => cfg.Tuning.WindowsExtraRegistryBackups = null);
+            store.Update(cfg => cfg.Tuning.WindowsExtraRegistryBackups = backups.Count > 0 ? backups : null);
+            if (backups.Count > 0)
+                AppLogger.Error($"[Windows extras] exit: {backups.Count} setting(s) could not be put back; trying again at the next start.");
             if (restored > 0) AppLogger.Log($"[Windows extras] exit: {restored} setting(s) put back.");
         }
         catch (Exception ex) { AppLogger.Error("[Windows extras] exit: " + ex.Message); }

@@ -254,7 +254,6 @@ public partial class DiagnosticsWindow : Window
         var modeStates = new (string Name, PreySense.Gpu.GpuModeState State)[]
         {
             ("Auto", vm.GpuCapabilities.Auto),
-            ("iGPU Only", vm.GpuCapabilities.IgpuOnly),
             ("Optimus", vm.GpuCapabilities.Optimus),
             ("Advanced Optimus", vm.GpuCapabilities.AdvancedOptimus),
             ("dGPU Only", vm.GpuCapabilities.DgpuOnly)

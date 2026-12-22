@@ -788,9 +788,6 @@
   <data name="dGPU_Only" xml:space="preserve">
     <value>केवल dGPU</value>
   </data>
-  <data name="iGPU_Only" xml:space="preserve">
-    <value>केवल iGPU</value>
-  </data>
   <data name="Remove_Slot" xml:space="preserve">
     <value>स्लॉट हटाएँ</value>
   </data>
@@ -1376,11 +1373,6 @@
   <data name="Fan_Speed_Decrease_Delay" xml:space="preserve">
     <value>पंखे की गति घटने में देरी</value>
   </data>
-  <data name="GpuMode_IgpuOnly_ConfirmMessage" xml:space="preserve">
-    <value>केवल iGPU पर स्विच करने से बिजली की खपत कम करने के लिए NVIDIA GPU अक्षम हो जाता है।
-
-आप स्वतः चुनकर इसे किसी भी समय फिर से सक्षम कर सकते हैं। रीस्टार्ट की आवश्यकता नहीं है।</value>
-  </data>
   <data name="Diag_Label_DdsMux" xml:space="preserve">
     <value>DDS / BIOS MUX</value>
   </data>
@@ -1690,12 +1682,6 @@
   
   <data name="GpuMode_ActiveAppsWarningNotice" xml:space="preserve">
     <value>निम्नलिखित अनुप्रयोग बाधित हो सकते हैं:</value>
-  </data>
-  <data name="GpuMode_IgpuOnly_ConfirmTitle" xml:space="preserve">
-    <value>केवल iGPU पर स्विच करें?</value>
-  </data>
-  <data name="Switch" xml:space="preserve">
-    <value>स्विच करें</value>
   </data>
   <data name="GpuMode_ActiveAppsWarningTitle" xml:space="preserve">
     <value>सक्रिय NVIDIA GPU अनुप्रयोग</value>

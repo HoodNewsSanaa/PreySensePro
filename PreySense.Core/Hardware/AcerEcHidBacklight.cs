@@ -93,7 +93,7 @@ public sealed class AcerEcHidBacklight : IDisposable
     {
         lock (_lock)
         {
-            var reply = Transact(BuildSetPayload(brightness, timeoutSeconds));
+            var reply = TransactWithRetry(() => Transact(BuildSetPayload(brightness, timeoutSeconds)));
             if (reply != null && IsAcknowledged(reply)) return true;
             if (reply != null)
                 AppLogger.Error($"EC HID keyboard backlight set failed: reply {Convert.ToHexString(reply, 0, 12)}.");
@@ -105,10 +105,28 @@ public sealed class AcerEcHidBacklight : IDisposable
     {
         lock (_lock)
         {
-            var reply = Transact(BuildGetPayload());
+            var reply = TransactWithRetry(() => Transact(BuildGetPayload()));
             status = default;
             return reply != null && TryParseStatus(reply, out status);
         }
+    }
+
+    private const int Attempts = 3;
+
+    /// <summary>
+    /// The channel is shared with Acer's own services, so a read can return the reply to someone else's command. The
+    /// command is then sent again (both are safe to repeat). An answer to this command, good or bad, is final.
+    /// </summary>
+    internal static byte[]? TransactWithRetry(Func<byte[]?> transact, Action<int>? wait = null)
+    {
+        byte[]? reply = null;
+        for (int attempt = 1; attempt <= Attempts; attempt++)
+        {
+            reply = transact();
+            if (reply is null || (reply.Length >= 4 && ReadUInt16(reply, 2) == Command)) return reply;
+            if (attempt < Attempts) (wait ?? Thread.Sleep)(attempt * 25);
+        }
+        return reply;
     }
 
     private byte[]? Transact(byte[] payload)

@@ -101,8 +101,8 @@ public static class BackgroundWakers
         return stopped;
     }
 
-    /// <summary>Starts its service again; the service brings its tray app back at the next sign-in.</summary>
-    public static void StartIntelGraphicsSoftware() => RtxGuard.StartServices([IntelGraphicsService]);
+    /// <summary>Starts its service again; the service brings its tray app back at the next sign-in. False: try again later.</summary>
+    public static bool StartIntelGraphicsSoftware() => RtxGuard.StartServices([IntelGraphicsService]).Count == 0;
 
     // ---- WebView2's DirectX 12 info collection ----
 

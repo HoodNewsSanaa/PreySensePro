@@ -69,14 +69,12 @@ public sealed record GpuModeCapabilities(
     bool IsSwitchInProgress,
     uint? DdsKmdResponse,
     GpuModeState Auto,
-    GpuModeState IgpuOnly,
     GpuModeState Optimus,
     GpuModeState AdvancedOptimus,
     GpuModeState DgpuOnly)
 {
     public bool HasAnySupportedMode =>
         Auto.Availability != GpuModeAvailability.Unsupported
-        || IgpuOnly.Availability != GpuModeAvailability.Unsupported
         || Optimus.Availability != GpuModeAvailability.Unsupported
         || AdvancedOptimus.Availability != GpuModeAvailability.Unsupported
         || DgpuOnly.Availability != GpuModeAvailability.Unsupported;
@@ -87,7 +85,7 @@ public sealed record GpuModeCapabilities(
         {
             if (IsPending) return "Detecting GPU capabilities";
             if (IsBiosDiscreteActive) return "BIOS MUX (dGPU Only)";
-            if (NvidiaDisplayDisabled == true) return "iGPU Only (NVIDIA display adapter disabled)";
+            if (NvidiaDisplayDisabled == true) return "NVIDIA GPU disabled in Windows";
             if (IsDdsSupported == true && IsBiosMuxSupported == true) return "NVIDIA DDS + BIOS MUX";
             if (IsDdsSupported == true) return "NVIDIA DDS (no BIOS MUX)";
             if (IsBiosMuxSupported == true)
@@ -113,9 +111,7 @@ public static class GpuModeCapabilityEvaluator
         DdsStatus? ddsStatus,
         bool? wasDdsSupported,
         bool? nvidiaDisplayDisabled,
-        bool hasDdsBlockers = false,
-        bool nvidiaAdapterPresent = false,
-        bool ddsInitializationMayRecover = false)
+        bool hasDdsBlockers = false)
     {
         bool? effectiveDdsSupported = ddsStatus?.IsSupported ?? (isDdsAvailable == false ? false : wasDdsSupported);
         uint? kmdResponse = ddsStatus?.KmdResponse;
@@ -132,9 +128,6 @@ public static class GpuModeCapabilityEvaluator
                 IsSwitchInProgress: isSwitchInProgress,
                 DdsKmdResponse: kmdResponse,
                 Auto: pending,
-                IgpuOnly: nvidiaDisplayDisabled.HasValue
-                    ? pending
-                    : new GpuModeState(GpuModeAvailability.Unsupported, "NVIDIA display adapter was not detected on this system."),
                 Optimus: pending,
                 AdvancedOptimus: pending,
                 DgpuOnly: pending);
@@ -158,7 +151,6 @@ public static class GpuModeCapabilityEvaluator
                 IsSwitchInProgress: isSwitchInProgress,
                 DdsKmdResponse: kmdResponse,
                 Auto: autoState,
-                IgpuOnly: biosMuxUnavailable,
                 Optimus: biosMuxUnavailable,
                 AdvancedOptimus: biosMuxUnavailable,
                 DgpuOnly: new GpuModeState(GpuModeAvailability.Supported));
@@ -171,7 +163,7 @@ public static class GpuModeCapabilityEvaluator
                 : new GpuModeState(GpuModeAvailability.Supported);
             var igpuActiveUnavailable = new GpuModeState(
                 GpuModeAvailability.Unavailable,
-                "Unavailable while iGPU Only is active. Switch to Auto first.");
+                "The NVIDIA GPU is disabled in Windows. Select Auto to enable it again.");
 
             return new GpuModeCapabilities(
                 IsPending: false,
@@ -182,7 +174,6 @@ public static class GpuModeCapabilityEvaluator
                 IsSwitchInProgress: isSwitchInProgress,
                 DdsKmdResponse: kmdResponse,
                 Auto: autoState,
-                IgpuOnly: autoState,
                 Optimus: igpuActiveUnavailable,
                 AdvancedOptimus: igpuActiveUnavailable,
                 DgpuOnly: isBiosMuxSupported == false
@@ -230,30 +221,6 @@ public static class GpuModeCapabilityEvaluator
             advOptimusState = new GpuModeState(GpuModeAvailability.Supported);
         }
 
-        GpuModeState igpuOnlyState;
-        if (isSwitchInProgress)
-        {
-            igpuOnlyState = new GpuModeState(GpuModeAvailability.Unavailable, "GPU mode switch in progress.");
-        }
-        else if (!nvidiaDisplayDisabled.HasValue && !nvidiaAdapterPresent)
-        {
-            igpuOnlyState = new GpuModeState(
-                GpuModeAvailability.Unsupported,
-                "Windows did not confirm a single NVIDIA display adapter.");
-        }
-        else if (wasDdsSupported != true &&
-                 (ddsStatus is { IsSupported: false, KmdResponse: 0 } ||
-                  (ddsStatus is null && isDdsAvailable == false && !ddsInitializationMayRecover)))
-        {
-            igpuOnlyState = new GpuModeState(
-                GpuModeAvailability.Unsupported,
-                "iGPU Only switching requires NVIDIA Advanced Optimus (DDS) support.");
-        }
-        else
-        {
-            igpuOnlyState = new GpuModeState(GpuModeAvailability.Supported);
-        }
-
         GpuModeState dgpuOnlyState;
         if (isBiosMuxSupported == false)
         {
@@ -299,7 +266,6 @@ public static class GpuModeCapabilityEvaluator
             IsSwitchInProgress: isSwitchInProgress,
             DdsKmdResponse: kmdResponse,
             Auto: autoModeState,
-            IgpuOnly: igpuOnlyState,
             Optimus: optimusState,
             AdvancedOptimus: advOptimusState,
             DgpuOnly: dgpuOnlyState);

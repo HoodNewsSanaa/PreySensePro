@@ -65,19 +65,19 @@ public class GpuDisplayStateTests
         Assert.IsFalse(PreySense.Helpers.DisplayManager.IsSameDisplayMode(current, candidate));
     }
     [TestMethod]
-    public void GpuTilesAlwaysUseFiveColumnsAndDisableUnsupportedModesInBiosDiscreteMode()
+    public void GpuTilesAlwaysUseFourColumnsAndDisableUnsupportedModesInBiosDiscreteMode()
     {
         var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
         vm.ActiveGpuMuxMode = 1;
         Assert.IsTrue(vm.ShowDdsGpuTiles);
-        Assert.AreEqual(5, vm.GpuModeTileColumns);
+        Assert.AreEqual(4, vm.GpuModeTileColumns);
         vm.ActiveGpuMuxMode = 2;
-        Assert.AreEqual(5, vm.GpuModeTileColumns);
+        Assert.AreEqual(4, vm.GpuModeTileColumns);
         vm.IsBiosDiscreteGpuActive = true;
         Assert.IsTrue(vm.ShowDdsGpuTiles);
         Assert.IsFalse(vm.IsOptimusTileEnabled);
         Assert.IsFalse(vm.IsAdvancedOptimusTileEnabled);
-        Assert.AreEqual(5, vm.GpuModeTileColumns);
+        Assert.AreEqual(4, vm.GpuModeTileColumns);
     }
 
     [TestMethod]
@@ -199,7 +199,7 @@ public class GpuDisplayStateTests
 
     [TestMethod]
     [DataRow(false, false, 1, "Optimus")]
-    [DataRow(false, true, 0, "iGPU Only")]
+    [DataRow(false, true, 0, "NVIDIA GPU disabled")]
     [DataRow(true, false, 0, "dGPU Only")]
     public async Task StartupDiscoveryReadsActualSleepingGpuSelectionAndRespectsDeviceState(
         bool biosDiscrete, bool disabled, int statusReads, string mode)
@@ -238,7 +238,6 @@ public class GpuDisplayStateTests
 
         Assert.AreEqual(2, hardware.StatusReads);
         Assert.IsTrue(vm.IsGpuOptimusActive);
-        Assert.IsTrue(vm.IsIgpuOnlyTileEnabled);
     }
 
     [TestMethod]
@@ -419,47 +418,15 @@ public class GpuDisplayStateTests
         return vm;
     }
 
-    [TestMethod]
-    [DoNotParallelize]
-    public async Task IgpuOnlyRoutesThroughOptimusBeforeDisablingAndAutoRestoresNvidia()
-    {
-        var hardware = new RecordingDds(new(true, true, DdsActiveMux.dGPU, 0, 0));
-        hardware.NvidiaDisabled = false;
-        var store = PreySense.Core.Configuration.ConfigurationService.Instance;
-        var original = store.GetCurrent();
-        try
-        {
-            var vm = CreateDdsViewModel(hardware);
-            vm.NvidiaDisplayDisabled = false;
-            Assert.IsTrue(vm.ShowIgpuOnlyTile);
-            Assert.AreEqual(5, vm.GpuModeTileColumns);
-
-            await vm.SetGpuMuxModeAsync("igpu");
-            Assert.IsTrue(vm.IsGpuIgpuOnlyActive);
-            Assert.IsTrue(vm.ShowDdsGpuTiles);
-            Assert.IsFalse(vm.IsOptimusTileEnabled);
-            Assert.IsFalse(vm.IsAdvancedOptimusTileEnabled);
-            Assert.AreEqual(5, vm.GpuModeTileColumns);
-            Assert.AreEqual("iGPU Only", vm.GpuMuxModeName);
-
-            await vm.SetGpuMuxModeAsync(1);
-            Assert.IsTrue(vm.IsGpuAutoActive);
-            Assert.IsFalse(hardware.NvidiaDisabled ?? true);
-            CollectionAssert.AreEqual(new[] { "Optimus", "Disable", "Enable", "Automatic" }, hardware.Changes);
-        }
-        finally { store.Save(original); }
-    }
-
     private sealed class RecordingDds(DdsStatus status) : MockHardwareService, IHardwareService
     {
         public int Requests, StatusReads, SupportReads, AdapterRefreshes;
         public bool? NvidiaDisabled;
         public List<string> Changes { get; } = new();
         public bool? ReadNvidiaDisplayDisabled() => NvidiaDisabled;
-        public bool SetNvidiaDisplayEnabled(bool enabled)
+        public bool EnableNvidiaDisplay()
         {
-            Changes.Add(enabled ? "Enable" : "Disable");
-            NvidiaDisabled = !enabled;
+            NvidiaDisabled = false;
             return true;
         }
         public new DdsStatus? GetDdsStatus() { StatusReads++; return status; }
@@ -487,7 +454,7 @@ public class GpuDisplayStateTests
 
     [TestMethod]
     [DoNotParallelize]
-    public async Task IgpuOnlyToAuto_WaitsForDelayedDdsAndAdapterReadiness_EvenWithBiosMux()
+    public async Task DisabledNvidiaToAuto_WaitsForDelayedDdsAndAdapterReadiness_EvenWithBiosMux()
     {
         var hardware = new DelayedRestoreDds(
             nullStatusReadsBeforeReady: 2,
@@ -522,7 +489,7 @@ public class GpuDisplayStateTests
 
     [TestMethod]
     [DoNotParallelize]
-    public async Task IgpuOnlyToAuto_BackgroundReconciliationRecoversTelemetryAndDdsAfterInitialTimeout()
+    public async Task DisabledNvidiaToAuto_BackgroundReconciliationRecoversTelemetryAndDdsAfterInitialTimeout()
     {
         var hardware = new DelayedRestoreDds(
             nullStatusReadsBeforeReady: 3,
@@ -581,7 +548,7 @@ public class GpuDisplayStateTests
 
     [TestMethod]
     [DoNotParallelize]
-    public async Task IgpuOnlyToAuto_ReportsActualFailureWhenDdsNeverRecovers()
+    public async Task DisabledNvidiaToAuto_ReportsActualFailureWhenDdsNeverRecovers()
     {
         var hardware = new DelayedRestoreDds(
             nullStatusReadsBeforeReady: 100,
@@ -593,7 +560,7 @@ public class GpuDisplayStateTests
         try
         {
             var vm = CreateDdsViewModel(hardware);
-            // Seed prior DDS support as happens before entering iGPU Only.
+            // Seed prior DDS support as happens before the GPU was disabled.
             typeof(MainViewModel).GetField("_wasDdsSupported", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .SetValue(vm, true);
             vm.NvidiaRestorePollMaxAttempts = 1;
@@ -630,9 +597,9 @@ public class GpuDisplayStateTests
 
         public new int? GetGpuMuxMode() => biosMuxMode;
         public bool? ReadNvidiaDisplayDisabled() => NvidiaDisabled;
-        public bool SetNvidiaDisplayEnabled(bool enabled)
+        public bool EnableNvidiaDisplay()
         {
-            NvidiaDisabled = !enabled;
+            NvidiaDisabled = false;
             return true;
         }
         public new DdsStatus? GetDdsStatus()
@@ -657,49 +624,6 @@ public class GpuDisplayStateTests
                 mode == DdsDisplayMode.NvidiaGpuOnly ? DdsActiveMux.dGPU : DdsActiveMux.Optimus, 0, 0);
             return (true, "applied");
         }
-    }
-
-    [TestMethod]
-    [DoNotParallelize]
-    public async Task IgpuOnly_ReleasesHardwareGateDuringConfirmationAndRevalidatesStateAfter()
-    {
-        var hardware = new BlockerDuringConfirmationDds(new(true, true, DdsActiveMux.dGPU, 0, 0));
-        var vm = CreateDdsViewModel(hardware);
-        vm.NvidiaDisplayDisabled = false;
-        bool gateAvailableDuringDialog = false;
-
-        vm.GpuChangeRequestConfirmer = _ =>
-        {
-            using var telemetryLease = HardwareOperationGate.TryEnterTelemetry();
-            gateAvailableDuringDialog = telemetryLease != null;
-            // Simulate NVIDIA becoming disabled or unavailable while the user is reading the prompt.
-            hardware.NvidiaDisabled = true;
-            return true;
-        };
-
-        await vm.SetGpuMuxModeAsync("igpu");
-
-        Assert.IsTrue(gateAvailableDuringDialog, "HardwareOperationGate must be released while confirmation dialog is open.");
-        Assert.IsTrue(vm.IsGpuIgpuOnlyActive);
-        Assert.IsEmpty(hardware.Changes, "Re-validation after confirmation must abort before switching or disabling NVIDIA.");
-        Assert.AreEqual("iGPU Only is already active.", vm.DiagnosticMessage);
-    }
-
-    [TestMethod]
-    [DoNotParallelize]
-    public async Task IgpuOnly_CancellationLeavesStateConsistentWithoutDisablingNvidia()
-    {
-        var hardware = new BlockerDuringConfirmationDds(new(true, true, DdsActiveMux.dGPU, 0, 0));
-        var vm = CreateDdsViewModel(hardware);
-        vm.NvidiaDisplayDisabled = false;
-        vm.GpuChangeRequestConfirmer = _ => false;
-
-        await vm.SetGpuMuxModeAsync("igpu");
-
-        Assert.IsFalse(vm.IsGpuIgpuOnlyActive);
-        Assert.IsFalse(hardware.NvidiaDisabled ?? true);
-        Assert.IsEmpty(hardware.Changes);
-        Assert.IsFalse(vm.IsBusy);
     }
 
     [TestMethod]
@@ -740,29 +664,6 @@ public class GpuDisplayStateTests
         public new bool IsNvidiaGpuAwake() { WakeChecks++; return false; }
         public new bool IsDdsAvailable { get { SupportChecks++; return true; } }
         public new DdsStatus? GetDdsStatus() { StatusReads++; return new(true, false, DdsActiveMux.Optimus, 0, 0); }
-    }
-
-    private sealed class BlockerDuringConfirmationDds(DdsStatus status) : MockHardwareService, IHardwareService
-    {
-        public bool? NvidiaDisabled = false;
-        public bool Blockers = false;
-        public List<string> Changes { get; } = new();
-        public bool? ReadNvidiaDisplayDisabled() => NvidiaDisabled;
-        public bool SetNvidiaDisplayEnabled(bool enabled)
-        {
-            Changes.Add(enabled ? "Enable" : "Disable");
-            NvidiaDisabled = !enabled;
-            return true;
-        }
-        public new DdsStatus? GetDdsStatus() => status;
-        public new bool HasDdsBlockers() => Blockers;
-        public new (bool Success, string Message) SetDdsMode(DdsDisplayMode mode)
-        {
-            Changes.Add(mode.ToString());
-            status = new(true, mode == DdsDisplayMode.Automatic,
-                mode == DdsDisplayMode.NvidiaGpuOnly ? DdsActiveMux.dGPU : DdsActiveMux.Optimus, 0, 0);
-            return (true, "applied");
-        }
     }
 
 }

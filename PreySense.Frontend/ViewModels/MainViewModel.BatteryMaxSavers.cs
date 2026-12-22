@@ -156,8 +156,8 @@ public partial class MainViewModel
         }
         if (tuning.BatteryMaxStoppedIntelGraphics)
         {
-            BackgroundWakers.StartIntelGraphicsSoftware();
-            TuningStore.Update(cfg => cfg.Tuning.BatteryMaxStoppedIntelGraphics = false);
+            if (BackgroundWakers.StartIntelGraphicsSoftware())
+                TuningStore.Update(cfg => cfg.Tuning.BatteryMaxStoppedIntelGraphics = false);
         }
         if (tuning.BatteryMaxWebView2FlagSet)
         {
@@ -199,10 +199,14 @@ public partial class MainViewModel
 
     private void RestoreBatteryMaxSaversForExit()
     {
+        bool locked = false;
         try
         {
-            lock (_batteryMaxSaversGate) RestoreBatteryMaxSavers(waitForBluetooth: false);
+            System.Threading.Monitor.TryEnter(_batteryMaxSaversGate, ExitLockTimeout, ref locked);
+            if (locked) RestoreBatteryMaxSavers(waitForBluetooth: false);
+            else AppLogger.Error("[Battery Max] exit cleanup skipped: a change is still running.");
         }
         catch (Exception ex) { AppLogger.Error("[Battery Max] savers at exit: " + ex.Message); }
+        finally { if (locked) System.Threading.Monitor.Exit(_batteryMaxSaversGate); }
     }
 }

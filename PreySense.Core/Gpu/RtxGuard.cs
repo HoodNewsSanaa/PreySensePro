@@ -115,20 +115,9 @@ public static class RtxGuard
         }
     }
 
-    public static void StartServices(IEnumerable<string> names)
-    {
-        foreach (string name in names)
-        {
-            try
-            {
-                using var sc = new ServiceController(name);
-                if (sc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending) continue;
-                sc.Start();
-                AppLogger.Log($"[RTX Guard] Started {name} again.");
-            }
-            catch (Exception ex) { AppLogger.Error($"[RTX Guard] Could not start {name}: {ex.Message}"); }
-        }
-    }
+    /// <summary>Asks Windows to start the given services again; returns the ones to try again later.</summary>
+    public static List<string> StartServices(IEnumerable<string> names) =>
+        PreySense.Core.Services.ServiceRestart.Start(names, "[RTX Guard]");
 
     // ---- Windows per-app graphics preference (Settings → System → Display → Graphics) ----
 

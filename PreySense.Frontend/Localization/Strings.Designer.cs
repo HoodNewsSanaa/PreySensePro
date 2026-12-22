@@ -402,8 +402,6 @@ public static class Strings
     public static string Glitch_Storm => Get(nameof(Glitch_Storm));
     public static string GpuMode_ActiveAppsWarningNotice => Get(nameof(GpuMode_ActiveAppsWarningNotice));
     public static string GpuMode_ActiveAppsWarningTitle => Get(nameof(GpuMode_ActiveAppsWarningTitle));
-    public static string GpuMode_IgpuOnly_ConfirmMessage => Get(nameof(GpuMode_IgpuOnly_ConfirmMessage));
-    public static string GpuMode_IgpuOnly_ConfirmTitle => Get(nameof(GpuMode_IgpuOnly_ConfirmTitle));
     public static string Graphite => Get(nameof(Graphite));
     public static string Grey => Get(nameof(Grey));
     public static string Gruvbox => Get(nameof(Gruvbox));
@@ -689,7 +687,6 @@ public static class Strings
     public static string Sunset_Orange => Get(nameof(Sunset_Orange));
     public static string Supported_Performance_Modes => Get(nameof(Supported_Performance_Modes));
     public static string Sustained_Long_Power_PL1 => Get(nameof(Sustained_Long_Power_PL1));
-    public static string Switch => Get(nameof(Switch));
     public static string Sync_All_LEDs => Get(nameof(Sync_All_LEDs));
     public static string Sync_All_Zones => Get(nameof(Sync_All_Zones));
     public static string Sync_With_Keyboard => Get(nameof(Sync_With_Keyboard));
@@ -793,5 +790,4 @@ public static class Strings
     public static string Zone_Keyboard => Get(nameof(Zone_Keyboard));
     public static string Zoom => Get(nameof(Zoom));
     public static string dGPU_Only => Get(nameof(dGPU_Only));
-    public static string iGPU_Only => Get(nameof(iGPU_Only));
 }

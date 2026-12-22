@@ -353,6 +353,22 @@ namespace PreySense.Frontend
             Core.Services.TemperatureDisplay.SetPreference(e.Snapshot.General.TemperatureUnit);
         }
 
+        /// <summary>
+        /// Windows waits for this call at shutdown and sign-out, but may end the process as soon as it returns: WPF only
+        /// queues its normal exit. So the cleanup runs here; <see cref="OnExit"/> finds it done if it still gets to run.
+        /// </summary>
+        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+        {
+            base.OnSessionEnding(e);
+            if (e.Cancel || _diagnosticOnly || _exiting) return;
+            _exiting = true;
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            try { (MainWindow as MainWindow)?.DisposeForSessionEnd(); }
+            catch (Exception ex) { AppLogger.Error($"Cleanup at the end of the Windows session failed: {ex}"); }
+            AppLogger.Info($"Windows session ending ({e.ReasonSessionEnding}): cleanup took {elapsed.ElapsedMilliseconds} ms.");
+            AppLogger.Flush(TimeSpan.FromMilliseconds(500));
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
             if (_diagnosticOnly)

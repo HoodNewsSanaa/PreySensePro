@@ -47,6 +47,31 @@ public class AcerEcHidBacklightTests
     }
 
     [TestMethod]
+    public void ReplyToAnotherCommandIsRetriedButOwnAnswerIsFinal()
+    {
+        var foreign = Hex("00 E0 00 00 00 FF 00 06 FF FF FF FF"); // seen on PHN16S-71
+        var ours = Hex("00 E0 0A 00 FF FF");
+        var refused = Hex("01 E0 0A 00 FF FF");
+        int calls = 0, waits = 0;
+
+        Assert.AreSame(ours, AcerEcHidBacklight.TransactWithRetry(() => ++calls < 3 ? foreign : ours, _ => waits++));
+        Assert.AreEqual(3, calls);
+        Assert.AreEqual(2, waits);
+
+        calls = 0;
+        Assert.AreSame(foreign, AcerEcHidBacklight.TransactWithRetry(() => { calls++; return foreign; }, _ => { }));
+        Assert.AreEqual(3, calls, "Gives up after three tries.");
+
+        calls = 0;
+        Assert.AreSame(refused, AcerEcHidBacklight.TransactWithRetry(() => { calls++; return refused; }, _ => { }));
+        Assert.AreEqual(1, calls);
+
+        calls = 0;
+        Assert.IsNull(AcerEcHidBacklight.TransactWithRetry(() => { calls++; return null; }, _ => { }));
+        Assert.AreEqual(1, calls, "A failed write or read has its own back-off.");
+    }
+
+    [TestMethod]
     public void SetReplyIsAcknowledgedEvenThoughDataBytesAreFilled()
     {
         var reply = Hex("00 E0 0A 00 FF FF FF FF FF FF FF FF FF FF");

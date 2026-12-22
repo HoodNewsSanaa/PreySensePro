@@ -788,9 +788,6 @@
   <data name="dGPU_Only" xml:space="preserve">
     <value>仅独显</value>
   </data>
-  <data name="iGPU_Only" xml:space="preserve">
-    <value>仅核显</value>
-  </data>
   <data name="Remove_Slot" xml:space="preserve">
     <value>移除栏</value>
   </data>
@@ -1376,11 +1373,6 @@
   <data name="Fan_Speed_Decrease_Delay" xml:space="preserve">
     <value>降速延迟</value>
   </data>
-  <data name="GpuMode_IgpuOnly_ConfirmMessage" xml:space="preserve">
-    <value>切换到仅核显会禁用 NVIDIA GPU 以降低功耗。
-
-您可以随时选择自动重新启用。无需重启。</value>
-  </data>
   <data name="Diag_Label_DdsMux" xml:space="preserve">
     <value>DDS / BIOS MUX</value>
   </data>
@@ -1690,12 +1682,6 @@
   
   <data name="GpuMode_ActiveAppsWarningNotice" xml:space="preserve">
     <value>以下应用可能会被中断：</value>
-  </data>
-  <data name="GpuMode_IgpuOnly_ConfirmTitle" xml:space="preserve">
-    <value>切换到仅核显？</value>
-  </data>
-  <data name="Switch" xml:space="preserve">
-    <value>切换</value>
   </data>
   <data name="GpuMode_ActiveAppsWarningTitle" xml:space="preserve">
     <value>正在使用 NVIDIA GPU 的应用</value>

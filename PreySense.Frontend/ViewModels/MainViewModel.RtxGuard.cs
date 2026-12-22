@@ -288,8 +288,8 @@ public partial class MainViewModel
         var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList() ?? new List<string>();
         if (services.Count > 0)
         {
-            RtxGuard.StartServices(services);
-            TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = null);
+            var failed = RtxGuard.StartServices(services); // stays recorded: tried again at the next mode change or start
+            TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = failed.Count > 0 ? failed : null);
         }
         try { RestoreNvidiaAudioForGuard(); }
         catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
@@ -369,7 +369,7 @@ public partial class MainViewModel
         bool locked = false;
         try
         {
-            Monitor.TryEnter(_rtxGuardGate, TimeSpan.FromSeconds(5), ref locked);
+            Monitor.TryEnter(_rtxGuardGate, ExitLockTimeout, ref locked);
             if (!locked)
             {
                 // Never mutate/restore guard state concurrently with a running apply: the persisted ownership
@@ -385,8 +385,8 @@ public partial class MainViewModel
             var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList();
             if (services is { Count: > 0 })
             {
-                RtxGuard.StartServices(services); // Start() only sends the request: quick
-                TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = null);
+                var failed = RtxGuard.StartServices(services); // Start() only sends the request: quick
+                TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = failed.Count > 0 ? failed : null);
             }
             RestoreNvidiaAudioForGuard();
             _highPerformanceOverridden = false;

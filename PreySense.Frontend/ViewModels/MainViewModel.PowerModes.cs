@@ -512,7 +512,7 @@ namespace PreySense.Frontend.ViewModels
             CancelPendingModeSwitch();
             try
             {
-                if (!_modeSwitchShutdownPrepared && _modeSwitchGate.Wait(TimeSpan.FromSeconds(3)))
+                if (!_modeSwitchShutdownPrepared && _modeSwitchGate.Wait(TimeSpan.FromSeconds(_sessionEnding ? 1 : 3)))
                     _modeSwitchGate.Release();
             }
             catch (ObjectDisposedException) { }

@@ -788,9 +788,6 @@
   <data name="dGPU_Only" xml:space="preserve">
     <value>dGPU Only</value>
   </data>
-  <data name="iGPU_Only" xml:space="preserve">
-    <value>iGPU Only</value>
-  </data>
   <data name="Remove_Slot" xml:space="preserve">
     <value>Remove Slot</value>
   </data>
@@ -1376,22 +1373,11 @@
   <data name="Fan_Speed_Decrease_Delay" xml:space="preserve">
     <value>Fan Speed Decrease Delay</value>
   </data>
-  <data name="GpuMode_IgpuOnly_ConfirmTitle" xml:space="preserve">
-    <value>Switch to iGPU Only?</value>
-  </data>
-  <data name="GpuMode_IgpuOnly_ConfirmMessage" xml:space="preserve">
-    <value>Switching to iGPU Only disables the NVIDIA GPU to reduce power consumption.
-
-You can re-enable it at any time by selecting Auto. No restart is required.</value>
-  </data>
   <data name="GpuMode_ActiveAppsWarningTitle" xml:space="preserve">
     <value>Active NVIDIA GPU Applications</value>
   </data>
   <data name="GpuMode_ActiveAppsWarningNotice" xml:space="preserve">
     <value>The following applications may be interrupted:</value>
-  </data>
-  <data name="Switch" xml:space="preserve">
-    <value>Switch</value>
   </data>
   <data name="Diag_Label_DdsMux" xml:space="preserve">
     <value>DDS / BIOS MUX</value>

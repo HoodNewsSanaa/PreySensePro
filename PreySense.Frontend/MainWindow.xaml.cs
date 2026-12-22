@@ -220,6 +220,16 @@ namespace PreySense.Frontend
             _predatorSingleTapTimer.Start();
         });
 
+        /// <summary>Windows is shutting down or signing out: cleans up now, with the most important step first.</summary>
+        internal void DisposeForSessionEnd()
+        {
+            if (_sessionResourcesDisposed) return;
+            _isExplicitExit = true; // the window now closes instead of hiding
+            if (DataContext is MainViewModel vm)
+                vm.BeginSessionEnd();
+            DisposeSessionResources();
+        }
+
         internal void DisposeSessionResources()
         {
             if (_sessionResourcesDisposed) return;

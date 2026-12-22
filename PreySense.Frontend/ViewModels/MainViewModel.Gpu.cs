@@ -67,17 +67,14 @@ namespace PreySense.Frontend.ViewModels
         [NotifyPropertyChangedFor(nameof(IsGpuAdvancedOptimusActive))]
         [NotifyPropertyChangedFor(nameof(ShowAutoTile))]
         [NotifyPropertyChangedFor(nameof(ShowDdsGpuTiles))]
-        [NotifyPropertyChangedFor(nameof(ShowIgpuOnlyTile))]
         [NotifyPropertyChangedFor(nameof(ShowBiosDiscreteGpuTile))]
         [NotifyPropertyChangedFor(nameof(ShowGpuModeSection))]
         [NotifyPropertyChangedFor(nameof(GpuCapabilities))]
         [NotifyPropertyChangedFor(nameof(IsAutoTileEnabled))]
-        [NotifyPropertyChangedFor(nameof(IsIgpuOnlyTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsOptimusTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsAdvancedOptimusTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsBiosDiscreteTileEnabled))]
         [NotifyPropertyChangedFor(nameof(AutoTileTooltip))]
-        [NotifyPropertyChangedFor(nameof(IgpuOnlyTileTooltip))]
         [NotifyPropertyChangedFor(nameof(OptimusTileTooltip))]
         [NotifyPropertyChangedFor(nameof(AdvancedOptimusTileTooltip))]
         [NotifyPropertyChangedFor(nameof(BiosDiscreteTileTooltip))]
@@ -85,7 +82,6 @@ namespace PreySense.Frontend.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(ShowAutoTile))]
-        [NotifyPropertyChangedFor(nameof(ShowIgpuOnlyTile))]
         [NotifyPropertyChangedFor(nameof(ShowDdsGpuTiles))]
         [NotifyPropertyChangedFor(nameof(ShowBiosDiscreteGpuTile))]
         [NotifyPropertyChangedFor(nameof(ShowGpuModeSection))]
@@ -93,12 +89,10 @@ namespace PreySense.Frontend.ViewModels
         [NotifyPropertyChangedFor(nameof(GpuModeTileColumns))]
         [NotifyPropertyChangedFor(nameof(GpuCapabilities))]
         [NotifyPropertyChangedFor(nameof(IsAutoTileEnabled))]
-        [NotifyPropertyChangedFor(nameof(IsIgpuOnlyTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsOptimusTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsAdvancedOptimusTileEnabled))]
         [NotifyPropertyChangedFor(nameof(IsBiosDiscreteTileEnabled))]
         [NotifyPropertyChangedFor(nameof(AutoTileTooltip))]
-        [NotifyPropertyChangedFor(nameof(IgpuOnlyTileTooltip))]
         [NotifyPropertyChangedFor(nameof(OptimusTileTooltip))]
         [NotifyPropertyChangedFor(nameof(AdvancedOptimusTileTooltip))]
         [NotifyPropertyChangedFor(nameof(BiosDiscreteTileTooltip))]
@@ -114,30 +108,26 @@ namespace PreySense.Frontend.ViewModels
             isDdsAvailable: _isDdsAvailable,
             ddsStatus: _lastDdsStatus,
             wasDdsSupported: _wasDdsSupported,
-            nvidiaDisplayDisabled: NvidiaDisplayDisabled,
-            nvidiaAdapterPresent: Volatile.Read(ref _nvidiaAdapterPresent),
-            ddsInitializationMayRecover: Volatile.Read(ref _ddsInitializationMayRecover));
+            nvidiaDisplayDisabled: NvidiaDisplayDisabled);
 
         public bool IsGpuDetectionPending => _isGpuDetectionPending;
         public bool? IsDdsHardwareSupported => GpuCapabilities.IsDdsSupported;
         public bool? IsBiosMuxHardwareSupported => GpuCapabilities.IsBiosMuxSupported;
+        /// <summary>The NVIDIA GPU is disabled in Windows (Device Manager or another tool; PreySense never does it). Auto enables it again.</summary>
         public bool IsGpuIgpuOnlyActive => NvidiaDisplayDisabled == true;
         public bool ShowAutoTile => true;
-        public bool ShowIgpuOnlyTile => true;
         public bool ShowDdsGpuTiles => true;
         public bool ShowBiosDiscreteGpuTile => true;
         public bool ShowGpuModeSection => true;
         public bool IsAutoTileEnabled => GpuCapabilities.Auto.IsEnabled;
-        public bool IsIgpuOnlyTileEnabled => GpuCapabilities.IgpuOnly.IsEnabled;
         public bool IsOptimusTileEnabled => GpuCapabilities.Optimus.IsEnabled;
         public bool IsAdvancedOptimusTileEnabled => GpuCapabilities.AdvancedOptimus.IsEnabled;
         public bool IsBiosDiscreteTileEnabled => GpuCapabilities.DgpuOnly.IsEnabled;
         public string? AutoTileTooltip => GpuCapabilities.Auto.Reason;
-        public string? IgpuOnlyTileTooltip => GpuCapabilities.IgpuOnly.Reason;
         public string? OptimusTileTooltip => GpuCapabilities.Optimus.Reason;
         public string? AdvancedOptimusTileTooltip => GpuCapabilities.AdvancedOptimus.Reason;
         public string? BiosDiscreteTileTooltip => GpuCapabilities.DgpuOnly.Reason;
-        public int GpuModeTileColumns => 5;
+        public int GpuModeTileColumns => 4;
 
         // GPU selection flags (0=Optimus, 1=Automatic, 2=NVIDIA Only)
         public bool IsGpuEnduranceActive => !IsBiosDiscreteGpuActive && ActiveGpuMuxMode == 0;
@@ -431,18 +421,15 @@ namespace PreySense.Frontend.ViewModels
             OnPropertyChanged(nameof(IsDdsHardwareSupported));
             OnPropertyChanged(nameof(IsBiosMuxHardwareSupported));
             OnPropertyChanged(nameof(ShowAutoTile));
-            OnPropertyChanged(nameof(ShowIgpuOnlyTile));
             OnPropertyChanged(nameof(ShowDdsGpuTiles));
             OnPropertyChanged(nameof(ShowBiosDiscreteGpuTile));
             OnPropertyChanged(nameof(ShowGpuModeSection));
             OnPropertyChanged(nameof(GpuModeTileColumns));
             OnPropertyChanged(nameof(IsAutoTileEnabled));
-            OnPropertyChanged(nameof(IsIgpuOnlyTileEnabled));
             OnPropertyChanged(nameof(IsOptimusTileEnabled));
             OnPropertyChanged(nameof(IsAdvancedOptimusTileEnabled));
             OnPropertyChanged(nameof(IsBiosDiscreteTileEnabled));
             OnPropertyChanged(nameof(AutoTileTooltip));
-            OnPropertyChanged(nameof(IgpuOnlyTileTooltip));
             OnPropertyChanged(nameof(OptimusTileTooltip));
             OnPropertyChanged(nameof(AdvancedOptimusTileTooltip));
             OnPropertyChanged(nameof(BiosDiscreteTileTooltip));
@@ -479,7 +466,7 @@ namespace PreySense.Frontend.ViewModels
                 _ when _firmwareGpuMuxMode == AcerWmi.GpuMux.Automatic && IsDdsUnsupported(status) && !IsGpuIgpuOnlyActive => 1,
                 _ => -1
             };
-            GpuMuxModeName = IsGpuIgpuOnlyActive ? "iGPU Only" : GetGpuModeName(ActiveGpuMuxMode);
+            GpuMuxModeName = IsGpuIgpuOnlyActive ? "NVIDIA GPU disabled" : GetGpuModeName(ActiveGpuMuxMode);
         }
 
         private static string GetGpuModeName(int mode) => mode switch
@@ -505,12 +492,6 @@ namespace PreySense.Frontend.ViewModels
         [RelayCommand]
         public async Task SetGpuMuxModeAsync(object? muxParam)
         {
-            if (muxParam is string mode && mode == "igpu")
-            {
-                await RevertInternalRefreshRatePreviewAsync();
-                await ApplyIgpuOnlyAsync();
-                return;
-            }
             int muxVal = muxParam switch
             {
                 int i => i,
@@ -587,7 +568,7 @@ namespace PreySense.Frontend.ViewModels
             bool restoringNvidia = IsGpuIgpuOnlyActive || await Task.Run(_hw.ReadNvidiaDisplayDisabled) == true;
             if (restoringNvidia)
             {
-                if (!await Task.Run(() => _hw.SetNvidiaDisplayEnabled(true)) ||
+                if (!await Task.Run(() => _hw.EnableNvidiaDisplay()) ||
                     !await WaitForNvidiaDisplayStateAsync(disabled: false))
                 {
                     DiagnosticMessage = "Windows did not confirm re-enabling the NVIDIA GPU.";
@@ -891,120 +872,6 @@ namespace PreySense.Frontend.ViewModels
                 " • Hardware Display MUX");
         }
 
-        private async Task ApplyIgpuOnlyAsync()
-        {
-            if (!IsIgpuOnlyTileEnabled)
-            {
-                DiagnosticMessage = IgpuOnlyTileTooltip ?? "iGPU Only is unavailable.";
-                return;
-            }
-            if (IsGpuIgpuOnlyActive ||
-                System.Threading.Interlocked.CompareExchange(ref _gpuSwitchInProgress, 1, 0) != 0)
-                return;
-
-            System.Threading.Interlocked.Increment(ref _gpuDisplayRevision);
-            IsBusy = true;
-            NotifyGpuCapabilitiesChanged();
-            bool resumedNvidiaServices = false;
-            try
-            {
-                if (_hw is ProductionHardwareService)
-                    resumedNvidiaServices = await Task.Run(ResumeNvidiaServicesForSwitch);
-                (bool biosDiscrete, DdsStatus? dds, bool? nvidiaDisabled) current;
-                GpuProcessSnapshot? processSnapshot = null;
-                using (await HardwareOperationGate.EnterDisplaySwitchAsync())
-                {
-                    current = await Task.Run(() => ReadGpuDisplayState(passive: false));
-                    if (GetIgpuSwitchBlockReason(current) is { } reason)
-                    {
-                        ApplyGpuDisplayState(current.biosDiscrete, current.dds, current.nvidiaDisabled);
-                        DiagnosticMessage = reason;
-                        return;
-                    }
-                    if (_hw is ProductionHardwareService || GpuChangeRequestConfirmer is not null)
-                    {
-                        processSnapshot = await Task.Run(DetectActiveNvidiaGpuProcesses);
-                    }
-                }
-
-                if (processSnapshot is not null)
-                {
-                    var request = BuildGpuChangeConfirmationRequest(
-                        LocalizeOrFallback("GpuMode_IgpuOnly_ConfirmMessage",
-                            "Switching to iGPU Only disables the NVIDIA GPU to reduce power consumption.\n\nYou can re-enable it at any time by selecting Auto. No restart is required."),
-                        LocalizationService.WindowTitle("GpuMode_IgpuOnly_ConfirmTitle"),
-                        LocalizationService.WindowSubtitle("GpuMode_IgpuOnly_ConfirmTitle"),
-                        LocalizeOrFallback("Switch", "Switch"),
-                        processSnapshot);
-                    if (!ConfirmGpuChange(request))
-                        return;
-                }
-
-                using var hardwareLease = await HardwareOperationGate.EnterDisplaySwitchAsync();
-
-                current = await Task.Run(() => ReadGpuDisplayState(passive: false));
-                if (GetIgpuSwitchBlockReason(current) is { } validationFailure)
-                {
-                    ApplyGpuDisplayState(current.biosDiscrete, current.dds, current.nvidiaDisabled);
-                    DiagnosticMessage = validationFailure;
-                    return;
-                }
-
-                if (System.Windows.Application.Current is App app &&
-                    ReferenceEquals(_dispatcher, app.Dispatcher) &&
-                    !_dispatcher.HasShutdownStarted)
-                {
-                    await _dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
-                }
-                if (current.dds?.Selects(DdsDisplayMode.Optimus) != true)
-                {
-                    var (success, message, confirmed, _) = await SwitchDdsAndConfirmAsync(DdsDisplayMode.Optimus, 20, 250);
-                    if (!success)
-                    {
-                        DiagnosticMessage = $"Could not route the display through Optimus: {message}";
-                        return;
-                    }
-                    ApplyDdsStatus(confirmed);
-                    if (confirmed?.Matches(DdsDisplayMode.Optimus) != true)
-                    {
-                        DiagnosticMessage = "Optimus routing was not confirmed. The NVIDIA GPU remains enabled.";
-                        return;
-                    }
-                }
-                if (_hw is ProductionHardwareService && !await Task.Run(DisplayManager.CanDisableNvidiaDisplayAdapter))
-                {
-                    DiagnosticMessage = "Windows has not confirmed that the display can run without NVIDIA. Disconnect displays driven by NVIDIA and try again.";
-                    return;
-                }
-                if (_hw is ProductionHardwareService)
-                    await Task.Run(ReleaseNativeGpuResources);
-                if (!await Task.Run(() => _hw.SetNvidiaDisplayEnabled(false)) ||
-                    !await WaitForNvidiaDisplayStateAsync(disabled: true))
-                {
-                    DiagnosticMessage = "Windows did not confirm disabling the NVIDIA GPU.";
-                    return;
-                }
-                ApplyGpuDisplayState(false, null, true);
-                DiagnosticMessage = "GPU mode set to iGPU Only.";
-                var display = await Task.Run(() => ReadPostSwitchDisplaySnapshot());
-                if (!_disposed)
-                    ApplyPostSwitchDisplaySnapshot(display);
-            }
-            catch (Exception ex) { DiagnosticMessage = $"GPU mode error: {ex.Message}"; }
-            finally
-            {
-                if (_hw is ProductionHardwareService)
-                {
-                    PauseNvidiaServicesAfterSwitch(resumedNvidiaServices);
-                    try { NvidiaDdsService.Instance.Dispose(); }
-                    catch { }
-                }
-                IsBusy = false;
-                CompleteGpuSwitchAndFlushPendingDisplayRefresh();
-                NotifyGpuCapabilitiesChanged();
-            }
-        }
-
         private void CompleteGpuSwitchAndFlushPendingDisplayRefresh()
         {
             lock (_displaySettingsDebounceLock ?? this)
@@ -1016,28 +883,6 @@ namespace PreySense.Frontend.ViewModels
                 if (!_disposed)
                     TriggerDisplayStateRefresh(150);
             }
-        }
-
-        private string? GetIgpuSwitchBlockReason((bool biosDiscrete, DdsStatus? dds, bool? nvidiaDisabled) state)
-        {
-            if (state.biosDiscrete) return "Switch out of firmware dGPU Only before selecting iGPU Only.";
-            if (state.nvidiaDisabled == true) return "iGPU Only is already active.";
-            if (!state.nvidiaDisabled.HasValue)
-                return Volatile.Read(ref _nvidiaAdapterPresent)
-                    ? "Windows detected NVIDIA but could not confirm its device state."
-                    : "Windows did not confirm a single NVIDIA display adapter.";
-            if (state.dds is { IsSupported: true, KmdResponse: not 0 } failed)
-                return $"NVIDIA Advanced Optimus is temporarily unavailable (driver status {failed.KmdResponse}).";
-            if (state.dds is { IsSupported: false }) return "The NVIDIA driver does not report Advanced Optimus support.";
-            return HasKnownDdsSelection(state.dds) ? null : "NVIDIA Advanced Optimus display routing could not be verified.";
-        }
-
-        private void ReleaseNativeGpuResources()
-        {
-            if (_hw is not ProductionHardwareService prod) return;
-            // The caller holds the hardware gate while NVIDIA sessions are released.
-            try { prod.ReleaseGpuResources(); }
-            finally { NvidiaDdsService.Instance.Dispose(); }
         }
 
         private async Task<bool> WaitForNvidiaDisplayStateAsync(bool disabled)

@@ -788,9 +788,6 @@
   <data name="dGPU_Only" xml:space="preserve">
     <value>Yalnızca dGPU</value>
   </data>
-  <data name="iGPU_Only" xml:space="preserve">
-    <value>Yalnızca iGPU</value>
-  </data>
   <data name="Remove_Slot" xml:space="preserve">
     <value>Yuvayı Kaldır</value>
   </data>
@@ -1376,11 +1373,6 @@
   <data name="Fan_Speed_Decrease_Delay" xml:space="preserve">
     <value>Fan Hızı Düşüş Gecikmesi</value>
   </data>
-  <data name="GpuMode_IgpuOnly_ConfirmMessage" xml:space="preserve">
-    <value>Yalnızca iGPU moduna geçmek güç tüketimini azaltmak için NVIDIA GPU'yu devre dışı bırakır.
-
-Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsiniz. Yeniden başlatma gerekmez.</value>
-  </data>
   <data name="Diag_Label_DdsMux" xml:space="preserve">
     <value>DDS / BIOS MUX</value>
   </data>
@@ -1690,12 +1682,6 @@ Otomatik seçeneğini seçerek istediğiniz zaman yeniden etkinleştirebilirsini
   
   <data name="GpuMode_ActiveAppsWarningNotice" xml:space="preserve">
     <value>Aşağıdaki uygulamalar kesintiye uğrayabilir:</value>
-  </data>
-  <data name="GpuMode_IgpuOnly_ConfirmTitle" xml:space="preserve">
-    <value>Yalnızca iGPU'ya geçilsin mi?</value>
-  </data>
-  <data name="Switch" xml:space="preserve">
-    <value>Geç</value>
   </data>
   <data name="GpuMode_ActiveAppsWarningTitle" xml:space="preserve">
     <value>Etkin NVIDIA GPU Uygulamaları</value>

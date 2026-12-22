@@ -134,8 +134,9 @@ public partial class MainViewModel
         if (recorded is not { Count: > 0 }) return new List<string>();
         var toStart = recorded.Where(name => !keepStopped.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
         if (toStart.Count == 0) return recorded;
-        BackgroundProcessCloser.StartServices(toStart);
-        var left = recorded.Where(name => keepStopped.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+        var failed = BackgroundProcessCloser.StartServices(toStart); // stays recorded and is tried again next time
+        var left = recorded.Where(name => keepStopped.Contains(name, StringComparer.OrdinalIgnoreCase)
+            || failed.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
         TuningStore.Update(cfg => cfg.Tuning.ProcessClosedStoppedServices = left.Count > 0 ? left : null);
         return left;
     }
@@ -144,9 +145,9 @@ public partial class MainViewModel
     {
         var recorded = TuningStore.GetCurrent().Tuning.ProcessClosedStoppedServices?.ToList();
         if (recorded is not { Count: > 0 }) return;
-        BackgroundProcessCloser.StartServices(recorded);
-        TuningStore.Update(cfg => cfg.Tuning.ProcessClosedStoppedServices = null);
-        AppLogger.Log($"[Process tuning] Started {recorded.Count} closed service(s) again.");
+        var failed = BackgroundProcessCloser.StartServices(recorded);
+        TuningStore.Update(cfg => cfg.Tuning.ProcessClosedStoppedServices = failed.Count > 0 ? failed : null);
+        AppLogger.Log($"[Process tuning] Started {recorded.Count - failed.Count} closed service(s) again.");
     }
 
     private void RecordStoppedServices(IReadOnlyCollection<string> stoppedNow)
@@ -198,7 +199,7 @@ public partial class MainViewModel
         bool locked = false;
         try
         {
-            System.Threading.Monitor.TryEnter(_processTuningGate, TimeSpan.FromSeconds(5), ref locked);
+            System.Threading.Monitor.TryEnter(_processTuningGate, ExitLockTimeout, ref locked);
             if (!locked)
             {
                 AppLogger.Error("[Process tuning] exit cleanup skipped: a tune is still running.");
@@ -256,6 +257,8 @@ public partial class MainViewModel
             if (_processTuningWatcherOn && _backgroundCloser is { } closer
                 && closer.IsTargetProcess(processName) && closer.TryCloseStartedProcess(pid, processName))
                 return;
+            // At once, while the program that started it is still known: it may have inherited its E-core affinity.
+            _processTuner?.OnProcessStarted(pid, Convert.ToInt32(e.NewEvent["ParentProcessID"]));
             _ = Task.Run(async () =>
             {
                 try
