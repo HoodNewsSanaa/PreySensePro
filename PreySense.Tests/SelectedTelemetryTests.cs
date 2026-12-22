@@ -4,6 +4,7 @@ using PreySense.Gpu;
 namespace PreySense.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public class SelectedTelemetryTests
 {
     [TestMethod]
