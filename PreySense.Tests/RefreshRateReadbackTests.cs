@@ -240,6 +240,89 @@ public class RefreshRateReadbackTests
         Assert.DoesNotContain(60, hardware.Requests);
     }
 
+    private static async Task<(MainViewModel Vm, DisplayHardware Hardware)> CreateUnplugged(DisplayHardware hardware)
+    {
+        var vm = Create(hardware);
+        void Set(string field, object value) => typeof(MainViewModel).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(vm, value);
+        Set("_isAutoRefreshRateEnabled", true);
+        Set("_isAcConnected", false);
+        Set("_is60HzSupported", true);
+        vm.ApplyAutoRefreshForPower(false);
+        await WaitFor(() => hardware.Requests.Count > 0);
+        return (vm, hardware);
+    }
+
+    private static async Task WaitFor(Func<bool> done)
+    {
+        for (int i = 0; i < 100 && !done(); i++) await Task.Delay(20);
+        await Task.Delay(50);
+    }
+
+    /// <summary>Windows reports a screen change, and PreySense has read the new rate.</summary>
+    private static async Task ScreenComesBackAt(MainViewModel vm, DisplayHardware hardware, int hz)
+    {
+        hardware.Rate = hz;
+        vm.CurrentRefreshRate = hz;
+        int before = hardware.Requests.Count;
+        typeof(MainViewModel).GetMethod("KeepBatteryRefreshRate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(vm, null);
+        await WaitFor(() => hardware.Requests.Count > before || hardware.Rate == 60);
+    }
+
+    [TestMethod]
+    public async Task OnBatteryAScreenChangeThatBringsBack240HzIsPutRight()
+    {
+        var (vm, hardware) = await CreateUnplugged(new DisplayHardware());
+        Assert.AreEqual(60, hardware.Rate);
+        await ScreenComesBackAt(vm, hardware, 240);
+        Assert.AreEqual(60, hardware.Rate);
+        Assert.AreEqual(60, vm.CurrentRefreshRate);
+    }
+
+    [TestMethod]
+    public async Task OnBatteryTheRateIsPutRightAtMostThreeTimes()
+    {
+        var (vm, hardware) = await CreateUnplugged(new DisplayHardware());
+        for (int i = 0; i < 3; i++) await ScreenComesBackAt(vm, hardware, 240);
+        Assert.AreEqual(60, hardware.Rate);
+        hardware.Requests.Clear();
+        hardware.Rate = vm.CurrentRefreshRate = 240;
+        typeof(MainViewModel).GetMethod("KeepBatteryRefreshRate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(vm, null);
+        await Task.Delay(100);
+        Assert.IsEmpty(hardware.Requests);
+    }
+
+    [TestMethod]
+    [DataRow("_isAcConnected", true)]
+    [DataRow("_isAutoRefreshRateEnabled", false)]
+    [DataRow("_refreshRateChosenByHand", true)]
+    [DataRow("_batteryRefreshWatchUntil", 0L)]
+    public async Task TheRateIsLeftAlone(string field, object value)
+    {
+        var (vm, hardware) = await CreateUnplugged(new DisplayHardware());
+        typeof(MainViewModel).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(vm, value);
+        hardware.Requests.Clear();
+        hardware.Rate = vm.CurrentRefreshRate = 240;
+        typeof(MainViewModel).GetMethod("KeepBatteryRefreshRate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(vm, null);
+        await Task.Delay(100);
+        Assert.IsEmpty(hardware.Requests);
+    }
+
+    [TestMethod]
+    [DataRow(true, 240)]
+    [DataRow(false, 60)]
+    public async Task OnlyAKeptPreviewCountsAsChosenByHand(bool keep, int expected)
+    {
+        var (vm, hardware) = await CreateUnplugged(new DisplayHardware());
+        await vm.PreviewRefreshRateAsync(240);
+        Assert.IsTrue(vm.HasPendingRefreshRate);
+        if (keep) vm.KeepRefreshRateCommand.Execute(null);
+        else await vm.RevertRefreshRateAsync();
+        hardware.Rate = vm.CurrentRefreshRate = 240;
+        typeof(MainViewModel).GetMethod("KeepBatteryRefreshRate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(vm, null);
+        await Task.Delay(200);
+        Assert.AreEqual(expected, hardware.Rate);
+    }
+
     private sealed class DisplayHardware : MockHardwareService, IHardwareService
     {
         public bool Accept = true, Change = true, Throw;

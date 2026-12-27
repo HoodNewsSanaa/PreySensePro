@@ -31,27 +31,23 @@ public partial class MainViewModel
     /// </summary>
     internal const string ProcessStartQuery = "SELECT * FROM Win32_ProcessStartTrace";
 
-    /// <summary>Starts or stops the watcher with the guard's "apps on Intel" state. Called under the guard lock.</summary>
-    private void SyncLaunchWatcherLocked(bool on)
+    /// <summary>Starts the watcher when the guard moves apps to Intel. Called under the guard lock.</summary>
+    private void StartLaunchWatcherLocked()
     {
-        if (on == _launchWatcherOn) return;
-        _launchWatcherOn = on;
-        if (!on)
-        {
-            StopLaunchWatcher();
-            return;
-        }
+        if (_launchWatcherOn) return;
+        _launchWatcherOn = true;
         lock (_launchSeen) _launchSeen.Clear();
         try
         {
             var watcher = new ManagementEventWatcher(new WqlEventQuery(ProcessStartQuery));
             watcher.EventArrived += OnProcessStarted;
-            watcher.Start();
             _launchWatcher = watcher;
+            watcher.Start();
             AppLogger.Log("[RTX Guard] Watching app starts: each one is set to Power saving.");
         }
         catch (Exception ex)
         {
+            StopLaunchWatcher();
             AppLogger.Error("[RTX Guard] Can't watch app starts: " + ex.Message);
         }
         // Apps already running start on Intel next time too.
@@ -60,7 +56,7 @@ public partial class MainViewModel
 
     private void StopLaunchWatcher()
     {
-        _launchWatcherOn = false;
+        lock (_launchSeen) _launchWatcherOn = false;
         var watcher = _launchWatcher;
         _launchWatcher = null;
         if (watcher is null) return;
@@ -81,7 +77,7 @@ public partial class MainViewModel
         {
             int pid = Convert.ToInt32(e.NewEvent["ProcessID"]);
             int session = Convert.ToInt32(e.NewEvent["SessionID"]);
-            if (session != Process.GetCurrentProcess().SessionId) return;
+            if (session != EnvironmentSessionId || !ReferenceEquals(sender, _launchWatcher)) return;
             SetLaunchedAppToPowerSaving(pid, started: true);
         }
         catch { } // already gone
@@ -108,7 +104,14 @@ public partial class MainViewModel
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         string entry = AppEntryFor(process, path, windowsDir);
         lock (_launchSeen)
-            if (!_launchSeen.Add(entry)) return;
+        {
+            if (!_launchWatcherOn || !_launchSeen.Add(entry)) return;
+            RecordLaunchedAppPreference(entry, windowsDir, started);
+        }
+    }
+
+    private void RecordLaunchedAppPreference(string entry, string windowsDir, bool started)
+    {
         if (!IsMovableApp(entry, windowsDir) || !RtxGuard.SetPowerSaving(entry)) return;
         TuningStore.Update(cfg =>
         {

@@ -105,59 +105,34 @@ namespace PreySense.Frontend.ViewModels
             ApplyRefreshRateOptions(supportedRates, hwRate);
         }
 
-        private int _awaitingDisplayReturnAfterGameExit;
-        private long _gameExitTransitionStartTicks;
-        private static readonly long PostGameExitSafetyCeilingTicks = System.Diagnostics.Stopwatch.Frequency * 15;
+        // The driver needs a quiet interval to return the panel to Intel. Expire even
+        // when no display notification arrives, or a monitor keeps the RTX active.
+        private long _nvidiaQuietUntil;
 
-        internal void MarkGameSessionExitedForDisplayTransition()
+        internal long BeginDisplayTransition()
         {
-            Volatile.Write(ref _gameExitTransitionStartTicks, System.Diagnostics.Stopwatch.GetTimestamp());
-            Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 1);
+            long deadline = Environment.TickCount64 + 15_000;
+            Interlocked.Exchange(ref _nvidiaQuietUntil, deadline);
+            return deadline;
         }
 
-        /// <summary>
-        /// True while the screen may still be returning to the Intel GPU after a game exit, when background NVIDIA reads
-        /// (the GPU power limit's) should wait. PreySense Pro has no Games tab, so this only follows the existing flag.
-        /// </summary>
-        private bool ShouldDeferBackgroundNvidiaAccessDuringGameExit(int? knownPowerState = null) =>
-            Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0;
+        internal bool DeferBackgroundNvidiaAccess() =>
+            Volatile.Read(ref _gpuSwitchInProgress) != 0 ||
+            Environment.TickCount64 < Volatile.Read(ref _nvidiaQuietUntil);
 
-        private bool ShouldDeferDdsProbeDuringGameExit(bool biosDiscrete, bool? nvidiaDisabled)
+        internal void ObserveDisplayReturn(int? powerState, string? panelGpu, long deadline)
         {
-            if (Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) == 0)
-                return false;
-
-            if (biosDiscrete || nvidiaDisabled == true)
-            {
-                Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 0);
-                return false;
-            }
-
-            int? powerState = _hw.GetNvidiaDisplayPowerState();
-            string? panelGpu = PreySense.Helpers.DisplayManager.GetInternalDisplayGpuName();
-            bool panelIsNvidia = panelGpu?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) == true;
-
-            // Display has returned to iGPU (dGPU sleeping in D2-D3 or primary display switched off NVIDIA).
-            if (powerState is >= 2 and <= 4 || (!string.IsNullOrEmpty(panelGpu) && !panelIsNvidia))
-            {
-                Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 0);
-                return false;
-            }
-
-            long startTicks = Volatile.Read(ref _gameExitTransitionStartTicks);
-            if (startTicks == 0 || System.Diagnostics.Stopwatch.GetTimestamp() - startTicks >= PostGameExitSafetyCeilingTicks)
-            {
-                Volatile.Write(ref _awaitingDisplayReturnAfterGameExit, 0);
-                return false;
-            }
-
-            return true;
+            if (powerState is >= 2 and <= 4 ||
+                panelGpu?.Contains("Intel", StringComparison.OrdinalIgnoreCase) == true)
+                Interlocked.CompareExchange(ref _nvidiaQuietUntil, 0, deadline);
         }
 
         private void OnDisplaySettingsChanged(object? sender, EventArgs e)
         {
             if (_disposed) return;
             Interlocked.Increment(ref _expectedDisplaySnapshotGeneration);
+            if (RtxGuardEnabledHere && ActiveGpuMuxMode == 1 && !DeferBackgroundNvidiaAccess())
+                BeginDisplayTransition();
             PreySense.Helpers.DisplayManager.InvalidatePrimaryDisplayGpuNameCache();
             TriggerDisplayStateRefresh();
             RefreshMoveDirection();
@@ -220,7 +195,7 @@ namespace PreySense.Frontend.ViewModels
             int expectedSnapshotGen = Volatile.Read(ref _expectedDisplaySnapshotGeneration);
             int readGeneration = Interlocked.Increment(ref _displayReadGeneration);
             bool awaitingReturn = _hw is PreySense.Frontend.Services.ProductionHardwareService &&
-                                  Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0;
+                                  DeferBackgroundNvidiaAccess();
 
             var result = await Task.Run(() =>
             {
@@ -238,7 +213,13 @@ namespace PreySense.Frontend.ViewModels
                     }
                     catch { }
 
-                    deferred = ShouldDeferDdsProbeDuringGameExit(biosDiscrete, nvidiaDisabled);
+                    if (!biosDiscrete && nvidiaDisabled != true)
+                    {
+                        long deadline = Volatile.Read(ref _nvidiaQuietUntil);
+                        ObserveDisplayReturn(_hw.GetNvidiaDisplayPowerState(),
+                            PreySense.Helpers.DisplayManager.GetInternalDisplayGpuName(), deadline);
+                        deferred = DeferBackgroundNvidiaAccess();
+                    }
                 }
 
                 if (!deferred)
@@ -357,6 +338,7 @@ namespace PreySense.Frontend.ViewModels
             Volatile.Write(ref _committedDisplaySnapshotGeneration, expectedSnapshotGen);
 
             ApplyRefreshRateOptions(result.supportedRates, result.currentRate);
+            KeepBatteryRefreshRate();
         }
 
         private void UpdateLiveRefreshRate(int hz)
@@ -508,8 +490,12 @@ namespace PreySense.Frontend.ViewModels
         [RelayCommand]
         public Task SetRefreshRateAsync(object? hzParam) => ApplyRefreshRateAsync(hzParam, null);
 
-        internal Task PreviewRefreshRateAsync(object? hzParam, TimeSpan? timeout = null) =>
-            ApplyRefreshRateAsync(hzParam, timeout ?? TimeSpan.FromSeconds(15));
+        internal async Task PreviewRefreshRateAsync(object? hzParam, TimeSpan? timeout = null)
+        {
+            _refreshRatePreviewStarting = true;
+            try { await ApplyRefreshRateAsync(hzParam, timeout ?? TimeSpan.FromSeconds(15)); }
+            finally { _refreshRatePreviewStarting = false; }
+        }
 
         private async Task ApplyRefreshRateAsync(object? hzParam, TimeSpan? previewTimeout)
         {
@@ -576,6 +562,8 @@ namespace PreySense.Frontend.ViewModels
         private void KeepRefreshRate()
         {
             if (_refreshRatePreview is null) return;
+            // Only a kept rate counts as chosen: one that is undone or runs out doesn't.
+            if (!_refreshRatePreview.External) _refreshRateChosenByHand = true;
             _refreshRatePreview = null;
             HasPendingRefreshRate = false;
         }
@@ -656,7 +644,48 @@ namespace PreySense.Frontend.ViewModels
         {
             if (!IsAutoRefreshRateEnabled)
                 return;
+            _refreshRateChosenByHand = false;
+            WatchBatteryRefreshRate();
             _ = ApplyAutoRefreshAsync(onExternalPower);
+        }
+
+        // 60 Hz is set for this session only, so moving the screen to the other GPU or restarting the desktop
+        // compositor brings back the rate saved in Windows. Both follow shortly after unplugging.
+        private const int BatteryRefreshWatchMs = 180_000;
+        private const int MaxBatteryRefreshCorrections = 3;
+        private long _batteryRefreshWatchUntil;
+        private int _batteryRefreshCorrections;
+        private volatile bool _refreshRateChosenByHand;
+        private volatile bool _refreshRatePreviewStarting;
+
+        /// <summary>For the next few minutes, a screen change on battery that undoes 60 Hz is put right.</summary>
+        private void WatchBatteryRefreshRate()
+        {
+            Volatile.Write(ref _batteryRefreshCorrections, 0);
+            Volatile.Write(ref _batteryRefreshWatchUntil, Environment.TickCount64 + BatteryRefreshWatchMs);
+        }
+
+        private void KeepBatteryRefreshRate()
+        {
+            if (!IsAutoRefreshRateEnabled || IsAcConnected || _refreshRateChosenByHand ||
+                _refreshRatePreviewStarting || HasPendingRefreshRate ||
+                CurrentRefreshRate is 0 or 60 || !Is60HzSupported ||
+                Environment.TickCount64 > Volatile.Read(ref _batteryRefreshWatchUntil) ||
+                Volatile.Read(ref _batteryRefreshCorrections) >= MaxBatteryRefreshCorrections)
+                return;
+            Interlocked.Increment(ref _batteryRefreshCorrections);
+            _ = SetBatteryRefreshRateAgainAsync(CurrentRefreshRate);
+        }
+
+        private async Task SetBatteryRefreshRateAgainAsync(int found)
+        {
+            if (IsAcConnected || _refreshRateChosenByHand || !IsAutoRefreshRateEnabled) return;
+            await SetRefreshRateAsync(60);
+            if (_disposed || IsAcConnected) return;
+            AppLogger.Info(CurrentRefreshRate == 60
+                ? $"[Refresh rate] The screen was at {found} Hz on battery; set to 60 Hz again."
+                : $"[Refresh rate] The screen is at {CurrentRefreshRate} Hz on battery; 60 Hz could not be set.");
+            if (CurrentRefreshRate != 60) TriggerDisplayStateRefresh(2000);
         }
 
         private async Task ApplyAutoRefreshAsync(bool onExternalPower)
@@ -676,7 +705,11 @@ namespace PreySense.Frontend.ViewModels
             }
 
             int highest = rates.DefaultIfEmpty(0).Max();
+            if (_disposed || !IsAutoRefreshRateEnabled || _refreshRateChosenByHand ||
+                (RtxGuardEnabledHere && onExternalPower != IsAcConnected)) return;
             await SetRefreshRateAsync(onExternalPower ? highest : 60);
+            // Refused, or skipped because a GPU switch is running: look again once the screen has settled.
+            if (!onExternalPower && !_disposed && CurrentRefreshRate != 60) TriggerDisplayStateRefresh(2000);
         }
 
 

@@ -418,6 +418,90 @@ public class GpuDisplayStateTests
         return vm;
     }
 
+    /// <summary>Runs the sign-in check with NVIDIA GPU Only (or another mode) saved; returns how often it switched.</summary>
+    private static async Task<(int Switches, int Saved)> RestoreAtSignIn(int savedMode, bool? screenOnRtx = false,
+        Action<MainViewModel>? arrange = null, int succeedsAt = 1, Action<MainViewModel>? whileWaiting = null,
+        Func<bool>? fullScreenApp = null)
+    {
+        var store = PreySense.Core.Configuration.ConfigurationService.Instance;
+        var original = store.GetCurrent();
+        try
+        {
+            store.Update(config => config.Session.GpuModePreference = savedMode);
+            var vm = CreateDdsViewModel(new MockHardwareService());
+            vm.IsAcConnected = true;
+            arrange?.Invoke(vm);
+            int switches = 0;
+            await vm.RestoreNvidiaOnlyAsync(
+                () => { whileWaiting?.Invoke(vm); return screenOnRtx; },
+                () =>
+                {
+                    if (++switches >= succeedsAt) vm.ActiveGpuMuxMode = 2;
+                    return Task.CompletedTask;
+                }, driverWaitMs: 20, retryMs: 5, fullScreenApp ?? (() => false));
+            return (switches, store.GetCurrent().Session.GpuModePreference);
+        }
+        finally { store.Save(original); }
+    }
+
+    [TestMethod]
+    public async Task SignIn_PutsTheScreenBackOnTheRtxWhenNvidiaOnlyWasChosen()
+    {
+        Assert.AreEqual((1, 2), await RestoreAtSignIn(2));
+        Assert.AreEqual((2, 2), await RestoreAtSignIn(2, succeedsAt: 2), "A driver that isn't ready yet is asked again.");
+        Assert.AreEqual((3, 2), await RestoreAtSignIn(2, succeedsAt: 99), "It gives up after three tries.");
+    }
+
+    [TestMethod]
+    public async Task SignIn_LeavesTheScreenAloneOtherwise()
+    {
+        Assert.AreEqual(0, (await RestoreAtSignIn(0)).Switches, "Optimus was chosen.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(1)).Switches, "Automatic was chosen.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, screenOnRtx: true)).Switches, "The driver already moved it.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, screenOnRtx: null)).Switches, "Unknown screen.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, arrange: vm => vm.IsAcConnected = false)).Switches, "On battery.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2,
+            arrange: vm => vm.ActivePowerMode = PreySense.Mode.ProfileManager.BatteryMax)).Switches, "Battery Max.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, arrange: vm => vm.IsBiosDiscreteGpuActive = true)).Switches, "BIOS decides.");
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, whileWaiting: vm =>
+            typeof(MainViewModel).GetField("_gpuModeSwitches", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(vm, 7))).Switches,
+            "Another GPU mode was picked meanwhile.");
+    }
+
+    [TestMethod]
+    public async Task SignIn_UsbCIsReadWhenDecidingNotTakenFromTheDashboard()
+    {
+        static PreySense.Core.Hardware.EcPowerInletTelemetry? Inlet(PreySense.Core.Hardware.PowerInletKind kind) =>
+            default(PreySense.Core.Hardware.EcPowerInletTelemetry) with { Supported = true, Inlet = kind };
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, arrange: vm =>
+            vm.PowerInletReader = () => Inlet(PreySense.Core.Hardware.PowerInletKind.UsbCPd))).Switches, "On USB-C.");
+        Assert.AreEqual(1, (await RestoreAtSignIn(2, arrange: vm => vm.PowerInletReader = () => null)).Switches, "Unknown inlet.");
+    }
+
+    [TestMethod]
+    public async Task SignIn_WaitsForAFullScreenAppButNotForever()
+    {
+        Assert.AreEqual(0, (await RestoreAtSignIn(2, fullScreenApp: () => true)).Switches);
+        int asked = 0;
+        Assert.AreEqual(1, (await RestoreAtSignIn(2, fullScreenApp: () => ++asked == 1)).Switches, "It closed meanwhile.");
+    }
+
+    [TestMethod]
+    public void SignIn_OnlyAStartRightAfterSigningInCounts()
+    {
+        var signedIn = new DateTime(2026, 12, 26, 11, 56, 25);
+        Assert.IsTrue(MainViewModel.IsSignInStart(signedIn, signedIn.AddSeconds(8)));
+        Assert.IsFalse(MainViewModel.IsSignInStart(signedIn, signedIn.AddMinutes(30)), "Started by hand later.");
+        Assert.IsFalse(MainViewModel.IsSignInStart(null, signedIn), "Unknown sign-in time.");
+    }
+
+    [TestMethod]
+    public async Task SignIn_GpuDiscoveryAtStartupDoesNotCancelTheSwitch()
+    {
+        Assert.AreEqual(1, (await RestoreAtSignIn(2, whileWaiting: vm =>
+            typeof(MainViewModel).GetField("_gpuDisplayRevision", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(vm, 7))).Switches);
+    }
+
     private sealed class RecordingDds(DdsStatus status) : MockHardwareService, IHardwareService
     {
         public int Requests, StatusReads, SupportReads, AdapterRefreshes;

@@ -313,7 +313,10 @@ namespace PreySense.Frontend.ViewModels
             if (_hw is MockHardwareService)
                 InitializeMockHardwareDiscovery();
             else
+            {
                 _ = InitializeHardwareDiscoveryAsync();
+                _ = RestoreNvidiaOnlyAfterSignInAsync(tuningStartupTask);
+            }
         }
 
         private void InitializeMockHardwareDiscovery()

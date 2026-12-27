@@ -156,7 +156,7 @@ public partial class MainViewModel
                     return null;
                 try
                 {
-                    if (ShouldDeferBackgroundNvidiaAccessDuringGameExit())
+                    if (DeferBackgroundNvidiaAccess())
                     {
                         deferred = true;
                         return null;
@@ -286,7 +286,7 @@ public partial class MainViewModel
             allowWake = false;
         }
 
-        if (ShouldDeferBackgroundNvidiaAccessDuringGameExit())
+        if (DeferBackgroundNvidiaAccess())
         {
             QueueDeferredGpuPowerCap(watts, mode, verifyOwnership: true);
             return;
@@ -512,7 +512,7 @@ public partial class MainViewModel
             return true;
         }
 
-        if (ShouldDeferBackgroundNvidiaAccessDuringGameExit() || _hw.GetNvidiaDisplayPowerState() != 1)
+        if (DeferBackgroundNvidiaAccess() || _hw.GetNvidiaDisplayPowerState() != 1)
             return false;
 
         var controller = GetGpuPowerCapController();
@@ -590,7 +590,7 @@ public partial class MainViewModel
                 if (_disposed || _modeSwitchStopping || IsGpuIgpuOnlyActive ||
                     (watts.HasValue && !CanApplyGpuPowerLimitForPowerSource(_currentPowerSource, mode)))
                     return;
-                if (ShouldDeferBackgroundNvidiaAccessDuringGameExit()) continue;
+                if (DeferBackgroundNvidiaAccess()) continue;
                 int? powerState = _hw.GetNvidiaDisplayPowerState();
                 if (powerState != 1 && (verifyOwnership || powerState is not (>= 2 and <= 4))) continue;
                 if (!await TryEnterModeSwitchGateAsync()) return;
@@ -608,7 +608,7 @@ public partial class MainViewModel
                     }
                     else if (!HasActiveGpuPowerCap) { resolved = true; return; }
 
-                    if (ShouldDeferBackgroundNvidiaAccessDuringGameExit()) continue;
+                    if (DeferBackgroundNvidiaAccess()) continue;
                     powerState = _hw.GetNvidiaDisplayPowerState();
                     if (powerState != 1)
                     {

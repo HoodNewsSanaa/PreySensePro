@@ -252,7 +252,7 @@ public static class RtxGuard
     }
 
     /// <summary>Puts an overridden entry back, unless the user changed or removed it since.</summary>
-    public static void RestoreOverride(string name, string original) =>
+    public static bool RestoreOverride(string name, string original) =>
         WithPreferencesKey(key => { RestoreOverride(key, name, original); return true; });
 
     internal static void RestoreOverride(RegistryKey key, string name, string original)

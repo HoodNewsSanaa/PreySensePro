@@ -44,6 +44,29 @@ public sealed class MoveOffRtxRestartTests
     }
 
     [TestMethod]
+    public void GraphicsWorkerRequiresAProcessRoleRatherThanAnEmbeddedArgument()
+    {
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(
+            @"C:\random.exe --type=gpu-process-other"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(
+            @"C:\random.exe --url=https://example.org/--type=gpu-process"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsChromiumGpuProcess(
+            @"C:\random.exe --type=gpu-process --other"));
+    }
+
+    [TestMethod]
+    public void PackageHelperCanHaveItsOwnPreferenceWithoutTargetingShellPackages()
+    {
+        const string helper = @"C:\Program Files\WindowsApps\Vendor.Package_1\bin\helper.exe";
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldPinPackageExecutable(
+            helper, "Vendor.Package_123!App", @"C:\Windows\"));
+        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldPinPackageExecutable(
+            helper, helper, @"C:\Windows\"));
+        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.ShouldPinPackageExecutable(
+            helper, "Microsoft.Windows.Search_123!App", @"C:\Windows\"));
+    }
+
+    [TestMethod]
     public void Compositor_IsRestartedOnlyWhenWindowsAloneHoldsTheRtx()
     {
         Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.ShouldRestartDwm(new[] { "dwm" }));
@@ -157,12 +180,14 @@ public sealed class MoveOffRtxRestartTests
     [TestMethod]
     public void RtxCountsAsFullyOff_OnlyWhenWindowsPowersItsSlotDown()
     {
-        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, 4), "RTX and slot in D3: D3cold.");
-        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(1, null),
-            "Windows has it on (D0), as in NVIDIA's light sleep, even when the EC reads off.");
-        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, 1), "RTX in D3 with its slot on: not off yet.");
-        Assert.IsTrue(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(4, null), "No readable slot: the RTX's own state decides.");
-        Assert.IsFalse(PreySense.Frontend.ViewModels.MainViewModel.IsRtxFullyOff(null, null), "Unknown is not off.");
+        Assert.IsTrue(RtxPowerSensor.IsPowerDownObserved(4, 4, false));
+        Assert.IsTrue(RtxPowerSensor.IsPowerDownObserved(4, 4, null));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(4, 4, true));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(1, null, false));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(4, 1, false));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(4, null, false));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(null, 4, false));
+        Assert.IsFalse(RtxPowerSensor.IsPowerDownObserved(3, 4, false));
     }
     [TestMethod, TestCategory("Hardware")]
     public void RtxSlotPowerState_ReadsFromWindows()

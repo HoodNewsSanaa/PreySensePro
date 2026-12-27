@@ -792,9 +792,11 @@ public class GpuPowerCapTests
         Assert.IsNotNull(vm.PendingD0Verification);
 
         hw.PowerState = 1;
-        var protection = typeof(MainViewModel).GetField("_awaitingDisplayReturnAfterGameExit",
-            BindingFlags.NonPublic | BindingFlags.Instance)!;
-        protection.SetValue(vm, 1);
+        long deadline = vm.BeginDisplayTransition();
+        vm.ObserveDisplayReturn(4, null, deadline - 1);
+        Assert.IsTrue(vm.DeferBackgroundNvidiaAccess(), "An earlier sample must not end the new transition.");
+        vm.ObserveDisplayReturn(1, "NVIDIA", deadline);
+        Assert.IsTrue(vm.DeferBackgroundNvidiaAccess());
         int reads = transport.ReadCalls;
         Assert.IsFalse(vm.VerifyPendingD0Once());
         Assert.IsNotNull(vm.PendingD0Verification);
@@ -802,7 +804,8 @@ public class GpuPowerCapTests
         Assert.AreEqual(reads, transport.ReadCalls);
         Assert.AreEqual(0, transport.D0SetCalls);
 
-        protection.SetValue(vm, 0);
+        vm.ObserveDisplayReturn(1, "Intel(R) Graphics", deadline);
+        Assert.IsFalse(vm.DeferBackgroundNvidiaAccess());
         InvokeApplyModeGpuPowerCap(vm, 90, mode: 0x01, allowWake: false);
         Assert.AreEqual(1, transport.D0SetCalls);
         Assert.AreEqual(90_000, vm.GpuPowerCapState?.CapMilliwatts);
@@ -857,8 +860,7 @@ public class GpuPowerCapTests
         var vm = CreateSleepSafeViewModel(hw, controller);
         typeof(MainViewModel).GetField("_ownedGpuPowerCap", BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(vm, controller.Read() with { ManagedCap = true });
-        typeof(MainViewModel).GetField("_awaitingDisplayReturnAfterGameExit", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(vm, 1);
+        vm.BeginDisplayTransition();
 
         InvokeApplyModeGpuPowerCap(vm, desktopWatts, mode: 0x01, allowWake: false);
         Assert.AreEqual(100_000u, transport.CurrentObservation.PcfRuntimeMw);

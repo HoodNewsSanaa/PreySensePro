@@ -162,7 +162,7 @@ namespace PreySense.Frontend.ViewModels
             if (IsDisplayContainerStoppedByGuard)
                 return (false, _lastDdsStatus, disabled);
             // Checking DDS availability itself initializes NvCpl. Only do so passively in D0.
-            if (passive && !_hw.IsNvidiaGpuAwake())
+            if (passive && (DeferBackgroundNvidiaAccess() || !_hw.IsNvidiaGpuAwake()))
                 return (false, _lastDdsStatus, disabled);
 
             DdsStatus? dds = ReadLiveDdsStatus();
@@ -226,7 +226,7 @@ namespace PreySense.Frontend.ViewModels
                 // An unsupported DDS answer only counts once the firmware MUX mode is known: right after boot
                 // NVIDIA's Display Container or WMI may not be ready yet.
                 (_firmwareGpuMuxMode.HasValue && IsDdsUnsupported(_lastDdsStatus)) ||
-                Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0)
+                DeferBackgroundNvidiaAccess())
                 return;
 
             long now = Environment.TickCount64;
@@ -256,7 +256,7 @@ namespace PreySense.Frontend.ViewModels
                     return;
                 if (_firmwareGpuMuxMode.HasValue && IsDdsUnsupported(_lastDdsStatus))
                     return;
-                if (Volatile.Read(ref _awaitingDisplayReturnAfterGameExit) != 0 || _isGpuDetectionPending)
+                if (DeferBackgroundNvidiaAccess() || _isGpuDetectionPending)
                     continue;
 
                 await RefreshGpuCapabilitiesAsync(passive: true).ConfigureAwait(false);
@@ -534,6 +534,8 @@ namespace PreySense.Frontend.ViewModels
                 return;
             }
             int revision = System.Threading.Interlocked.Increment(ref _gpuDisplayRevision);
+            System.Threading.Interlocked.Increment(ref _gpuModeSwitches);
+            System.Threading.Interlocked.Increment(ref _moveOffRtxFollowUp);
             DiagnosticMessage = $"Switching GPU mode to {GetGpuModeName(muxVal)}...";
             IsBusy = true;
             NotifyGpuCapabilitiesChanged();
@@ -552,19 +554,18 @@ namespace PreySense.Frontend.ViewModels
                 if (_hw is ProductionHardwareService)
                     PauseNvidiaServicesAfterSwitch(resumedNvidiaServices);
                 IsBusy = false;
+                if (RtxGuardEnabledHere && muxVal != (int)DdsDisplayMode.NvidiaGpuOnly)
+                    BeginDisplayTransition();
                 CompleteGpuSwitchAndFlushPendingDisplayRefresh();
+                if (System.Threading.Interlocked.Exchange(ref _pendingGuardReconcile, 0) != 0)
+                    _ = Task.Run(() => ApplyGraphicsGuard(ActivePowerMode));
                 NotifyGpuCapabilitiesChanged();
             }
 
             if (refreshTelemetryAfterSwitch)
             {
                 await RefreshTelemetryAfterGpuSwitchAsync();
-                if (ShowMoveOffRtx)
-                    _ = Task.Run(async () =>
-                    {
-                        try { await FollowScreenToRtxAsync("a GPU switch"); }
-                        catch (Exception ex) { AppLogger.Error("[Follow screen] " + ex.Message); }
-                    });
+                FollowScreenAfterSwitch();
             }
             else if (scheduleReconciliation)
                 LastGpuReconcileTask = ReconcileRestoredNvidiaAsync(muxVal, persistPreference, revision);
@@ -842,6 +843,7 @@ namespace PreySense.Frontend.ViewModels
                 }).ConfigureAwait(false);
 
                 await RefreshTelemetryAfterGpuSwitchAsync().ConfigureAwait(false);
+                if (applied) FollowScreenAfterSwitch();
             }
             catch (Exception ex)
             {

@@ -357,22 +357,14 @@ public sealed class BatteryWidgetWindow : Window
     {
         if (DeviceHelper.ReadNvidiaDisplayDisabled() == true)
             return RtxState.Off;
-        // On laptops where PreySense can read the EC's own RTX power flag (without touching the RTX), asleep is
-        // split into really powered off and asleep with its power still on.
-        bool? ecPowered = Services.RtxPowerSensor.ReadPowered();
-        var state = DeviceHelper.GetDisplayDevicePowerState(NvidiaHardwareId) switch
-        {
-            1 => RtxState.Awake,
-            2 or 3 or 4 => RtxState.Asleep,
-            _ => RtxState.Unknown
-        };
-        return (state, ecPowered) switch
-        {
-            (RtxState.Awake, _) => RtxState.Awake,
-            (_, false) => RtxState.PoweredOff,
-            (RtxState.Asleep, true) => RtxState.AsleepPowered,
-            _ => state
-        };
+        int? gpu = DeviceHelper.GetDisplayDevicePowerState(NvidiaHardwareId);
+        if (gpu == 1) return RtxState.Awake;
+        if (gpu is not (>= 2 and <= 4)) return RtxState.Unknown;
+        bool? powered = RtxPowerSensor.ReadPowered();
+        if (powered == true) return RtxState.AsleepPowered;
+        int? port = gpu == 4 ? DeviceHelper.GetDisplayDeviceSlotPowerState(NvidiaHardwareId) : null;
+        return RtxPowerSensor.IsPowerDownObserved(gpu, port, powered)
+            ? RtxState.PoweredOff : RtxState.Asleep;
     }
 
     private void Render(BatteryWidgetReading? reading)

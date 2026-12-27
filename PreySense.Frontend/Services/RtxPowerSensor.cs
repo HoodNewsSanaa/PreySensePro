@@ -6,12 +6,15 @@ namespace PreySense.Frontend.Services;
 /// <summary>
 /// Whether the RTX has power, from the EC's own flag (VGAF). It's read from EC memory through the PreySense driver,
 /// never from the RTX or NVIDIA's driver, so it can't wake it. Windows' device record can say "asleep" while the card
-/// still has power; the EC flag says whether it really is off.
+/// still has power. The EC flag can also clear in light sleep, so check the PCIe port too.
 /// Only used on models where upstream verified the flag with the RTX both awake and asleep, and only once PreySense
 /// has already started its driver (reading never starts it).
 /// </summary>
 internal static class RtxPowerSensor
 {
+    internal static bool IsPowerDownObserved(int? gpu, int? port, bool? ecPowered) =>
+        gpu == 4 && port == 4 && ecPowered != true;
+
     private static Func<string?>? _model;
     private static Func<bool>? _qualified;
     private static bool? _isQualified;

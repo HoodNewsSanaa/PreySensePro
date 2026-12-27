@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +20,7 @@ namespace PreySense.Frontend
         private static volatile bool _exiting;
         private static bool _ownsSingleInstanceMutex;
         private IDisposable? _captureAutoHideScope;
+        private nint _direct3D11Module;
         private bool _startupCompleted;
         private bool _diagnosticOnly;
         private Core.Configuration.ConfigurationService? _configuration;
@@ -321,6 +323,11 @@ namespace PreySense.Frontend
                 arg.Equals("/hidden", StringComparison.OrdinalIgnoreCase) ||
                 arg.Equals("--tray", StringComparison.OrdinalIgnoreCase));
 
+            // WPF discovers displays through D3D9 even in software mode. Retaining the system
+            // D3D11 runtime avoids the Advanced Optimus return stall (upstream #154).
+            if (!NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "d3d11.dll"), out _direct3D11Module))
+                AppLogger.Debug("Could not load Direct3D 11 for Advanced Optimus compatibility.");
+
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             // Hidden launches must initialize without waiting for WPF Loaded.
@@ -409,7 +416,15 @@ namespace PreySense.Frontend
                 _singleInstanceMutex?.Dispose();
             }
 
-            base.OnExit(e);
+            try { base.OnExit(e); }
+            finally
+            {
+                if (_direct3D11Module != 0)
+                {
+                    NativeLibrary.Free(_direct3D11Module);
+                    _direct3D11Module = 0;
+                }
+            }
         }
 
         private static void ScheduleStartupUpdateCheck(CancellationToken cancellationToken)

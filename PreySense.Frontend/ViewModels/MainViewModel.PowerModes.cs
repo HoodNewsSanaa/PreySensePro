@@ -526,6 +526,13 @@ namespace PreySense.Frontend.ViewModels
         private async Task<bool> ApplyModeSwitchCoreAsync(byte mode, bool applyCustomLimits = true, bool applyCpuBoost = true)
         {
             if (!IsModeAvailable(mode)) return false;
+            if (RtxGuardEnabledHere && mode != ActivePowerMode)
+            {
+                Interlocked.Increment(ref _moveOffRtxFollowUp);
+                // Driver tuning can read the cap before the firmware confirms the new mode.
+                if (ActiveGpuMuxMode == 1 && mode is ProfileManager.BatteryMax or ProfileManager.EcoMode)
+                    BeginDisplayTransition();
+            }
             if (applyCustomLimits && IsHardwareTuningEnabled)
             {
                 IsBusy = true;

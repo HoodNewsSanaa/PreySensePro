@@ -26,7 +26,7 @@ internal static class AppRestarter
     internal readonly record struct Result(List<string> Restarted, List<string> StillRunning);
 
     /// <summary>Restarts the apps behind these entries (program paths or Store app IDs).</summary>
-    public static Result Restart(IEnumerable<string> entries)
+    public static Result Restart(IEnumerable<string> entries, Func<bool>? canContinue = null)
     {
         var restarted = new List<string>();
         var stillRunning = new List<string>();
@@ -34,6 +34,8 @@ internal static class AppRestarter
 
         foreach (var app in Group(entries))
         {
+            // Finish reopening any app already closed, then stop before touching the next one.
+            if (canContinue?.Invoke() == false) break;
             try
             {
                 var processes = app.FindProcesses(session);

@@ -14,7 +14,7 @@ namespace PreySense.Frontend.ViewModels;
 /// Per-mode "RTX Guard". While a guarded mode is active and the screen is on the integrated GPU, NVIDIA's polling
 /// services and Display Container are stopped (once DDS routing is known), the RTX's HDMI/DisplayPort audio is turned
 /// off, apps set to "High performance" are switched to "Power saving", and whenever the RTX wakes, the apps found on
-/// it are set to "Power saving" so they use Intel from their next start. Everything comes back when a mode without
+/// it are set to "Power saving". Verified graphics workers can restart in place. Preferences return when a mode without
 /// the guard is selected, when the RTX drives the screen, or when PreySense quits, and NVIDIA's services are
 /// started again before GPU mode switches. Moved apps stay listed until undone from Settings.
 /// The guard only reads Windows' own records of the RTX; it never asks NVIDIA's driver, so watching doesn't wake it.
@@ -35,10 +35,15 @@ public partial class MainViewModel
 
     private static readonly object _rtxGuardGate = new();
     private Timer? _rtxGuardTimer;
-    private bool _rtxGuardActive;
+    private volatile bool _rtxGuardActive;
+    private volatile bool _guardExiting;
+    private int _pendingGuardReconcile;
     private volatile bool _rtxGuardServicesPending;
     private int _rtxGuardChecking;
     private bool _rtxGuardSawAsleep = true;
+    private readonly Dictionary<string, int> _guardWorkerTries = new(StringComparer.OrdinalIgnoreCase);
+    private long _guardRetryWindow;
+    private bool _guardAwaitingSleep;
     private DateTime _rtxGuardLastLook = DateTime.MinValue;
     private long _gpuSwitchSettlesAtTicks;
     private bool? _keptAppsOnIntel;
@@ -72,37 +77,65 @@ public partial class MainViewModel
         bool? stored = enabled ? true : mode == ProfileManager.BatteryMax ? false : null;
         TuningStore.Update(cfg => ProfileForMode(cfg.Tuning, mode).RtxGuard = stored);
         if (mode == ActivePowerMode)
+        {
+            Interlocked.Increment(ref _moveOffRtxFollowUp);
             System.Threading.Tasks.Task.Run(() => ApplyRtxGuardForMode(mode));
+        }
     }
 
     partial void OnActivePowerModeChanged(byte value)
     {
         if (!RtxGuardEnabledHere || _disposed) return;
+        Interlocked.Increment(ref _moveOffRtxFollowUp);
+        if (ActiveGpuMuxMode == 1)
+        {
+            BeginDisplayTransition();
+            TriggerDisplayStateRefresh();
+        }
         System.Threading.Tasks.Task.Run(() => ApplyRtxGuardForMode(value));
     }
 
-    /// <summary>Turns the guard on or off to match the mode (and cleans up after a crash at the first call).</summary>
+    private readonly object _profileEffectsGate = new();
+
     internal void ApplyRtxGuardForMode(byte mode)
     {
-        ApplyPcieSavingForMode(mode); // follows the mode and the screen, as the guard does
-        ApplyBatteryMaxExtrasForMode(mode);
-        ApplyBatteryMaxSaversForMode(mode);
-        ApplyProcessTuningForMode(mode); // Process Lasso-style background rules for this mode
-        ApplyWindowsExtrasForMode(mode); // ZeroHook-style reversible Windows extras for this mode
-        if (!RtxGuardEnabledHere) return;
+        if (!RtxGuardEnabledHere || _guardExiting || _disposed || mode != ActivePowerMode) return;
+        // Restore graphics first. An unrelated OEM service can take seconds to start.
+        ApplyGraphicsGuard(mode);
+        lock (_profileEffectsGate)
+        {
+            if (_disposed || mode != ActivePowerMode) return;
+            ApplyPcieSavingForMode(mode);
+            ApplyBatteryMaxExtrasForMode(mode);
+            ApplyBatteryMaxSaversForMode(mode);
+            if (_disposed || mode != ActivePowerMode) return;
+            ApplyProcessTuningForMode(mode);
+            if (!_disposed && mode == ActivePowerMode) ApplyWindowsExtrasForMode(mode);
+        }
+    }
+
+    private void ApplyGraphicsGuard(byte mode)
+    {
         RefreshMoveDirection();
         try
         {
             if (!ProfileManager.IsSupportedMode(mode)) return;
-            var tuning = TuningStore.GetCurrent().Tuning;
-            bool wanted = RtxGuardWanted(mode, ProfileForMode(tuning, mode).RtxGuard);
             lock (_rtxGuardGate)
             {
-                if (_disposed) return;
+                if (_guardExiting || _disposed || mode != ActivePowerMode) return;
+                if (Volatile.Read(ref _gpuSwitchInProgress) != 0)
+                {
+                    Interlocked.Exchange(ref _pendingGuardReconcile, 1);
+                    if (Volatile.Read(ref _gpuSwitchInProgress) != 0) return;
+                    Interlocked.Exchange(ref _pendingGuardReconcile, 0);
+                }
+                var tuning = TuningStore.GetCurrent().Tuning;
+                bool wanted = RtxGuardWanted(mode, ProfileForMode(tuning, mode).RtxGuard);
                 if (wanted && !_rtxGuardActive)
                 {
                     _rtxGuardActive = true;
                     _rtxGuardServicesPending = true;
+                    _guardAwaitingSleep = false;
                     _rtxGuardSawAsleep = true;
                     ResumeDisplayContainerForDiscoveryLocked();
                     TryStopGuardServices();
@@ -114,17 +147,12 @@ public partial class MainViewModel
                     AppLogger.Log($"[RTX Guard] {GetModeTitle(mode)}: guard off.");
                 }
                 UpdateRtxGuardTimerLocked();
-                SyncAppsOnIntelLocked(_rtxGuardActive && !ScreenOnRtx());
-                // A mode without the guard is one to use the RTX in: NVIDIA's own choice of GPU comes back.
-                if (!wanted && tuning.RtxGuardNvidiaPreferredGpu is not null)
+                bool keepOnIntel = _rtxGuardActive && !ScreenOnRtx();
+                SyncAppsOnIntelLocked(keepOnIntel);
+                if (!keepOnIntel || mode != ProfileManager.BatteryMax)
                     RestoreNvidiaPreferredGpu();
-                // Battery Max (as in the fork): programs with no GPU choice of their own, Windows' Start menu and
-                // Search among them, start on Intel. Set once; nothing is sent while PreySense's value is in place.
-                else if (wanted && mode == ProfileManager.BatteryMax && tuning.RtxGuardNvidiaPreferredGpu is null && !ScreenOnRtx())
+                else if (tuning.RtxGuardNvidiaPreferredGpu is null)
                     SetNvidiaPreferredGpuToIntegrated();
-                // Leaving Battery Max for another guarded mode hands NVIDIA's global choice back.
-                else if (wanted && mode != ProfileManager.BatteryMax && tuning.RtxGuardNvidiaPreferredGpu is not null)
-                    RestoreNvidiaPreferredGpu();
             }
         }
         catch (Exception ex)
@@ -140,9 +168,16 @@ public partial class MainViewModel
     private void SyncAppsOnIntelLocked(bool keepAppsOnIntel)
     {
         _keptAppsOnIntel = keepAppsOnIntel;
+        if (!keepAppsOnIntel)
+        {
+            StopLaunchWatcher();
+            try { RestoreNvidiaAudioForGuard(); }
+            catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
+            _rtxGuardServicesPending = _rtxGuardActive;
+        }
         SyncMovedAppPreferences(keepAppsOnIntel);
         SyncHighPerformanceOverrides(keepAppsOnIntel);
-        SyncLaunchWatcherLocked(keepAppsOnIntel);
+        if (keepAppsOnIntel) StartLaunchWatcherLocked();
         // Apps that look at every Vulkan device when they start would load NVIDIA's driver and wake the RTX.
         SyncVulkanHide(keepAppsOnIntel);
     }
@@ -176,7 +211,11 @@ public partial class MainViewModel
             }
             else RestoreVulkanDriver();
         }
-        catch (Exception ex) { AppLogger.Error("[RTX Guard] Vulkan driver filter: " + ex.Message); }
+        catch (Exception ex)
+        {
+            _vulkanHidden = null;
+            AppLogger.Error("[RTX Guard] Vulkan driver filter: " + ex.Message);
+        }
     }
 
     private void RestoreVulkanDriver()
@@ -232,7 +271,7 @@ public partial class MainViewModel
     /// </summary>
     private void TryStopGuardServices()
     {
-        if (ScreenOnRtx() || GpuSwitchUnsettled()) return; // tried again on the next tick
+        if (ScreenOnRtx() || GpuSwitchUnsettled() || DeferBackgroundNvidiaAccess()) return; // tried again on the next tick
         var targets = CanStopDisplayContainerForGuard()
             ? RtxGuard.GuardedServices
             : RtxGuard.PollingServices;
@@ -292,8 +331,6 @@ public partial class MainViewModel
             var failed = RtxGuard.StartServices(services); // stays recorded: tried again at the next mode change or start
             TuningStore.Update(cfg => cfg.Tuning.RtxGuardStoppedServices = failed.Count > 0 ? failed : null);
         }
-        try { RestoreNvidiaAudioForGuard(); }
-        catch (Exception ex) { AppLogger.Error("[RTX Guard] audio: " + ex.Message); }
     }
 
     private void UpdateRtxGuardTimerLocked()
@@ -325,7 +362,11 @@ public partial class MainViewModel
     private void RestoreNvidiaAudioForGuard()
     {
         if (!TuningStore.GetCurrent().Tuning.RtxGuardDisabledAudio) return;
-        RtxGuard.SetNvidiaAudioEnabled(true);
+        if (!RtxGuard.SetNvidiaAudioEnabled(true))
+        {
+            AppLogger.Error("[RTX Guard] Audio restoration pending. Will retry on the next transition.");
+            return;
+        }
         TuningStore.Update(cfg => cfg.Tuning.RtxGuardDisabledAudio = false);
     }
 
@@ -366,6 +407,8 @@ public partial class MainViewModel
     private void StopRtxGuardForExit()
     {
         if (!RtxGuardEnabledHere) return;
+        _guardExiting = true;
+        Interlocked.Increment(ref _moveOffRtxFollowUp);
         // Runs on the UI thread at quit: never wait long for a guard change still in progress.
         bool locked = false;
         try
@@ -383,6 +426,7 @@ public partial class MainViewModel
             _rtxGuardTimer = null;
             _rtxGuardActive = false;
             StopLaunchWatcher();
+            SyncMovedAppPreferences(false);
             var services = TuningStore.GetCurrent().Tuning.RtxGuardStoppedServices?.ToList();
             if (services is { Count: > 0 })
             {
@@ -407,7 +451,7 @@ public partial class MainViewModel
         if (Interlocked.Exchange(ref _rtxGuardChecking, 1) != 0) return;
         try
         {
-            if (!_rtxGuardActive || _disposed || GpuSwitchUnsettled()) return;
+            if (!_rtxGuardActive || _guardExiting || _disposed || GpuSwitchUnsettled() || DeferBackgroundNvidiaAccess()) return;
 
             // Follow the screen: apps go back to their own choice while the RTX drives it, and come back to Intel after.
             bool keepOnIntel = !ScreenOnRtx();
@@ -428,6 +472,7 @@ public partial class MainViewModel
             {
                 lock (_rtxGuardGate)
                     if (_rtxGuardActive) EnsureDisplayContainerForScreenOnRtxLocked();
+                _guardAwaitingSleep = false;
                 _rtxGuardSawAsleep = false;
                 return; // the RTX is meant to be awake: nothing to watch
             }
@@ -449,6 +494,19 @@ public partial class MainViewModel
             NoteEcRtxPower(ecPowered);
             PreySense.Helpers.DeviceHelper.InvalidateDisplayDevicePowerStateCache();
             bool awake = PreySense.Helpers.DeviceHelper.GetDisplayDevicePowerState("VEN_10DE") == 1;
+            if (_guardAwaitingSleep && (!awake || DateTime.UtcNow - _rtxGuardLastLook >= RtxGuardLookInterval))
+            {
+                if (RtxFullyOff())
+                {
+                    AppLogger.Info("[RTX Guard] RTX power-down detected after graphics worker reset.");
+                    _guardAwaitingSleep = false;
+                }
+                else if (DateTime.UtcNow - _rtxGuardLastLook >= RtxGuardLookInterval)
+                {
+                    AppLogger.Info("[RTX Guard] Power-down unconfirmed after graphics worker reset.");
+                    _guardAwaitingSleep = false;
+                }
+            }
             if (!awake)
             {
                 _rtxGuardSawAsleep = true; // asleep or off: nothing to do
@@ -466,9 +524,35 @@ public partial class MainViewModel
             var luids = RtxGuard.NvidiaAdapterLuids();
             if (luids.Count == 0) return;
             var pids = RtxGuard.ProcessesOnAdapters(luids);
+            if (DeferBackgroundNvidiaAccess()) return;
             if (justWoke) NoteRtxWake(pids);
             if (pids is null || pids.Count == 0) return;
-            MoveAppsToIntegrated(pids);
+            if (!_rtxGuardActive || _disposed || GpuSwitchUnsettled() || ScreenOnRtx()) return;
+            lock (_rtxGuardGate)
+            {
+                if (!_rtxGuardActive || _keptAppsOnIntel != true || _disposed || GpuSwitchUnsettled()) return;
+                MoveAppsToIntegrated(pids);
+            }
+            if (IsFullScreenAppRunning() || RtxFullyOff()) return;
+
+            // Bound retries across short sleep/wake cycles, even when a worker respawns on the RTX.
+            long now = Environment.TickCount64;
+            if (_guardRetryWindow == 0 || now - _guardRetryWindow >= TimeSpan.FromMinutes(10).TotalMilliseconds)
+            {
+                _guardWorkerTries.Clear();
+                _guardRetryWindow = now;
+            }
+            var workers = ReadHolders(pids).Where(h => h.IsChromiumGpu && !IsWindowsProgram(h)
+                && h.Entry is not null && h.Path is not null
+                && (IsMovableApp(h.Entry, WindowsDir) || ShouldPinPackageExecutable(h.Path, h.Entry, WindowsDir))
+                && ShouldRestartFor(h, toRtx: false));
+            if (!_rtxGuardActive || _disposed || GpuSwitchUnsettled() || ScreenOnRtx()) return;
+            var reset = ResetGraphicsWorkers(workers, _guardWorkerTries, automatic: true);
+            if (reset.Count > 0)
+            {
+                _guardAwaitingSleep = true;
+                AppLogger.Info($"[RTX Guard] Reset graphics workers for {string.Join(", ", reset)}. Checking power on the next tick.");
+            }
         }
         catch (Exception ex)
         {
@@ -542,9 +626,12 @@ public partial class MainViewModel
             try
             {
                 using var process = Process.GetProcessById(pid);
-                if (process.Id == Environment.ProcessId || process.SessionId == 0) continue;
-                if (process.MainModule?.FileName is not string path) continue;
+                if (process.Id == Environment.ProcessId || process.SessionId != EnvironmentSessionId) continue;
+                if (ImagePath(pid) is not string path) continue;
                 string entry = AppEntryFor(process, path, windowsDir);
+                // A packaged child can have a separate executable even when it shares the parent's app ID.
+                if (ShouldPinPackageExecutable(path, entry, windowsDir) && !caught.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    caught.Add(path);
                 if (IsMovableApp(entry, windowsDir) && !caught.Contains(entry, StringComparer.OrdinalIgnoreCase))
                     caught.Add(entry);
             }
@@ -574,6 +661,7 @@ public partial class MainViewModel
             AppLogger.Log($"[RTX Guard] {Path.GetFileName(helper)} belongs to the same app; set to Power saving.");
         }
         if (moved.Count == 0) return (moved, leftAlone);
+        _movedAppsApplied = true;
         TuningStore.Update(cfg =>
         {
             var list = cfg.Tuning.RtxGuardMovedApps ??= new();
@@ -594,16 +682,26 @@ public partial class MainViewModel
             || path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase))
         && RtxGuard.PackagedAppId(process) is string appId ? appId : path;
 
+    internal static bool ShouldPinPackageExecutable(string path, string entry, string windowsDir) =>
+        path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase)
+        && !path.StartsWith(windowsDir, StringComparison.OrdinalIgnoreCase)
+        && (entry == path || IsMovableApp(entry, windowsDir))
+        && !ProtectedWindowsPrograms.Contains(Path.GetFileNameWithoutExtension(path))
+        && !path.Contains("\\NVIDIACorp.", StringComparison.OrdinalIgnoreCase)
+        && !ProtectedWindowsPackages.Any(prefix => path.Contains("\\" + prefix, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Adds (or takes back) the Power saving choices PreySense made, keeping the list for next time.</summary>
     private void SyncMovedAppPreferences(bool apply)
     {
         if (_movedAppsApplied == apply) return;
         _movedAppsApplied = apply;
-        var apps = (TuningStore.GetCurrent().Tuning.RtxGuardMovedApps ?? new()).ToList();
+        var tuning = TuningStore.GetCurrent().Tuning;
+        var apps = (tuning.RtxGuardMovedApps ?? new()).ToList();
         foreach (string entry in apps)
         {
             if (apply) RtxGuard.SetPowerSaving(entry);
-            else RtxGuard.RemovePowerSaving(entry);
+            else if (tuning.RtxGuardOverriddenApps?.ContainsKey(entry) != true)
+                RtxGuard.RemovePowerSaving(entry);
         }
         if (apps.Count > 0)
             AppLogger.Log($"[RTX Guard] {(apply ? "Re-applied" : "Took back")} Power saving for {apps.Count} app(s).");
@@ -616,7 +714,9 @@ public partial class MainViewModel
     internal int UndoRtxGuardMovedApps()
     {
         var apps = RtxGuardMovedApps;
-        foreach (string entry in apps) RtxGuard.RemovePowerSaving(entry);
+        var overrides = TuningStore.GetCurrent().Tuning.RtxGuardOverriddenApps;
+        foreach (string entry in apps)
+            if (overrides?.ContainsKey(entry) != true) RtxGuard.RemovePowerSaving(entry);
         TuningStore.Update(cfg => cfg.Tuning.RtxGuardMovedApps = null);
         return apps.Count;
     }
@@ -628,7 +728,8 @@ public partial class MainViewModel
 
     private void SyncHighPerformanceOverrides(bool apply)
     {
-        if (_highPerformanceOverridden == apply) return;
+        if (_highPerformanceOverridden == apply &&
+            (apply || TuningStore.GetCurrent().Tuning.RtxGuardOverriddenApps is not { Count: > 0 })) return;
         _highPerformanceOverridden = apply;
         if (apply) OverrideHighPerformanceApps();
         else RestoreHighPerformanceApps();
@@ -672,10 +773,17 @@ public partial class MainViewModel
     {
         var map = TuningStore.GetCurrent().Tuning.RtxGuardOverriddenApps;
         if (map is not { Count: > 0 }) return;
-        foreach (var app in map.ToList())
-            RtxGuard.RestoreOverride(app.Key, app.Value);
-        TuningStore.Update(cfg => cfg.Tuning.RtxGuardOverriddenApps = null);
-        AppLogger.Log($"[RTX Guard] Put back High performance for {map.Count} app(s).");
+        var restored = map.Where(app => RtxGuard.RestoreOverride(app.Key, app.Value)).ToList();
+        TuningStore.Update(cfg =>
+        {
+            var pending = cfg.Tuning.RtxGuardOverriddenApps;
+            if (pending is null) return;
+            foreach (var app in restored)
+                if (pending.TryGetValue(app.Key, out var original) && original == app.Value)
+                    pending.Remove(app.Key);
+            if (pending.Count == 0) cfg.Tuning.RtxGuardOverriddenApps = null;
+        });
+        AppLogger.Log($"[RTX Guard] Reconciled {restored.Count} High performance choice(s).");
     }
 
     // ---- Which apps may be moved ----
