@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using PreySense.Core.Services;
+using PreySense.Frontend.Services;
 using PreySense.Frontend.ViewModels;
 
 namespace PreySense.Tests;
@@ -13,8 +14,6 @@ public class PowerModeEventEfficiencyTests
         var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
         Set(vm, "_hw", hardware);
         Set(vm, "_modeSwitchGate", new SemaphoreSlim(1, 1));
-        Set(vm, "_modeSwitchLock", new object());
-        Set(vm, "_pendingHardwareMode", (byte)0xFF);
         Set(vm, "_activePowerMode", (byte)1);
         return vm;
     }
@@ -33,18 +32,33 @@ public class PowerModeEventEfficiencyTests
     {
         var hardware = new RecordingHardware();
         var vm = Create(hardware);
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scheduler = new ManualModeScheduler(_ => gate.Task, () => { },
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false));
+        Task pending = Task.CompletedTask;
         byte mode = 4;
         switch (reason)
         {
             case "same": mode = 1; break;
-            case "pending": Set(vm, "_pendingHardwareMode", (byte)5); break;
+            case "pending":
+                Set(vm, "_manualModes", scheduler);
+                pending = scheduler.RequestAsync(5);
+                break;
             case "physical-key": Set(vm, "_lastPhysicalModeKeyUtc", DateTime.UtcNow); break;
             case "busy": Set(vm, "_isBusy", true); break;
             case "restoring": Set(vm, "_isRestoringSession", true); break;
             case "disposed": Set(vm, "_disposed", true); break;
         }
-        await vm.ReconcilePowerModeChangeAsync(mode);
-        Assert.AreEqual(0, hardware.Reads);
+        try
+        {
+            await vm.ReconcilePowerModeChangeAsync(mode);
+            Assert.AreEqual(0, hardware.Reads);
+        }
+        finally
+        {
+            gate.SetResult(false);
+            await pending;
+        }
     }
 
     [TestMethod]

@@ -12,6 +12,27 @@ public class KeyboardHookTests
     private const uint ScG = 0x22;
 
     [TestMethod]
+    public void DashboardChord_SharesHeldStateAndDoesNotAlsoTapOrRepeat()
+    {
+        int taps = 0;
+        int longPresses = 0;
+        var modes = new List<int>();
+        using var hook = new KeyboardHook(() => taps++, modes.Add, null, null, null, null,
+            startHook: false, onPredatorLongPress: () => longPresses++);
+
+        Assert.IsFalse(hook.ProcessDashboardKey(0x30, down: true, 990));
+        Assert.IsTrue(hook.ProcessKeyEvent(0xFF, ScPredator, true, false, 1000));
+        Assert.IsTrue(hook.ProcessDashboardKey(0x30, down: true, 1010));
+        Assert.IsTrue(hook.ProcessKeyEvent(0x30, 0x0B, true, false, 1020));
+        Assert.IsTrue(hook.ProcessDashboardKey(0x30, down: false, 1030));
+        Assert.IsTrue(hook.ProcessKeyEvent(0xFF, ScPredator, false, true, 1050));
+
+        CollectionAssert.AreEqual(new[] { 0 }, modes);
+        Assert.AreEqual(0, taps);
+        Assert.AreEqual(0, longPresses);
+    }
+
+    [TestMethod]
     public void PredatorKeyAlone_TriggersDashboardOnRelease()
     {
         int predatorCount = 0;

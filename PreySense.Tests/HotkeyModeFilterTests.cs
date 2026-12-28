@@ -48,12 +48,10 @@ public class HotkeyModeFilterTests
     [TestMethod]
     public void PredatorOneComboConsumesKeysAndInvokesOnceWithoutOpeningApp()
     {
-        var hook = (KeyboardHook)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(KeyboardHook));
         int selected = 0, opened = 0, calls = 0;
+        using var hook = new KeyboardHook(() => opened++, number => { selected = number; calls++; },
+            null, null, null, null, startHook: false);
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-        typeof(KeyboardHook).GetField("_onPredatorNumberPressed", flags)!.SetValue(hook,
-            (Action<int>)(number => { selected = number; calls++; }));
-        typeof(KeyboardHook).GetField("_onPredatorSensePressed", flags)!.SetValue(hook, (Action)(() => opened++));
         var callback = typeof(KeyboardHook).GetMethod("HookCallback", flags)!;
         IntPtr buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(24);
         try

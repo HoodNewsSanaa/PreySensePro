@@ -71,3 +71,10 @@ Stored factory records on a Predator-signature-qualified ERM4 path are read and 
 - Battery Details uses the same Windows battery and demand-driven sampling across families. Pack temperature, current and cell voltages reuse the existing read-only ERAM battery block only where the Predator resolver qualifies it. Unsupported layouts continue to use the Windows battery data alone. No firmware tables or write permissions are extended.
 - Live Metrics uses the existing CPU and GPU providers. GPU power and limiting reasons are obtained only on the active NVIDIA telemetry path, and idle GPU telemetry remains passive.
 
+## Pro backport: wake and fan recovery
+
+- The Windows wake notification and fan-before-CPU restore order are shared across the existing backends. Native and ZGRJ owners retry their existing factory restoration paths outside the UI thread; WMI and other non-table backends retain their existing Auto/Max handoff. No new fan model or write eligibility is added.
+- PHN16S-71 ZBJ-KQ and PHN16-73 Macan use the verified live mode for factory restoration after sleep. The ownership check still requires a verified factory table or a match against the table PreySense owns. Other layouts (including ZGRJ, ZPC and Compal) retain their layout-specific checks and transports.
+- The ACTP change only persists the preset-version marker alongside an explicit adapter confirmation; existing Quanta/Compal, barrel-inlet and rated-capacity checks remain in effect. NVIDIA diagnostics report failed PCF initialization through the existing discovery path without adding a new GPU probe.
+- Automated fixtures exercise fan retries and live-mode selection. Physical sleep, fan restoration and shortcut behavior have not been revalidated on-device for this backport.
+

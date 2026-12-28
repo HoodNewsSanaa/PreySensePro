@@ -217,13 +217,13 @@ namespace PreySense.Frontend.ViewModels
             ApplyPowerProfileForSource(source);
         }
 
-        public MainViewModel(IHardwareService hw)
+        public MainViewModel(IHardwareService hw, IStartupTaskService? startupTaskService = null)
         {
             _hw = hw;
+            _startupTaskService = startupTaskService ?? StartupTaskService.Current;
             _lightingWorker = new(ApplyLightingRequest,
                 MergeLightingRequests);
             _selectedThemeIndex = Controls.ThemeChoices.IndexOfApplicationTheme(ThemeManager.LoadAndApply());
-            AttachSessionLifecycleHooks();
 
             _dispatcher = Dispatcher.CurrentDispatcher;
             LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
@@ -515,7 +515,6 @@ namespace PreySense.Frontend.ViewModels
             InvalidateAdapterPowerLimitProbe();
             RestoreFansOnShutdown();
             PreySense.Core.Hardware.CpuDriverRuntime.Dispose();
-            DetachSessionLifecycleHooks();
             _hw.PowerModeChanged -= OnPowerModeChanged;
             if (_lightingCapabilitiesHooked)
             {

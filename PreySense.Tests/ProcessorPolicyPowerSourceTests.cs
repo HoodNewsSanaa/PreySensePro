@@ -354,7 +354,7 @@ public class ProcessorPolicyPowerSourceTests
                 finally { store.EndOverlaySwitch(); }
             };
 
-            // Start a manual switch to Balanced (0x01), which holds _modeSwitchGate and sets _pendingHardwareMode = 0x01.
+            // Start a manual switch to Balanced while the mode gate is held by that request.
             var manualSwitchTask = vm.SetModeAsync((byte)0x01);
             Assert.IsTrue(switchEntered.Wait(TimeSpan.FromSeconds(5)), "Manual mode switch did not enter hardware write.");
 

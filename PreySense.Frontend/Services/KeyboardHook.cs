@@ -43,7 +43,8 @@ namespace PreySense.Frontend.Services
         private Thread? _hookThread;
         private uint _hookThreadId;
         private readonly ManualResetEventSlim _hookReady = new(false);
-        private bool _isDisposed;
+        private readonly object _inputGate = new();
+        private volatile bool _isDisposed;
 
         private bool _isPredatorKeyPressed;
         private bool _modeKeyDown;
@@ -202,7 +203,17 @@ namespace PreySense.Frontend.Services
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
         }
 
+        internal bool ProcessDashboardKey(uint vkCode, bool down, long now) =>
+            vkCode is >= 0x30 and <= 0x35 or >= 0x60 and <= 0x65 or 0x52 &&
+            ProcessKeyEvent(vkCode, 0, down, !down, now);
+
         internal bool ProcessKeyEvent(uint vkCode, uint scanCode, bool isKeyDown, bool isKeyUp, long now)
+        {
+            lock (_inputGate)
+                return !_isDisposed && ProcessKeyEventCore(vkCode, scanCode, isKeyDown, isKeyUp, now);
+        }
+
+        private bool ProcessKeyEventCore(uint vkCode, uint scanCode, bool isKeyDown, bool isKeyUp, long now)
         {
             if (_isPredatorKeyPressed && !_predatorGComboDown &&
                 now - _predatorDownTick > HidModeKeyWatcher.DashboardActivationDeduplicator.KeyboardHoldTimeoutMs)
@@ -482,16 +493,15 @@ namespace PreySense.Frontend.Services
 
         private void OnLongPressTimer()
         {
-            if (_isDisposed || _onPredatorLongPress == null)
-                return;
-            // Still the same press, still held, and not part of a combo (Predator+number, +R, +G).
-            if (Volatile.Read(ref _predatorPressId) != Volatile.Read(ref _longPressTimerPressId) ||
-                !_isPredatorKeyPressed || _predatorUsedInCombo || _predatorGUsed || _suppressPredatorReleaseAction ||
-                _longPressFired)
+            lock (_inputGate)
             {
-                return;
+                if (_isDisposed || _onPredatorLongPress == null ||
+                    Volatile.Read(ref _predatorPressId) != Volatile.Read(ref _longPressTimerPressId) ||
+                    !_isPredatorKeyPressed || _predatorUsedInCombo || _predatorGUsed || _suppressPredatorReleaseAction ||
+                    _longPressFired)
+                    return;
+                _longPressFired = true;
             }
-            _longPressFired = true;
             PreySense.AppLogger.Debug(() => "KeyboardHook: Predator/Nitro key long press -> black screen.");
             SafeInvoke(_onPredatorLongPress);
         }

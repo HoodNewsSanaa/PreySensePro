@@ -15,6 +15,7 @@ namespace PreySense.Frontend
     public partial class MainWindow : Window
     {
         private Services.KeyboardHook? _keyboardHook;
+        private SessionPowerWatcher? _sessionPowerWatcher;
         private readonly PredatorDoubleTap _predatorDoubleTap = new();
         private System.Windows.Threading.DispatcherTimer? _predatorSingleTapTimer;
         private Services.TrayIconManager? _trayIconManager;
@@ -76,6 +77,8 @@ namespace PreySense.Frontend
         public MainWindow()
         {
             InitializeComponent();
+            PreviewKeyDown += OnPredatorChordPreview;
+            PreviewKeyUp += OnPredatorChordPreview;
             PreviewKeyDown += (_, e) =>
             {
                 if (e.Key == Key.Escape && !HasOpenPopup() && DataContext is MainViewModel { HasPendingRefreshRate: true } vm)
@@ -125,6 +128,8 @@ namespace PreySense.Frontend
 
             var vm = new MainViewModel(hw);
             DataContext = vm;
+            if (_hwndSource is not null)
+                _sessionPowerWatcher = new SessionPowerWatcher(_hwndSource, vm.OnSessionDisplayChanged, vm.OnSessionPowerChanged);
             Width = 500;
             Services.UpdateCheckService.StateChanged += OnUpdateStateChanged;
             Closed += (_, _) => Services.UpdateCheckService.StateChanged -= OnUpdateStateChanged;
@@ -191,6 +196,17 @@ namespace PreySense.Frontend
 
         private void OnHidDashboardKeyPressed() => OnPredatorKeyTapped();
 
+        private void OnPredatorChordPreview(object sender, KeyEventArgs e)
+        {
+            if (_isExplicitExit || _keyboardHook is null) return;
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            // The hook swallows transitions it handles. Route any chord key that
+            // reaches the focused Dashboard through the same held-key state.
+            if (_keyboardHook.ProcessDashboardKey((uint)KeyInterop.VirtualKeyFromKey(key),
+                    e.RoutedEvent == Keyboard.PreviewKeyDownEvent, Environment.TickCount64))
+                e.Handled = true;
+        }
+
         /// <summary>
         /// One Predator/Nitro key tap shows or hides the Dashboard; two quick taps show or hide the performance overlay
         /// instead. The keyboard hook and the HID watcher already deliver each press once, so both come through here.
@@ -240,6 +256,8 @@ namespace PreySense.Frontend
             _windowActivityEvents = null;
             _hidArrivalWatcher?.Dispose();
             _hidArrivalWatcher = null;
+            _sessionPowerWatcher?.Dispose();
+            _sessionPowerWatcher = null;
             _keyboardHook?.Dispose();
             _keyboardHook = null;
             if (_trayIconManager != null)

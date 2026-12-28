@@ -23,6 +23,7 @@ public partial class MainViewModel
     {
         if (_disposed || _sessionEnding) return;
         _sessionEnding = true;
+        _fanShutdownInProgress = true;
         CheckChargeLimitInFirmware("shutdown");
     }
 
